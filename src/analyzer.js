@@ -3389,7 +3389,7 @@ function collectBindingSymbols(name, checker, symbols) {
 function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
   const localSymbols = new Set();
 
-  for (const parameter of functionNode.parameters ?? []) {
+  if (\n    (ts.isFunctionDeclaration(functionNode) ||\n      ts.isFunctionExpression(functionNode)) &&\n    functionNode.name\n  ) {\n    collectBindingSymbols(functionNode.name, checker, localSymbols);\n  }\n\n  for (const parameter of functionNode.parameters ?? []) {
     collectBindingSymbols(parameter.name, checker, localSymbols);
   }
 
@@ -3429,9 +3429,9 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
         if (!normalizedNames.has(symbol)) {
           normalizedNames.set(symbol, nextName++);
         }
-        return `identifier:local:${normalizedNames.get(symbol)}`;
+        return JSON.stringify(["identifier", "local", normalizedNames.get(symbol)]);
       }
-      return `identifier:external:${node.text}`;
+      return JSON.stringify(["identifier", "external", node.text]);
     }
 
     const children = [];
@@ -3440,9 +3440,9 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
     });
 
     if (children.length === 0) {
-      return `${node.kind}:${node.getText(sourceFile)}`;
+      return JSON.stringify([node.kind, node.getText(sourceFile)]);
     }
-    return `${node.kind}[${children.join("|")}]`;
+    return JSON.stringify([node.kind, children]);
   }
 
   return createHash("sha256")
