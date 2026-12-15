@@ -3386,7 +3386,97 @@ function collectBindingSymbols(name, checker, symbols) {
   }
 }
 
-function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
+function getExternalSymbolIdentity(symbol, identifier, root) {
+  const declarations =
+    symbol?.declarations ??
+    (symbol?.valueDeclaration ? [symbol.valueDeclaration] : []);
+  const importBindings = [];
+
+  for (const declaration of declarations) {
+    let importDeclaration;
+    let binding;
+
+    if (ts.isImportSpecifier(declaration)) {
+      importDeclaration = declaration.parent.parent.parent;
+      binding = [
+        "named",
+        declaration.propertyName?.text ?? declaration.name.text,
+        Boolean(
+          declaration.isTypeOnly ||
+            importDeclaration.importClause?.isTypeOnly,
+        ),
+      ];
+    } else if (ts.isNamespaceImport(declaration)) {
+      importDeclaration = declaration.parent.parent;
+      binding = ["namespace"];
+    } else if (ts.isImportClause(declaration)) {
+      importDeclaration = declaration.parent;
+      binding = ["default", Boolean(declaration.isTypeOnly)];
+    } else if (ts.isImportEqualsDeclaration(declaration)) {
+      const reference = declaration.moduleReference;
+      if (
+        ts.isExternalModuleReference(reference) &&
+        reference.expression &&
+        ts.isStringLiteralLike(reference.expression)
+      ) {
+        importBindings.push(["import-equals", reference.expression.text]);
+      }
+      continue;
+    }
+
+    if (
+      importDeclaration &&
+      ts.isImportDeclaration(importDeclaration) &&
+      ts.isStringLiteralLike(importDeclaration.moduleSpecifier)
+    ) {
+      importBindings.push([
+        importDeclaration.moduleSpecifier.text,
+        ...binding,
+      ]);
+    }
+  }
+
+  if (importBindings.length > 0) {
+    importBindings.sort((left, right) =>
+      compareText(JSON.stringify(left), JSON.stringify(right)),
+    );
+    return ["imports", importBindings];
+  }
+
+  const declarationIdentities = declarations.map((declaration) => {
+    const declarationFile = declaration.getSourceFile();
+    const declarationPath = path
+      .relative(root, declarationFile.fileName)
+      .split(path.sep)
+      .join("/");
+    const declarationName =
+      declaration.name && ts.isNode(declaration.name)
+        ? declaration.name.getText(declarationFile)
+        : "";
+    return [
+      declarationPath,
+      declaration.kind,
+      declarationName,
+      declaration.getStart(declarationFile),
+    ];
+  });
+
+  if (declarationIdentities.length > 0) {
+    declarationIdentities.sort((left, right) =>
+      compareText(JSON.stringify(left), JSON.stringify(right)),
+    );
+    return ["declarations", declarationIdentities];
+  }
+
+  return ["unresolved", symbol?.getName?.() ?? identifier.text];
+}
+
+function getFunctionBodyFingerprint(
+  functionNode,
+  sourceFile,
+  checker,
+  root,
+) {
   const localSymbols = new Set();
 
   if (
@@ -3449,7 +3539,7 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
       const valueIdentity =
         valueSymbol && localSymbols.has(valueSymbol)
           ? ["local", getLocalSymbolIndex(valueSymbol)]
-          : ["external", node.name.text];
+          : getExternalSymbolIdentity(valueSymbol, node.name, root);
       return JSON.stringify([
         "object-binding-shorthand",
         node.name.text,
@@ -3463,7 +3553,7 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
       const valueIdentity =
         valueSymbol && localSymbols.has(valueSymbol)
           ? ["local", getLocalSymbolIndex(valueSymbol)]
-          : ["external", node.name.text];
+          : getExternalSymbolIdentity(valueSymbol, node.name, root);
       return JSON.stringify([
         "shorthand-property",
         node.name.text,
@@ -3483,7 +3573,11 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
           getLocalSymbolIndex(symbol),
         ]);
       }
-      return JSON.stringify(["identifier", "external", node.text]);
+      return JSON.stringify([
+        "identifier",
+        "external",
+        getExternalSymbolIdentity(symbol, node, root),
+      ]);
     }
 
     const children = [];
@@ -3520,6 +3614,7 @@ function analyzeDuplicateCode(sourceFiles, root, checker) {
           node,
           sourceFile,
           checker,
+          root,
         );
         const previous = firstByFingerprint.get(fingerprint);
 

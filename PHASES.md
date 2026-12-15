@@ -31,6 +31,8 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 
 **Completion gate:** Core commands behave consistently across supported platforms and never write outside the selected project scope.
 
+**Implementation update:** CLI formatting limits now reject duplicate `--max-files` or `--max-bytes` options and unsafe integers before project scanning or writes. Regression tests verify that invalid limits leave source files, locks, and backups untouched. Existing formatter, exclusion, symlink, backup, cancellation, and atomic-write suites provide additional coverage; final cross-platform evidence is pending CI.
+
 ## Phase 03 — Elementary: Static Analysis Completeness
 
 **Goal:** Improve the accuracy, coverage, and explainability of code findings.
@@ -44,6 +46,8 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 - Clearly distinguish confirmed diagnostics from heuristic suggestions.
 
 **Completion gate:** Every shipped rule has documented scope, stable output, and tests for both detected and non-detected cases.
+
+**Implementation update:** Duplicate-code fingerprints now identify imported references by module specifier and imported binding rather than local alias spelling. Other declared external references use declaration identity where available. Regression coverage checks cross-file alpha-renamed duplicates, confirms aliases of the same imported binding match, and prevents same-named imports from different modules being treated as equivalent. Near-duplicate similarity and broader whole-program dead-code analysis remain outside the current implementation.
 
 ## Phase 04 — Intermediate: Safe Fixes & Refactoring
 

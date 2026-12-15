@@ -1435,3 +1435,71 @@ test("detects alpha-renamed duplicates within a file without erasing literals or
     );
   });
 });
+
+
+test("matches alpha-renamed duplicate bodies across files only when imported symbols match", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "shared.ts"),
+      "export function normalize(value: string) { return value; }",
+    );
+    await fs.writeFile(
+      path.join(root, "other.ts"),
+      "export function normalize(value: string) { return value; }",
+    );
+    await fs.writeFile(
+      path.join(root, "a.ts"),
+      [
+        'import { normalize as formatValue } from "./shared.js";',
+        "export function first(input: string) {",
+        "  const trimmed = input.trim();",
+        "  const lowered = trimmed.toLowerCase();",
+        "  const normalized = formatValue(lowered);",
+        "  return normalized;",
+        "}",
+      ].join("\n"),
+    );
+    await fs.writeFile(
+      path.join(root, "b.ts"),
+      [
+        'import { normalize as transformValue } from "./shared.js";',
+        "export function second(source: string) {",
+        "  const trimmedValue = source.trim();",
+        "  const lowerValue = trimmedValue.toLowerCase();",
+        "  const resultValue = transformValue(lowerValue);",
+        "  return resultValue;",
+        "}",
+      ].join("\n"),
+    );
+    await fs.writeFile(
+      path.join(root, "c.ts"),
+      [
+        'import { normalize as formatValue } from "./other.js";',
+        "export function third(input: string) {",
+        "  const trimmed = input.trim();",
+        "  const lowered = trimmed.toLowerCase();",
+        "  const normalized = formatValue(lowered);",
+        "  return normalized;",
+        "}",
+      ].join("\n"),
+    );
+
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    const duplicates = findings.filter(
+      (finding) => finding.ruleId === "duplicate-code",
+    );
+
+    assert.deepEqual(
+      duplicates.map((finding) => ({
+        filePath: finding.filePath,
+        message: finding.message,
+      })),
+      [
+        {
+          filePath: "b.ts",
+          message: "Function body duplicates code in a.ts.",
+        },
+      ],
+    );
+  });
+});

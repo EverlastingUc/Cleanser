@@ -649,7 +649,21 @@ function parseArguments(args) {
     ) &&
     options.filter((option) => option.startsWith("--base=")).length === 1 &&
     new Set(options).size === options.length;
+  const fileLimitOptions = options.filter((option) =>
+    option.startsWith("--max-files="),
+  );
+  const byteLimitOptions = options.filter((option) =>
+    option.startsWith("--max-bytes="),
+  );
+  const numericLimitsValid =
+    fileLimitOptions.length <= 1 &&
+    byteLimitOptions.length <= 1 &&
+    [...fileLimitOptions, ...byteLimitOptions].every((option) => {
+      const value = Number(option.slice(option.indexOf("=") + 1));
+      return Number.isSafeInteger(value) && value >= 0;
+    });
   const basicOptionsValid =
+    numericLimitsValid &&
     (command === "clean" || command === "check") &&
     options.length <= 9 &&
     !(options.includes("--quiet") && options.includes("--verbose")) &&
