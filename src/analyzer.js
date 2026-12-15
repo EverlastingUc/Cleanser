@@ -3371,9 +3371,87 @@ export function listRules() {
   return RULES.map((rule) => ({ ...rule }));
 }
 
-function analyzeCrossFileDuplicateCode(sourceFiles, root) {
-  const printer = ts.createPrinter({ removeComments: true });
-  const firstByBody = new Map();
+function collectBindingSymbols(name, checker, symbols) {
+  if (ts.isIdentifier(name)) {
+    const symbol = checker.getSymbolAtLocation(name);
+    if (symbol) symbols.add(symbol);
+    return;
+  }
+  if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+    for (const element of name.elements) {
+      if (ts.isBindingElement(element)) {
+        collectBindingSymbols(element.name, checker, symbols);
+      }
+    }
+  }
+}
+
+function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
+  const localSymbols = new Set();
+
+  for (const parameter of functionNode.parameters ?? []) {
+    collectBindingSymbols(parameter.name, checker, localSymbols);
+  }
+
+  function collectLocals(node) {
+    if (
+      ts.isParameter(node) ||
+      ts.isVariableDeclaration(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isEnumDeclaration(node) ||
+      ts.isTypeParameterDeclaration(node)
+    ) {
+      if (node.name) collectBindingSymbols(node.name, checker, localSymbols);
+    }
+    if (ts.isCatchClause(node) && node.variableDeclaration) {
+      collectBindingSymbols(
+        node.variableDeclaration.name,
+        checker,
+        localSymbols,
+      );
+    }
+    ts.forEachChild(node, collectLocals);
+  }
+
+  collectLocals(functionNode.body);
+
+  const normalizedNames = new Map();
+  let nextName = 0;
+
+  function serialize(node) {
+    if (ts.isIdentifier(node)) {
+      const symbol = checker.getSymbolAtLocation(node);
+      if (symbol && localSymbols.has(symbol)) {
+        if (!normalizedNames.has(symbol)) {
+          normalizedNames.set(symbol, nextName++);
+        }
+        return `identifier:local:${normalizedNames.get(symbol)}`;
+      }
+      return `identifier:external:${node.text}`;
+    }
+
+    const children = [];
+    ts.forEachChild(node, (child) => {
+      children.push(serialize(child));
+    });
+
+    if (children.length === 0) {
+      return `${node.kind}:${node.getText(sourceFile)}`;
+    }
+    return `${node.kind}[${children.join("|")}]`;
+  }
+
+  return createHash("sha256")
+    .update(serialize(functionNode.body))
+    .digest("hex");
+}
+
+function analyzeCrossFileDuplicateCode(sourceFiles, root, checker) {
+  const firstByFingerprint = new Map();
   const findings = [];
 
   for (const sourceFile of sourceFiles) {
@@ -3386,11 +3464,14 @@ function analyzeCrossFileDuplicateCode(sourceFiles, root) {
         ts.isBlock(node.body) &&
         node.body.statements.length >= 4
       ) {
-        const normalizedBody = printer
-          .printNode(ts.EmitHint.Unspecified, node.body, sourceFile)
-          .trim();
-        const previous = firstByBody.get(normalizedBody);
-        if (previous && previous.filePath !== sourceFile.fileName) {
+        const fingerprint = getFunctionBodyFingerprint(
+          node,
+          sourceFile,
+          checker,
+        );
+        const previous = firstByFingerprint.get(fingerprint);
+
+        if (previous) {
           const previousFilePath = path
             .relative(root, previous.filePath)
             .split(path.sep)
@@ -3404,8 +3485,8 @@ function analyzeCrossFileDuplicateCode(sourceFiles, root) {
               `Function body duplicates code in ${previousFilePath}.`,
             ),
           );
-        } else if (!previous) {
-          firstByBody.set(normalizedBody, {
+        } else {
+          firstByFingerprint.set(fingerprint, {
             filePath: sourceFile.fileName,
           });
         }
@@ -3545,7 +3626,9 @@ export async function analyzeProject({
     );
   }
 
-  findings.push(...analyzeCrossFileDuplicateCode(sourceFiles, absoluteRoot));
+  findings.push(
+    ...analyzeCrossFileDuplicateCode(sourceFiles, absoluteRoot, checker),
+  );
 
   const dependencyGraph = await buildDependencyGraph({
     root: absoluteRoot,
