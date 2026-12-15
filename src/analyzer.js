@@ -3438,6 +3438,26 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
   }
 
   function serialize(node) {
+    if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent) &&
+      !node.propertyName &&
+      !node.dotDotDotToken &&
+      ts.isIdentifier(node.name)
+    ) {
+      const valueSymbol = checker.getSymbolAtLocation(node.name);
+      const valueIdentity =
+        valueSymbol && localSymbols.has(valueSymbol)
+          ? ["local", getLocalSymbolIndex(valueSymbol)]
+          : ["external", node.name.text];
+      return JSON.stringify([
+        "object-binding-shorthand",
+        node.name.text,
+        valueIdentity,
+        node.initializer ? serialize(node.initializer) : null,
+      ]);
+    }
+
     if (ts.isShorthandPropertyAssignment(node)) {
       const valueSymbol = checker.getShorthandAssignmentValueSymbol(node);
       const valueIdentity =
