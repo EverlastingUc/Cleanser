@@ -6,6 +6,10 @@ Cleanser is a Node.js tool for formatting supported project files and inspecting
 
 > **Project status:** Active development. The current version is (0.1.0); APIs and behavior may change before the first stable release.
 
+## Development phases
+
+Cleanser uses a ten-level difficulty scale, from Beginner to Extreme. See [PHASES.md](PHASES.md).
+
 ## What it includes
 
 - **CLI workflows** for cleaning, checking, analyzing, auditing, reporting, security checks, dependency graphs, metrics, and cleanup scoring.
