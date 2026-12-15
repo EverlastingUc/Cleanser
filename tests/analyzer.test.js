@@ -1358,3 +1358,55 @@ test("safe quick fixes remove unused pure literal statements", () => {
     undefined,
   );
 });
+
+
+test("detects alpha-renamed duplicates within a file without erasing literals or property names", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "export function original(input: number) {",
+      "  const first = input + 1;",
+      "  const second = first * 2;",
+      "  const third = second - 3;",
+      "  return third;",
+      "}",
+      "export function renamed(source: number) {",
+      "  const seed = source + 1;",
+      "  const doubled = seed * 2;",
+      "  const output = doubled - 3;",
+      "  return output;",
+      "}",
+      "export function differentLiteral(source: number) {",
+      "  const seed = source + 2;",
+      "  const doubled = seed * 2;",
+      "  const output = doubled - 3;",
+      "  return output;",
+      "}",
+      "export function differentProperty(source: { value: number }) {",
+      "  const seed = source.amount + 1;",
+      "  const doubled = seed * 2;",
+      "  const output = doubled - 3;",
+      "  return output;",
+      "}",
+    ].join("\\n");
+    await fs.writeFile(path.join(root, "duplicates.ts"), source);
+
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    const duplicates = findings.filter(
+      (finding) => finding.ruleId === "duplicate-code",
+    );
+
+    assert.equal(duplicates.length, 1);
+    assert.deepEqual(
+      duplicates.map((finding) => ({
+        line: finding.line,
+        message: finding.message,
+      })),
+      [
+        {
+          line: 7,
+          message: "Function body duplicates code in duplicates.ts.",
+        },
+      ],
+    );
+  });
+});
