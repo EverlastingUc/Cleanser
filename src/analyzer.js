@@ -348,7 +348,7 @@ const RULES = Object.freeze([
     id: "duplicate-code",
     severity: "warning",
     description:
-      "A function body exactly duplicates another substantial body in the project.",
+      "A substantial function body duplicates another body after local binding names are normalized.",
   },
   {
     id: "broken-import",
@@ -3450,7 +3450,7 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
     .digest("hex");
 }
 
-function analyzeCrossFileDuplicateCode(sourceFiles, root, checker) {
+function analyzeDuplicateCode(sourceFiles, root, checker) {
   const firstByFingerprint = new Map();
   const findings = [];
 
@@ -3627,7 +3627,7 @@ export async function analyzeProject({
   }
 
   findings.push(
-    ...analyzeCrossFileDuplicateCode(sourceFiles, absoluteRoot, checker),
+    ...analyzeDuplicateCode(sourceFiles, absoluteRoot, checker),
   );
 
   const dependencyGraph = await buildDependencyGraph({
