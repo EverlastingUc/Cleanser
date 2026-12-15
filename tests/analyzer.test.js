@@ -1399,6 +1399,20 @@ test("detects alpha-renamed duplicates within a file without erasing literals or
       "  const output = doubled - 3;",
       "  return { output };",
       "}",
+      "export function destructureOriginal(source: { value: number }) {",
+      "  const { value } = source;",
+      "  const first = value + 1;",
+      "  const second = first * 2;",
+      "  const third = second - 3;",
+      "  return third;",
+      "}",
+      "export function destructureRenamed(source: { amount: number }) {",
+      "  const { amount } = source;",
+      "  const seed = amount + 1;",
+      "  const doubled = seed * 2;",
+      "  const output = doubled - 3;",
+      "  return output;",
+      "}",
     ].join("\n");
     await fs.writeFile(path.join(root, "duplicates.ts"), source);
 
