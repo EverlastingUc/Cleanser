@@ -1459,10 +1459,11 @@ test("matches alpha-renamed duplicate bodies across files only when imported sym
         "}",
       ].join("\n"),
     );
+    await fs.mkdir(path.join(root, "nested"));
     await fs.writeFile(
-      path.join(root, "b.ts"),
+      path.join(root, "nested", "b.ts"),
       [
-        'import { normalize as transformValue } from "./shared.js";',
+        'import { normalize as transformValue } from "../shared.js";',
         "export function second(source: string) {",
         "  const trimmedValue = source.trim();",
         "  const lowerValue = trimmedValue.toLowerCase();",
@@ -1496,7 +1497,7 @@ test("matches alpha-renamed duplicate bodies across files only when imported sym
       })),
       [
         {
-          filePath: "b.ts",
+          filePath: "nested/b.ts",
           message: "Function body duplicates code in a.ts.",
         },
       ],

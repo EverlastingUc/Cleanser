@@ -3429,10 +3429,21 @@ function getExternalSymbolIdentity(symbol, identifier, root) {
       ts.isImportDeclaration(importDeclaration) &&
       ts.isStringLiteralLike(importDeclaration.moduleSpecifier)
     ) {
-      importBindings.push([
-        importDeclaration.moduleSpecifier.text,
-        ...binding,
-      ]);
+      const specifier = importDeclaration.moduleSpecifier.text;
+      const moduleIdentity =
+        specifier.startsWith(".") || path.isAbsolute(specifier)
+          ? path
+              .relative(
+                root,
+                path.resolve(
+                  path.dirname(importDeclaration.getSourceFile().fileName),
+                  specifier,
+                ),
+              )
+              .split(path.sep)
+              .join("/")
+          : specifier;
+      importBindings.push([moduleIdentity, ...binding]);
     }
   }
 
@@ -3450,9 +3461,7 @@ function getExternalSymbolIdentity(symbol, identifier, root) {
       .split(path.sep)
       .join("/");
     const declarationName =
-      declaration.name && ts.isNode(declaration.name)
-        ? declaration.name.getText(declarationFile)
-        : "";
+      declaration.name?.getText?.(declarationFile) ?? "";
     return [
       declarationPath,
       declaration.kind,
