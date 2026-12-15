@@ -1387,7 +1387,7 @@ test("detects alpha-renamed duplicates within a file without erasing literals or
       "  const output = doubled - 3;",
       "  return output;",
       "}",
-    ].join("\\n");
+    ].join("\n");
     await fs.writeFile(path.join(root, "duplicates.ts"), source);
 
     const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
