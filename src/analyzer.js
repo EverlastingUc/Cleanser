@@ -3396,7 +3396,8 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
   ) {
     collectBindingSymbols(functionNode.name, checker, localSymbols);
   }
-\n  for (const parameter of functionNode.parameters ?? []) {
+
+  for (const parameter of functionNode.parameters ?? []) {
     collectBindingSymbols(parameter.name, checker, localSymbols);
   }
 
