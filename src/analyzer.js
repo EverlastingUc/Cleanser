@@ -3678,9 +3678,7 @@ export async function analyzeProject({
     );
   }
 
-  findings.push(
-    ...analyzeDuplicateCode(sourceFiles, absoluteRoot, checker),
-  );
+  findings.push(...analyzeDuplicateCode(sourceFiles, absoluteRoot, checker));
 
   const dependencyGraph = await buildDependencyGraph({
     root: absoluteRoot,
