@@ -3430,17 +3430,37 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
   const normalizedNames = new Map();
   let nextName = 0;
 
+  function getLocalSymbolIndex(symbol) {
+    if (!normalizedNames.has(symbol)) {
+      normalizedNames.set(symbol, nextName++);
+    }
+    return normalizedNames.get(symbol);
+  }
+
   function serialize(node) {
+    if (ts.isShorthandPropertyAssignment(node)) {
+      const valueSymbol = checker.getShorthandAssignmentValueSymbol(node);
+      const valueIdentity =
+        valueSymbol && localSymbols.has(valueSymbol)
+          ? ["local", getLocalSymbolIndex(valueSymbol)]
+          : ["external", node.name.text];
+      return JSON.stringify([
+        "shorthand-property",
+        node.name.text,
+        valueIdentity,
+        node.objectAssignmentInitializer
+          ? serialize(node.objectAssignmentInitializer)
+          : null,
+      ]);
+    }
+
     if (ts.isIdentifier(node)) {
       const symbol = checker.getSymbolAtLocation(node);
       if (symbol && localSymbols.has(symbol)) {
-        if (!normalizedNames.has(symbol)) {
-          normalizedNames.set(symbol, nextName++);
-        }
         return JSON.stringify([
           "identifier",
           "local",
-          normalizedNames.get(symbol),
+          getLocalSymbolIndex(symbol),
         ]);
       }
       return JSON.stringify(["identifier", "external", node.text]);
