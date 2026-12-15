@@ -1359,7 +1359,6 @@ test("safe quick fixes remove unused pure literal statements", () => {
   );
 });
 
-
 test("detects alpha-renamed duplicates within a file without erasing literals or property names", async () => {
   await withProject(async (root) => {
     const source = [
