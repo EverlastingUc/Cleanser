@@ -31,7 +31,7 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 
 **Completion gate:** Core commands behave consistently across supported platforms and never write outside the selected project scope.
 
-**Implementation update:** CLI formatting limits now reject duplicate `--max-files` or `--max-bytes` options and unsafe integers before project scanning or writes. Regression tests verify that invalid limits leave source files, locks, and backups untouched. Existing formatter, exclusion, symlink, backup, cancellation, and atomic-write suites provide additional coverage; final cross-platform evidence is pending CI.
+**Implementation update:** CLI formatting limits now reject duplicate `--max-files` or `--max-bytes` options and unsafe integers before project scanning or writes. Regression tests verify that invalid limits leave source files, locks, and backups untouched. The supported extension matrix and configuration precedence are documented in [formatter-support.md](docs/formatter-support.md). Existing formatter, exclusion, symlink, backup, cancellation, and atomic-write suites provide additional coverage; final cross-platform evidence is pending CI.
 
 ## Phase 03 — Elementary: Static Analysis Completeness
 

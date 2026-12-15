@@ -13,7 +13,7 @@ Cleanser uses a ten-level difficulty scale, from Beginner to Extreme. See [PHASE
 ## What it includes
 
 - **CLI workflows** for cleaning, checking, analyzing, auditing, reporting, security checks, dependency graphs, metrics, and cleanup scoring.
-- **Multi-language formatting** through Prettier and its language plugins.
+- **Multi-language formatting** through Prettier and its language plugins; see the [formatter support matrix](docs/formatter-support.md).
 - **JavaScript and TypeScript analysis** with configurable rules and presets.
 - **Safety controls** including read-only checks and previews, backups, path protections, syntax-error handling, and guarded writes.
 - **Git integration** for working-tree checks and dedicated formatting commits.
