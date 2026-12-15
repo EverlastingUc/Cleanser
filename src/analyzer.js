@@ -3389,7 +3389,14 @@ function collectBindingSymbols(name, checker, symbols) {
 function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
   const localSymbols = new Set();
 
-  if (\n    (ts.isFunctionDeclaration(functionNode) ||\n      ts.isFunctionExpression(functionNode)) &&\n    functionNode.name\n  ) {\n    collectBindingSymbols(functionNode.name, checker, localSymbols);\n  }\n\n  for (const parameter of functionNode.parameters ?? []) {
+  if (
+    (ts.isFunctionDeclaration(functionNode) ||
+      ts.isFunctionExpression(functionNode)) &&
+    functionNode.name
+  ) {
+    collectBindingSymbols(functionNode.name, checker, localSymbols);
+  }
+\n  for (const parameter of functionNode.parameters ?? []) {
     collectBindingSymbols(parameter.name, checker, localSymbols);
   }
 
