@@ -3402,8 +3402,7 @@ function getExternalSymbolIdentity(symbol, identifier, root) {
         "named",
         declaration.propertyName?.text ?? declaration.name.text,
         Boolean(
-          declaration.isTypeOnly ||
-            importDeclaration.importClause?.isTypeOnly,
+          declaration.isTypeOnly || importDeclaration.importClause?.isTypeOnly,
         ),
       ];
     } else if (ts.isNamespaceImport(declaration)) {
@@ -3460,8 +3459,7 @@ function getExternalSymbolIdentity(symbol, identifier, root) {
       .relative(root, declarationFile.fileName)
       .split(path.sep)
       .join("/");
-    const declarationName =
-      declaration.name?.getText?.(declarationFile) ?? "";
+    const declarationName = declaration.name?.getText?.(declarationFile) ?? "";
     return [
       declarationPath,
       declaration.kind,
@@ -3480,12 +3478,7 @@ function getExternalSymbolIdentity(symbol, identifier, root) {
   return ["unresolved", symbol?.getName?.() ?? identifier.text];
 }
 
-function getFunctionBodyFingerprint(
-  functionNode,
-  sourceFile,
-  checker,
-  root,
-) {
+function getFunctionBodyFingerprint(functionNode, sourceFile, checker, root) {
   const localSymbols = new Set();
 
   if (

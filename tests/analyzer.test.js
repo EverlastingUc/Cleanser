@@ -1436,7 +1436,6 @@ test("detects alpha-renamed duplicates within a file without erasing literals or
   });
 });
 
-
 test("matches alpha-renamed duplicate bodies across files only when imported symbols match", async () => {
   await withProject(async (root) => {
     await fs.writeFile(

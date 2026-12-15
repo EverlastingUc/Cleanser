@@ -851,18 +851,12 @@ test("rejects duplicate and unsafe formatting limits before starting cleanup", a
     const original = "const value=1";
     await fs.writeFile(file, original);
 
-    const duplicate = runCli(
-      ["clean", "--max-files=1", "--max-files=2"],
-      root,
-    );
+    const duplicate = runCli(["clean", "--max-files=1", "--max-files=2"], root);
     assert.equal(duplicate.status, 1);
     assert.match(duplicate.stderr, /Unexpected argument/);
     assert.equal(await fs.readFile(file, "utf8"), original);
 
-    const unsafe = runCli(
-      ["clean", "--max-bytes=9007199254740992"],
-      root,
-    );
+    const unsafe = runCli(["clean", "--max-bytes=9007199254740992"], root);
     assert.equal(unsafe.status, 1);
     assert.match(unsafe.stderr, /Unexpected argument/);
     assert.equal(await fs.readFile(file, "utf8"), original);
