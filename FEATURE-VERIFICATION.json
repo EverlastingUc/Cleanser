@@ -1741,13 +1741,13 @@
       "id": 99,
       "name": "Code duplication percentage",
       "category": "Code Complexity Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The metrics report calculates percentages for exact repeated block-bodied functions with at least four statements in the same file; cross-file and near-duplicate matching remain out of scope.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; cross-file exact-match metrics",
+      "catalogueScopeNotes": "The metrics report calculates percentages for exact repeated block-bodied functions with at least four statements across all analyzed files; near-duplicate matching remains out of scope.",
       "sourceEvidence": ["src/analyzer.js", "src/metrics.js"],
       "testEvidence": ["tests/analyzer.test.js", "tests/metrics.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "isolated cross-file regression assertion; CI run 45609454205 passed",
+      "runtimeVerification": "passed-ci"
     },
     {
       "id": 100,

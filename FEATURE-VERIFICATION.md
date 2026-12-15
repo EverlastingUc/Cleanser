@@ -12,20 +12,20 @@ This pass reconciles every canonical catalogue entry with the implementation are
 
 ## 1. Reconciled catalogue inventory
 
-The catalogue contains 340 numbered entries, of which 336 are canonical features and 4 are explicitly marked duplicates.
+The catalogue contains 341 numbered entries, of which 337 are canonical features and 4 are explicitly marked duplicates.
 
 | Catalogue status | Count | Interpretation in this audit                                                                                                      |
 | ---------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Implemented      | 206   | Implementation surface exists in its mapped source area; category-level tests are linked. This is not a per-feature runtime pass. |
-| Partial          | 115   | A scoped implementation exists; the catalogue's limitations remain part of the feature definition.                                |
+| Implemented      | 208   | Implementation surface exists in its mapped source area; category-level tests are linked. This is not a per-feature runtime pass. |
+| Partial          | 114   | A scoped implementation exists; the catalogue's limitations remain part of the feature definition.                                |
 | Planned          | 15    | Not implemented, according to the catalogue.                                                                                      |
-| Duplicate        | 4     | Repeated capability; excluded from the 336 canonical features.                                                                    |
+| Duplicate        | 4     | Repeated capability; excluded from the 337 canonical features.                                                                    |
 
 No catalogue status was silently changed. In particular, a broad feature name is not treated as fully delivered when its own notes describe only metadata detection, suggestions, or a narrower subset.
 
 ## 2. What was checked
 
-All 336 canonical entries have an individual record in `FEATURE-VERIFICATION.json`. Each record preserves the feature ID, name, category, catalogue status, scope notes, and links to the relevant source modules and test files. All four duplicate records are retained separately, with their duplicate target where specified.
+All 337 canonical entries have an individual record in `FEATURE-VERIFICATION.json`. Each record preserves the feature ID, name, category, catalogue status, scope notes, and links to the relevant source modules and test files. All four duplicate records are retained separately, with their duplicate target where specified.
 
 The source/test evidence map covers these areas:
 
@@ -52,7 +52,7 @@ The source/test evidence map covers these areas:
 | Performance and Scalability            | File cache, cleaner, analyzer, watcher                                  | file-cache, cleaner, analyzer, watcher                                          |
 | Reporting, Extensibility and Community | Metrics, plugin/language APIs, playground, score, snapshots, PR reports | metrics, plugin API, language adapters, playground, score, snapshots, git tools |
 
-The register validates that every evidence path exists in the audited repository tree. Evidence is intentionally labelled **category-level**: the codebase does not provide an isolated passing test for every single catalogue ID.
+The register validates that every evidence path exists in the audited repository tree. Most evidence is category-level; isolated regression assertions are identified where available. Aggregate category tests are not treated as proof of every individual capability.
 
 ## 3. Scope conclusions
 
@@ -103,7 +103,7 @@ These are recorded, not fixed in Step 2; bug fixing and full test re-validation 
 
 ## 6. Step 2 deliverables
 
-- [x] Reconciled 340 numbered entries: 336 canonical + 4 duplicates.
+- [x] Reconciled 341 numbered entries: 337 canonical + 4 duplicates.
 - [x] Counted and reconciled all catalogue status labels.
 - [x] Created an individual evidence record for each of the 336 canonical features.
 - [x] Linked each feature to its category's source modules and test suites.

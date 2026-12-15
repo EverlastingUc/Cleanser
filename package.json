@@ -109,7 +109,7 @@
   },
   "overrides": {
     "@vscode/vsce": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.13"
     }
   },
   "homepage": "https://github.com/EverlastingUc/Cleanser#readme",

@@ -76,3 +76,40 @@ test("catalogue keeps the ten composite ideas and the additional AST Explorer", 
     },
   ]);
 });
+
+test("feature verification register stays aligned with canonical catalogue statuses", async () => {
+  const catalogue = await readCatalogue();
+  const verification = JSON.parse(
+    await fs.readFile(
+      fileURLToPath(new URL("../FEATURE-VERIFICATION.json", import.meta.url)),
+      "utf8",
+    ),
+  );
+  const canonical = catalogue.features.filter(
+    (feature) => feature.status !== "Duplicate",
+  );
+  const verifiedById = new Map(
+    verification.canonicalFeatures.map((feature) => [feature.id, feature]),
+  );
+
+  assert.equal(
+    verification.numberedFeatureCount,
+    catalogue.numberedFeatureCount,
+  );
+  assert.equal(
+    verification.canonicalFeatureCount,
+    catalogue.canonicalFeatureCount,
+  );
+  assert.equal(verifiedById.size, canonical.length);
+
+  for (const feature of canonical) {
+    const evidence = verifiedById.get(feature.id);
+    assert.ok(
+      evidence,
+      `Missing verification record for feature #${feature.id}`,
+    );
+    assert.equal(evidence.name, feature.name);
+    assert.equal(evidence.category, feature.category);
+    assert.equal(evidence.catalogueStatus, feature.status);
+  }
+});
