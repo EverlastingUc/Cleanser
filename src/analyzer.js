@@ -3437,7 +3437,11 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker) {
         if (!normalizedNames.has(symbol)) {
           normalizedNames.set(symbol, nextName++);
         }
-        return JSON.stringify(["identifier", "local", normalizedNames.get(symbol)]);
+        return JSON.stringify([
+          "identifier",
+          "local",
+          normalizedNames.get(symbol),
+        ]);
       }
       return JSON.stringify(["identifier", "external", node.text]);
     }
