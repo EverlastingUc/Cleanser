@@ -1,7 +1,7 @@
 "use strict";
 
 const vscode = require("vscode");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -30,7 +30,8 @@ async function loadCleanserModules(context) {
     analyzeProject: analyzerModule.analyzeProject,
     listRules: analyzerModule.listRules,
     getSafeQuickFix: analyzerModule.getSafeQuickFix,
-    getSafeQuickFixes: analyzerModule.getSafeQuickFixes,
+    createSafeFixPlan: analyzerModule.createSafeFixPlan,
+    applySafeFixPlan: analyzerModule.applySafeFixPlan,
   };
 }
 
@@ -461,6 +462,53 @@ async function activate(context) {
       );
     },
   );
+  const applyQuickFixCommand = vscode.commands.registerCommand(
+    "cleanser.applyQuickFix",
+    async (documentUri, expectedVersion, expectedSourceHash, ruleId, start, end) => {
+      const document = vscode.workspace.textDocuments.find(
+        (candidate) => candidate.uri.toString() === documentUri?.toString(),
+      );
+      if (
+        !document ||
+        document.version !== expectedVersion ||
+        createHash("sha256").update(document.getText(), "utf8").digest("hex") !==
+          expectedSourceHash
+      ) {
+        void vscode.window.showInformationMessage(
+          "Cleanser: this quick fix is stale because the document changed. Run analysis again.",
+        );
+        return;
+      }
+
+      const fix = modules.getSafeQuickFix(
+        document.getText(),
+        document.fileName,
+        ruleId,
+        start,
+        end,
+      );
+      if (!fix) {
+        void vscode.window.showInformationMessage(
+          "Cleanser: this finding no longer has a safe automatic fix.",
+        );
+        return;
+      }
+
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(
+        document.uri,
+        new vscode.Range(
+          document.positionAt(fix.start),
+          document.positionAt(fix.end),
+        ),
+        fix.newText,
+      );
+      const applied = await vscode.workspace.applyEdit(edit);
+      if (!applied) throw new Error("VS Code could not apply the safe quick fix.");
+      output.appendLine(`Applied quick fix "${fix.title}" to ${document.fileName}.`);
+    },
+  );
+
   const explanationProvider = vscode.languages.registerCodeActionsProvider(
     ["javascript", "javascriptreact", "typescript", "typescriptreact"],
     {
@@ -483,16 +531,19 @@ async function activate(context) {
                 fix.title,
                 vscode.CodeActionKind.QuickFix,
               );
-              const edit = new vscode.WorkspaceEdit();
-              edit.replace(
-                document.uri,
-                new vscode.Range(
-                  document.positionAt(fix.start),
-                  document.positionAt(fix.end),
-                ),
-                fix.newText,
-              );
-              fixAction.edit = edit;
+              fixAction.diagnostics = [diagnostic];
+              fixAction.command = {
+                command: "cleanser.applyQuickFix",
+                title: fix.title,
+                arguments: [
+                  document.uri,
+                  document.version,
+                  createHash("sha256").update(document.getText(), "utf8").digest("hex"),
+                  diagnostic.code,
+                  start,
+                  end,
+                ],
+              };
               fixAction.isPreferred = true;
               actions.push(fixAction);
             }
@@ -684,6 +735,7 @@ async function activate(context) {
           );
           return;
         }
+
         const findings = await modules.analyzeProject({
           root: workspace.uri.fsPath,
           config,
@@ -702,38 +754,92 @@ async function activate(context) {
           );
           return;
         }
-        const fixes = modules.getSafeQuickFixes(
+
+        const plan = modules.createSafeFixPlan(
           source,
           document.fileName,
           findings.filter((finding) => finding.filePath === normalized),
         );
-        if (fixes.length === 0) {
+        if (plan.fixes.length === 0) {
           void vscode.window.showInformationMessage(
-            "Cleanser: no safe analyzer fixes are available in this file.",
+            plan.conflicts.length > 0
+              ? `Cleanser: no fixes were applied because ${plan.conflicts.length} overlapping edit conflict(s) require review.`
+              : "Cleanser: no safe analyzer fixes are available in this file.",
           );
           return;
         }
 
-        const edit = new vscode.WorkspaceEdit();
-        for (const fix of fixes) {
-          edit.replace(
-            document.uri,
-            new vscode.Range(
-              document.positionAt(fix.start),
-              document.positionAt(fix.end),
-            ),
-            fix.newText,
+        const updatedSource = modules.applySafeFixPlan(source, plan);
+        const previewId = randomUUID();
+        const beforeUri = document.uri.with({
+          scheme: "cleanser-preview",
+          query: `${previewId}:before`,
+        });
+        const afterUri = document.uri.with({
+          scheme: "cleanser-preview",
+          query: `${previewId}:after`,
+        });
+        previewContent.set(beforeUri.toString(), source);
+        previewContent.set(afterUri.toString(), updatedSource);
+        await vscode.commands.executeCommand(
+          "vscode.diff",
+          beforeUri,
+          afterUri,
+          `Cleanser Safe Fix Preview: ${path.basename(document.fileName)}`,
+          { preview: true },
+        );
+
+        const conflictsSummary =
+          plan.conflicts.length > 0
+            ? ` ${plan.conflicts.length} overlapping conflict(s) were excluded.`
+            : "";
+        const applyLabel = `Apply ${plan.fixes.length} safe fix(es)`;
+        const choice = await vscode.window.showInformationMessage(
+          `Preview ready: ${plan.fixes.length} safe fix(es).${conflictsSummary} Review the diff before applying.`,
+          { modal: true },
+          applyLabel,
+        );
+        if (choice !== applyLabel) {
+          output.appendLine(
+            `Previewed ${plan.fixes.length} safe fix(es) for ${normalized}; no edits were applied.`,
           );
+          return;
         }
+
+        const currentDiskSource = new TextDecoder().decode(
+          await vscode.workspace.fs.readFile(document.uri),
+        );
+        if (
+          document.version !== version ||
+          document.isDirty ||
+          currentDiskSource !== source
+        ) {
+          void vscode.window.showInformationMessage(
+            "Cleanser: the file changed while the preview was open. No fixes were applied; run the command again.",
+          );
+          return;
+        }
+
+        const change = changedSpan(source, updatedSource);
+        if (change.start === change.end && change.newText === "") return;
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(
+          document.uri,
+          new vscode.Range(
+            document.positionAt(change.start),
+            document.positionAt(change.end),
+          ),
+          change.newText,
+        );
         const applied = await vscode.workspace.applyEdit(edit);
         if (!applied) {
           throw new Error("VS Code could not apply the safe fixes.");
         }
         output.appendLine(
-          `Applied ${fixes.length} safe analyzer fix(es) to ${normalized}.`,
+          `Applied ${plan.fixes.length} safe analyzer fix(es) to ${normalized} after preview.`,
         );
         void vscode.window.showInformationMessage(
-          `Cleanser applied ${fixes.length} safe fix(es). Review the changes before saving.`,
+          `Cleanser applied ${plan.fixes.length} safe fix(es). Review the unsaved changes before saving.`,
         );
       } catch (error) {
         output.appendLine("Safe-fix command error: " + error.message);
@@ -811,6 +917,7 @@ async function activate(context) {
     configurationListener,
     closeListener,
     explain,
+    applyQuickFixCommand,
     explanationProvider,
     rangeFormattingProvider,
     command,

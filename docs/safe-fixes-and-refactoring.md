@@ -1,0 +1,46 @@
+# Safe Fixes and Refactoring
+
+Cleanser treats analyzer fixes as source edits that require explicit safety checks. A diagnostic is not automatically fixable merely because it has a suggested replacement.
+
+## Safe-fix plans
+
+The analyzer exposes two plan functions:
+
+- `createSafeFixPlan(source, filePath, findings)` derives the currently supported edits from a single source snapshot.
+- `applySafeFixPlan(source, plan)` returns the updated source text without performing filesystem writes.
+
+A plan includes a SHA-256 hash and the UTF-16 source length of the exact text used to derive its offsets. Applying the plan to any other source snapshot fails with a stale-plan error. This intentionally rejects even unrelated edits elsewhere in the file: recomputing diagnostics is safer than attempting to rebase character offsets.
+
+## Conflicting edits
+
+Duplicate edits are deduplicated. If two distinct candidate edits overlap or begin at the same offset, both candidates are excluded and recorded in `plan.conflicts`. Cleanser does not silently pick one edit based on ordering. Non-overlapping edits are applied from the end of the file toward the beginning so earlier offsets remain valid.
+
+The application function validates the plan again. Invalid ranges, non-string replacements, and overlapping edits cause the entire application to fail before returning changed text.
+
+## VS Code workflow
+
+A single diagnostic quick-fix action records the document version and a SHA-256 snapshot. When the action is invoked, Cleanser verifies that the document is still the same version and content, then recalculates the fix before applying it.
+
+The batch command, **Cleanser: Apply Safe Fixes to Current File**, uses a review-first workflow:
+
+1. The file must be saved and included in the configured project scope.
+2. Cleanser analyzes the current file and creates a safe-fix plan.
+3. Conflicting fixes are excluded and reported.
+4. Cleanser opens a before/after diff.
+5. The user explicitly approves applying the fixes.
+6. Cleanser rechecks the open document version, dirty state, and on-disk contents before applying one consolidated edit.
+
+The resulting editor changes remain unsaved so the developer can inspect them before saving.
+
+## Safety boundaries
+
+- Fixes are limited to analyzer rules that implement a specific, guarded quick-fix transformation.
+- Comments are preserved by declining transformations whose target ranges contain comments where required by the rule.
+- A source snapshot mismatch invalidates the whole plan; Cleanser does not attempt offset rebasing.
+- The functions in `src/analyzer.js` only produce text. They do not write files, create backups, or commit changes.
+- The existing formatter still uses AST-equivalence verification before filesystem writes. That check is a structural safeguard, not a formal proof of behavioral equivalence.
+- No automatic fix is guaranteed to preserve all runtime behavior in every dynamic JavaScript or TypeScript environment. Review the preview and tests before accepting changes.
+
+## Current limitations
+
+This work strengthens analyzer quick-fix planning and the VS Code review workflow. It does not yet provide a general multi-file refactoring engine, transactional rollback for cross-file refactorings, or semantic-preservation proofs for arbitrary transformations. Those remain Phase 4 work.

@@ -10,6 +10,8 @@ import {
   analyzeProject,
   getSafeQuickFix,
   getSafeQuickFixes,
+  createSafeFixPlan,
+  applySafeFixPlan,
   listRules,
 } from "../src/analyzer.js";
 
@@ -1326,6 +1328,104 @@ test("safe quick-fix batches deduplicate fixes and reject overlaps", () => {
   assert.deepEqual(
     fixes.map(({ title }) => title),
     ["Use object property shorthand", "Remove redundant parentheses"],
+  );
+});
+
+
+test("safe-fix plans report every conflicting edit instead of choosing one", () => {
+  const source = "const value = ({ item: item });";
+  const propertyStart = source.indexOf("item: item");
+  const parenthesesStart = source.indexOf("({");
+  const parenthesesEnd = source.indexOf(");") + 1;
+  const plan = createSafeFixPlan(source, "sample.ts", [
+    {
+      ruleId: "object-shorthand",
+      start: propertyStart,
+      end: propertyStart + "item: item".length,
+    },
+    {
+      ruleId: "redundant-parentheses",
+      start: parenthesesStart,
+      end: parenthesesEnd,
+    },
+  ]);
+
+  assert.equal(plan.fixes.length, 0);
+  assert.equal(plan.conflicts.length, 1);
+  assert.equal(plan.conflicts[0].reason, "overlapping-edits");
+  assert.deepEqual(
+    new Set([
+      plan.conflicts[0].first.ruleId,
+      plan.conflicts[0].second.ruleId,
+    ]),
+    new Set(["object-shorthand", "redundant-parentheses"]),
+  );
+  assert.equal(applySafeFixPlan(source, plan), source);
+});
+
+test("safe-fix plans apply disjoint edits and reject stale source snapshots", () => {
+  const source = "const value = { item: item };\nconst copy = (value);";
+  const propertyStart = source.indexOf("item: item");
+  const parenthesesStart = source.indexOf("(value)");
+  const plan = createSafeFixPlan(source, "sample.ts", [
+    {
+      ruleId: "object-shorthand",
+      start: propertyStart,
+      end: propertyStart + "item: item".length,
+    },
+    {
+      ruleId: "redundant-parentheses",
+      start: parenthesesStart,
+      end: parenthesesStart + "(value)".length,
+    },
+  ]);
+
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.fixes.length, 2);
+  assert.equal(
+    applySafeFixPlan(source, plan),
+    "const value = { item };\nconst copy = value;",
+  );
+  assert.throws(
+    () => applySafeFixPlan(source.replace("item: item", "other: other"), plan),
+    /Safe-fix plan is stale/,
+  );
+});
+
+test("safe-fix application rejects tampered overlapping or out-of-range edits", () => {
+  const source = "const value = (item);";
+  const start = source.indexOf("(item)");
+  const plan = createSafeFixPlan(source, "sample.ts", [
+    {
+      ruleId: "redundant-parentheses",
+      start,
+      end: start + "(item)".length,
+    },
+  ]);
+  const overlapping = {
+    ...plan,
+    fixes: [
+      ...plan.fixes,
+      {
+        ...plan.fixes[0],
+        start: plan.fixes[0].start + 1,
+        end: plan.fixes[0].end,
+        title: "Tampered overlapping edit",
+      },
+    ],
+  };
+  assert.throws(
+    () => applySafeFixPlan(source, overlapping),
+    /overlapping edits/,
+  );
+
+  const outOfRange = {
+    ...plan,
+    fixes: [{ ...plan.fixes[0], end: source.length + 1 }],
+  };
+  assert.throws(
+    () => applySafeFixPlan(source, outOfRange),
+    /invalid edit/,
   );
 });
 

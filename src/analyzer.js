@@ -1043,6 +1043,47 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
 }
 
 export function getSafeQuickFixes(source, filePath, findings) {
+  try {
+    return createSafeFixPlan(source, filePath, findings).fixes.map(
+      ({ ruleId, ...fix }) => fix,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function quickFixesOverlap(left, right) {
+  return (
+    left.start === right.start ||
+    (left.start < right.end && right.start < left.end)
+  );
+}
+
+/**
+ * Build a deterministic, previewable plan for analyzer fixes.
+ *
+ * Every fix is tied to the exact source snapshot used during analysis. Any
+ * later source change invalidates the complete plan rather than risking stale
+ * offsets being applied to unrelated text.
+ */
+export function createSafeFixPlan(source, filePath, findings) {
+  if (typeof source !== "string") {
+    throw new TypeError("Source code must be a string.");
+  }
+  if (typeof filePath !== "string" || filePath.length === 0) {
+    throw new TypeError("A source file path is required.");
+  }
+
+  const sourceHash = createHash("sha256").update(source, "utf8").digest("hex");
+  const plan = {
+    version: 1,
+    sourceHash,
+    sourceLength: source.length,
+    fixes: [],
+    conflicts: [],
+    invalidFindings: false,
+  };
+
   if (
     !Array.isArray(findings) ||
     findings.some(
@@ -1053,8 +1094,10 @@ export function getSafeQuickFixes(source, filePath, findings) {
         !Number.isSafeInteger(finding.end),
     )
   ) {
-    return [];
+    plan.invalidFindings = true;
+    return plan;
   }
+
   const candidates = [];
   const seen = new Set();
   for (const finding of findings) {
@@ -1066,27 +1109,115 @@ export function getSafeQuickFixes(source, filePath, findings) {
       finding.end,
     );
     if (!fix) continue;
+
     const key = `${fix.start}:${fix.end}:${fix.newText}`;
     if (!seen.has(key)) {
       seen.add(key);
-      candidates.push(fix);
+      candidates.push({ ...fix, ruleId: finding.ruleId });
     }
   }
   candidates.sort(
     (left, right) => left.start - right.start || left.end - right.end,
   );
-  const nonOverlapping = [];
-  for (const candidate of candidates) {
-    const previous = nonOverlapping.at(-1);
-    if (
-      previous &&
-      (candidate.start < previous.end || candidate.start === previous.start)
+
+  const conflicted = new Set();
+  for (let leftIndex = 0; leftIndex < candidates.length; leftIndex++) {
+    const left = candidates[leftIndex];
+    for (
+      let rightIndex = leftIndex + 1;
+      rightIndex < candidates.length;
+      rightIndex++
     ) {
-      continue;
+      const right = candidates[rightIndex];
+      if (right.start > left.end) break;
+      if (!quickFixesOverlap(left, right)) continue;
+
+      conflicted.add(leftIndex);
+      conflicted.add(rightIndex);
+      plan.conflicts.push({
+        reason: "overlapping-edits",
+        first: {
+          ruleId: left.ruleId,
+          title: left.title,
+          start: left.start,
+          end: left.end,
+        },
+        second: {
+          ruleId: right.ruleId,
+          title: right.title,
+          start: right.start,
+          end: right.end,
+        },
+      });
     }
-    nonOverlapping.push(candidate);
   }
-  return nonOverlapping;
+
+  plan.fixes = candidates.filter((_, index) => !conflicted.has(index));
+  return plan;
+}
+
+/**
+ * Apply a previously reviewed fix plan to its exact source snapshot.
+ * The caller receives new text; this function never performs filesystem I/O.
+ */
+export function applySafeFixPlan(source, plan) {
+  if (typeof source !== "string") {
+    throw new TypeError("Source code must be a string.");
+  }
+  if (
+    !plan ||
+    plan.version !== 1 ||
+    typeof plan.sourceHash !== "string" ||
+    !Number.isSafeInteger(plan.sourceLength) ||
+    !Array.isArray(plan.fixes) ||
+    !Array.isArray(plan.conflicts)
+  ) {
+    throw new TypeError("A valid Cleanser safe-fix plan is required.");
+  }
+
+  if (
+    source.length !== plan.sourceLength ||
+    createHash("sha256").update(source, "utf8").digest("hex") !==
+      plan.sourceHash
+  ) {
+    throw new Error(
+      "Safe-fix plan is stale: source changed after analysis or preview. Re-run analysis before applying fixes.",
+    );
+  }
+  if (plan.invalidFindings) {
+    throw new Error("Safe-fix plan contains invalid analysis findings.");
+  }
+
+  const fixes = [...plan.fixes].sort(
+    (left, right) => left.start - right.start || left.end - right.end,
+  );
+  for (let index = 0; index < fixes.length; index++) {
+    const fix = fixes[index];
+    if (
+      !fix ||
+      !Number.isSafeInteger(fix.start) ||
+      !Number.isSafeInteger(fix.end) ||
+      fix.start < 0 ||
+      fix.end < fix.start ||
+      fix.end > source.length ||
+      typeof fix.newText !== "string" ||
+      typeof fix.title !== "string"
+    ) {
+      throw new TypeError("Safe-fix plan contains an invalid edit.");
+    }
+    if (index > 0 && quickFixesOverlap(fixes[index - 1], fix)) {
+      throw new Error(
+        "Safe-fix plan contains overlapping edits. No changes were applied.",
+      );
+    }
+  }
+
+  let updated = source;
+  for (const fix of fixes.reverse()) {
+    updated =
+      updated.slice(0, fix.start) + fix.newText + updated.slice(fix.end);
+  }
+  return updated;
 }
 
 function analyzeComments(sourceFile, root, findings) {

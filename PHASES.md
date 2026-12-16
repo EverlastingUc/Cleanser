@@ -63,6 +63,8 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 
 **Completion gate:** Every automatic fix has safety tests, preview support, and a reliable recovery path; uncertain transformations remain suggestions.
 
+**Implementation update:** Analyzer quick-fix plans now bind edits to a SHA-256 source snapshot, report overlapping edit conflicts explicitly, reject tampered or out-of-range plans, and apply disjoint edits from right to left. VS Code quick-fix actions revalidate the document version and source hash before applying. The batch safe-fix command opens a diff preview, asks for explicit approval, and rechecks the document and disk contents before editing. Regression tests cover conflict rejection, disjoint application, stale snapshots, and malformed plans. Multi-file behavior-preserving refactoring and failure-injection coverage remain outstanding.
+
 ## Phase 05 — Advanced: Dependency & Project Intelligence
 
 **Goal:** Understand project structure beyond individual source files.
