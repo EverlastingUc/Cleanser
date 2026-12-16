@@ -3917,6 +3917,7 @@ export async function analyzeProject({
   root = process.cwd(),
   config,
   changedFiles,
+  sourceOverrides,
 } = {}) {
   if (!config || typeof config !== "object") {
     throw new TypeError("A Cleanser configuration object is required.");
@@ -3930,6 +3931,19 @@ export async function analyzeProject({
   ) {
     throw new TypeError(
       '"changedFiles" must be an array of project-relative paths.',
+    );
+  }
+
+  if (
+    sourceOverrides !== undefined &&
+    (!(sourceOverrides instanceof Map) ||
+      [...sourceOverrides].some(
+        ([filePath, source]) =>
+          typeof filePath !== "string" || typeof source !== "string",
+      ))
+  ) {
+    throw new TypeError(
+      '"sourceOverrides" must be a Map of absolute paths to source strings.',
     );
   }
 
@@ -3952,7 +3966,14 @@ export async function analyzeProject({
   }
   const sourceByPath = new Map();
   for (const filePath of files) {
-    sourceByPath.set(path.normalize(filePath), await readCachedText(filePath));
+    const absolutePath = path.normalize(path.resolve(filePath));
+    const suppliedSource = sourceOverrides?.get(absolutePath);
+    sourceByPath.set(
+      path.normalize(filePath),
+      suppliedSource === undefined
+        ? await readCachedText(filePath)
+        : suppliedSource,
+    );
   }
 
   const options = {

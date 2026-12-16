@@ -43,6 +43,14 @@ The resulting editor changes remain unsaved so the developer can inspect them be
 - The existing formatter still uses AST-equivalence verification before filesystem writes. That check is a structural safeguard, not a formal proof of behavioral equivalence.
 - No automatic fix is guaranteed to preserve all runtime behavior in every dynamic JavaScript or TypeScript environment. Review the preview and tests before accepting changes.
 
+## Project-wide refactoring API
+
+`previewProjectSafeFixes({ root, config, changedFiles })` performs read-only analysis across supported JavaScript and TypeScript project files. It captures source contents first, supplies those exact snapshots to the analyzer, and builds a per-file safe-fix plan plus unified diff. The returned project plan is tied to a digest of every source hash, output hash, and per-file plan digest.
+
+`applyProjectSafeFixes({ root, config, plan, confirmed: true })` applies the previewed plans as one transaction. It rejects stale or modified plans, requires explicit confirmation, checks all target files before creating backups, creates backups before the first write, and uses atomic replacements. If a later write fails, previously written files are restored in reverse order only when their contents still match Cleanser's output. Any file changed externally is not overwritten during rollback; the original backup remains available.
+
+The project API accepts an internal `operations` override for deterministic failure-injection tests. Normal callers should omit it.
+
 ## Current limitations
 
 This work strengthens analyzer quick-fix planning and the VS Code review workflow. It does not yet provide a general multi-file refactoring engine, transactional rollback for cross-file refactorings, or semantic-preservation proofs for arbitrary transformations. Those remain Phase 4 work.
