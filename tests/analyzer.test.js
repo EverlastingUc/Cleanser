@@ -1392,7 +1392,7 @@ test("safe-fix plans apply disjoint edits and reject stale source snapshots", ()
   );
 });
 
-test("safe-fix application rejects tampered overlapping or out-of-range edits", () => {
+test("safe-fix application rejects modified plan contents", () => {
   const source = "const value = (item);";
   const start = source.indexOf("(item)");
   const plan = createSafeFixPlan(source, "sample.ts", [
@@ -1416,7 +1416,7 @@ test("safe-fix application rejects tampered overlapping or out-of-range edits", 
   };
   assert.throws(
     () => applySafeFixPlan(source, overlapping),
-    /overlapping edits/,
+    /plan integrity check failed/,
   );
 
   const outOfRange = {
@@ -1425,7 +1425,7 @@ test("safe-fix application rejects tampered overlapping or out-of-range edits", 
   };
   assert.throws(
     () => applySafeFixPlan(source, outOfRange),
-    /invalid edit/,
+    /plan integrity check failed/,
   );
 });
 

@@ -264,24 +264,43 @@ async function formatDocument(document, modules, manual = false) {
   }
 }
 
-async function analyzeDocument(document, modules, diagnostics, output) {
+async function analyzeDocument(
+  document,
+  modules,
+  diagnostics,
+  output,
+  analysisSnapshots,
+) {
   if (document.uri.scheme !== "file") return;
+  const documentKey = document.uri.toString();
+  const sourceSnapshot = document.getText();
+  const documentVersion = document.version;
+  const sourceHash = createHash("sha256")
+    .update(sourceSnapshot, "utf8")
+    .digest("hex");
+  const clearAnalysis = () => {
+    analysisSnapshots.delete(documentKey);
+    diagnostics.delete(document.uri);
+  };
   if (
     ![".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"].includes(
       path.extname(document.fileName).toLowerCase(),
     )
   ) {
-    diagnostics.delete(document.uri);
+    clearAnalysis();
     return;
   }
 
   const workspace = vscode.workspace.getWorkspaceFolder(document.uri);
-  if (!workspace) return;
+  if (!workspace) {
+    clearAnalysis();
+    return;
+  }
 
   try {
     const config = await modules.loadConfig(workspace.uri.fsPath);
     if (!config.enabled) {
-      diagnostics.delete(document.uri);
+      clearAnalysis();
       return;
     }
     const relative = path.relative(workspace.uri.fsPath, document.fileName);
@@ -295,7 +314,15 @@ async function analyzeDocument(document, modules, diagnostics, output) {
         document.fileName,
       ))
     ) {
-      diagnostics.delete(document.uri);
+      clearAnalysis();
+      return;
+    }
+
+    const diskSource = new TextDecoder().decode(
+      await vscode.workspace.fs.readFile(document.uri),
+    );
+    if (diskSource !== sourceSnapshot) {
+      clearAnalysis();
       return;
     }
 
@@ -303,7 +330,23 @@ async function analyzeDocument(document, modules, diagnostics, output) {
       root: workspace.uri.fsPath,
       config,
     });
-    const sourceLength = document.getText().length;
+    const latestDiskSource = new TextDecoder().decode(
+      await vscode.workspace.fs.readFile(document.uri),
+    );
+    if (
+      document.version !== documentVersion ||
+      createHash("sha256").update(document.getText(), "utf8").digest("hex") !==
+        sourceHash ||
+      latestDiskSource !== sourceSnapshot
+    ) {
+      clearAnalysis();
+      return;
+    }
+    analysisSnapshots.set(documentKey, {
+      version: documentVersion,
+      sourceHash,
+    });
+    const sourceLength = sourceSnapshot.length;
     const fileDiagnostics = findings
       .filter(
         (finding) => finding.filePath === relative.split(path.sep).join("/"),
@@ -332,7 +375,7 @@ async function analyzeDocument(document, modules, diagnostics, output) {
       });
     diagnostics.set(document.uri, fileDiagnostics);
   } catch (error) {
-    diagnostics.delete(document.uri);
+    clearAnalysis();
     output.appendLine("Analysis error: " + error.message);
   }
 }
@@ -389,10 +432,12 @@ async function activate(context) {
   context.subscriptions.push(statusItem);
   const diagnostics = vscode.languages.createDiagnosticCollection("cleanser");
   const analysisTimers = new Map();
+  const analysisSnapshots = new Map();
   context.subscriptions.push(diagnostics, {
     dispose() {
       for (const timer of analysisTimers.values()) clearTimeout(timer);
       analysisTimers.clear();
+      analysisSnapshots.clear();
     },
   });
   const scheduleAnalysis = (document) => {
@@ -400,7 +445,13 @@ async function activate(context) {
     clearTimeout(analysisTimers.get(key));
     const timer = setTimeout(() => {
       analysisTimers.delete(key);
-      void analyzeDocument(document, modules, diagnostics, output);
+      void analyzeDocument(
+        document,
+        modules,
+        diagnostics,
+        output,
+        analysisSnapshots,
+      );
     }, 100);
     analysisTimers.set(key, timer);
   };
@@ -423,6 +474,7 @@ async function activate(context) {
     clearTimeout(analysisTimers.get(document.uri.toString()));
     analysisTimers.delete(document.uri.toString());
     diagnostics.delete(document.uri);
+    analysisSnapshots.delete(document.uri.toString());
   });
   const explain = vscode.commands.registerCommand(
     "cleanser.explainRule",
@@ -519,13 +571,21 @@ async function activate(context) {
             const actions = [];
             const start = document.offsetAt(diagnostic.range.start);
             const end = document.offsetAt(diagnostic.range.end);
-            const fix = modules.getSafeQuickFix(
-              document.getText(),
-              document.fileName,
-              diagnostic.code,
-              start,
-              end,
-            );
+            const source = document.getText();
+            const snapshot = analysisSnapshots.get(document.uri.toString());
+            const snapshotIsCurrent =
+              snapshot?.version === document.version &&
+              snapshot.sourceHash ===
+                createHash("sha256").update(source, "utf8").digest("hex");
+            const fix = snapshotIsCurrent
+              ? modules.getSafeQuickFix(
+                  source,
+                  document.fileName,
+                  diagnostic.code,
+                  start,
+                  end,
+                )
+              : undefined;
             if (fix) {
               const fixAction = new vscode.CodeAction(
                 fix.title,
@@ -538,7 +598,7 @@ async function activate(context) {
                 arguments: [
                   document.uri,
                   document.version,
-                  createHash("sha256").update(document.getText(), "utf8").digest("hex"),
+                  snapshot.sourceHash,
                   diagnostic.code,
                   start,
                   end,

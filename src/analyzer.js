@@ -1153,8 +1153,35 @@ export function createSafeFixPlan(source, filePath, findings) {
   }
 
   plan.fixes = candidates.filter((_, index) => !conflicted.has(index));
+  plan.planHash = safeFixPlanIntegrity(plan);
   return plan;
 }
+
+function safeFixPlanIntegrity(plan) {
+  const payload = {
+    version: plan.version,
+    sourceHash: plan.sourceHash,
+    sourceLength: plan.sourceLength,
+    invalidFindings: plan.invalidFindings === true,
+    fixes: plan.fixes.map((fix) =>
+      fix
+        ? [fix.start, fix.end, fix.newText, fix.title, fix.ruleId ?? null]
+        : null,
+    ),
+    conflicts: plan.conflicts.map((conflict) => [
+      conflict?.reason,
+      conflict?.first?.ruleId,
+      conflict?.first?.start,
+      conflict?.first?.end,
+      conflict?.second?.ruleId,
+      conflict?.second?.start,
+      conflict?.second?.end,
+    ]),
+  };
+  return createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
+}
+
+
 
 /**
  * Apply a previously reviewed fix plan to its exact source snapshot.
@@ -1168,11 +1195,24 @@ export function applySafeFixPlan(source, plan) {
     !plan ||
     plan.version !== 1 ||
     typeof plan.sourceHash !== "string" ||
+    typeof plan.planHash !== "string" ||
     !Number.isSafeInteger(plan.sourceLength) ||
     !Array.isArray(plan.fixes) ||
     !Array.isArray(plan.conflicts)
   ) {
     throw new TypeError("A valid Cleanser safe-fix plan is required.");
+  }
+
+  let actualPlanHash;
+  try {
+    actualPlanHash = safeFixPlanIntegrity(plan);
+  } catch {
+    throw new TypeError("Safe-fix plan contains invalid edit data.");
+  }
+  if (actualPlanHash !== plan.planHash) {
+    throw new Error(
+      "Safe-fix plan integrity check failed: the plan was modified. No changes were applied.",
+    );
   }
 
   if (
@@ -1188,11 +1228,8 @@ export function applySafeFixPlan(source, plan) {
     throw new Error("Safe-fix plan contains invalid analysis findings.");
   }
 
-  const fixes = [...plan.fixes].sort(
-    (left, right) => left.start - right.start || left.end - right.end,
-  );
-  for (let index = 0; index < fixes.length; index++) {
-    const fix = fixes[index];
+  const fixes = [...plan.fixes];
+  for (const fix of fixes) {
     if (
       !fix ||
       !Number.isSafeInteger(fix.start) ||
@@ -1205,7 +1242,10 @@ export function applySafeFixPlan(source, plan) {
     ) {
       throw new TypeError("Safe-fix plan contains an invalid edit.");
     }
-    if (index > 0 && quickFixesOverlap(fixes[index - 1], fix)) {
+  }
+  fixes.sort((left, right) => left.start - right.start || left.end - right.end);
+  for (let index = 1; index < fixes.length; index++) {
+    if (quickFixesOverlap(fixes[index - 1], fixes[index])) {
       throw new Error(
         "Safe-fix plan contains overlapping edits. No changes were applied.",
       );

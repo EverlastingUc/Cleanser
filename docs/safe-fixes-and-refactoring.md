@@ -9,7 +9,7 @@ The analyzer exposes two plan functions:
 - `createSafeFixPlan(source, filePath, findings)` derives the currently supported edits from a single source snapshot.
 - `applySafeFixPlan(source, plan)` returns the updated source text without performing filesystem writes.
 
-A plan includes a SHA-256 hash and the UTF-16 source length of the exact text used to derive its offsets. Applying the plan to any other source snapshot fails with a stale-plan error. This intentionally rejects even unrelated edits elsewhere in the file: recomputing diagnostics is safer than attempting to rebase character offsets.
+A plan includes a SHA-256 hash and the UTF-16 source length of the exact text used to derive its offsets, plus an integrity digest over the planned edits and conflicts. Applying the plan to any other source snapshot fails with a stale-plan error; changing the plan's edits also invalidates its integrity digest. This intentionally rejects even unrelated edits elsewhere in the file: recomputing diagnostics is safer than attempting to rebase character offsets.
 
 ## Conflicting edits
 
@@ -19,7 +19,7 @@ The application function validates the plan again. Invalid ranges, non-string re
 
 ## VS Code workflow
 
-A single diagnostic quick-fix action records the document version and a SHA-256 snapshot. When the action is invoked, Cleanser verifies that the document is still the same version and content, then recalculates the fix before applying it.
+Diagnostics are associated with the document version and source hash that were actually analyzed. Quick-fix actions are withheld when the open document no longer matches that analysis snapshot. A single diagnostic quick-fix action also records the document version and source hash; when invoked, Cleanser revalidates both and recalculates the fix before applying it.
 
 The batch command, **Cleanser: Apply Safe Fixes to Current File**, uses a review-first workflow:
 
