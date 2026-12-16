@@ -1244,9 +1244,7 @@ export function applySafeFixPlan(source, plan) {
       throw new TypeError("Safe-fix plan contains an invalid edit.");
     }
   }
-  fixes.sort(
-    (left, right) => left.start - right.start || left.end - right.end,
-  );
+  fixes.sort((left, right) => left.start - right.start || left.end - right.end);
   for (let index = 1; index < fixes.length; index++) {
     if (quickFixesOverlap(fixes[index - 1], fixes[index])) {
       throw new Error(
