@@ -1380,9 +1380,13 @@ test("safe-fix plans report every conflicting edit instead of choosing one", () 
   assert.equal(plan.conflicts.length, 1);
   assert.equal(plan.conflicts[0].reason, "overlapping-edits");
   assert.ok(plan.assessments.every((assessment) => !assessment.fixable));
-  assert.ok(plan.assessments.every((assessment) => assessment.confidence === "LOW"));
   assert.ok(
-    plan.assessments.every((assessment) => /overlaps another/.test(assessment.reason)),
+    plan.assessments.every((assessment) => assessment.confidence === "LOW"),
+  );
+  assert.ok(
+    plan.assessments.every((assessment) =>
+      /overlaps another/.test(assessment.reason),
+    ),
   );
   assert.deepEqual(
     new Set([plan.conflicts[0].first.ruleId, plan.conflicts[0].second.ruleId]),
