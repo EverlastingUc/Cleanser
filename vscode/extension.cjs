@@ -516,15 +516,23 @@ async function activate(context) {
   );
   const applyQuickFixCommand = vscode.commands.registerCommand(
     "cleanser.applyQuickFix",
-    async (documentUri, expectedVersion, expectedSourceHash, ruleId, start, end) => {
+    async (
+      documentUri,
+      expectedVersion,
+      expectedSourceHash,
+      ruleId,
+      start,
+      end,
+    ) => {
       const document = vscode.workspace.textDocuments.find(
         (candidate) => candidate.uri.toString() === documentUri?.toString(),
       );
       if (
         !document ||
         document.version !== expectedVersion ||
-        createHash("sha256").update(document.getText(), "utf8").digest("hex") !==
-          expectedSourceHash
+        createHash("sha256")
+          .update(document.getText(), "utf8")
+          .digest("hex") !== expectedSourceHash
       ) {
         void vscode.window.showInformationMessage(
           "Cleanser: this quick fix is stale because the document changed. Run analysis again.",
@@ -556,8 +564,12 @@ async function activate(context) {
         fix.newText,
       );
       const applied = await vscode.workspace.applyEdit(edit);
-      if (!applied) throw new Error("VS Code could not apply the safe quick fix.");
-      output.appendLine(`Applied quick fix "${fix.title}" to ${document.fileName}.`);
+      if (!applied) {
+        throw new Error("VS Code could not apply the safe quick fix.");
+      }
+      output.appendLine(
+        `Applied quick fix "${fix.title}" to ${document.fileName}.`,
+      );
     },
   );
 

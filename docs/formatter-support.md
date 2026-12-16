@@ -6,30 +6,30 @@ This document describes the formatter capabilities registered in Cleanser's curr
 
 Cleanser currently accepts these 33 extensions for formatting:
 
-| Language or format | Extensions | Formatter |
-| --- | --- | --- |
-| JavaScript | `.js`, `.mjs`, `.cjs` | Prettier built-in parser |
-| JSX | `.jsx` | Prettier built-in parser |
-| TypeScript | `.ts`, `.mts`, `.cts` | Prettier built-in parser |
-| TSX | `.tsx` | Prettier built-in parser |
-| HTML | `.html` | Prettier built-in parser |
-| CSS | `.css` | Prettier built-in parser |
-| SCSS | `.scss` | Prettier built-in parser |
-| JSON | `.json` | Prettier built-in parser |
-| JSON with comments | `.jsonc` | Prettier built-in parser |
-| YAML | `.yaml`, `.yml` | Prettier built-in parser |
-| Markdown | `.md` | Prettier built-in parser |
-| Vue | `.vue` | Prettier built-in parser |
-| TOML | `.toml` | `prettier-plugin-toml` |
-| XML | `.xml` | `@prettier/plugin-xml` |
-| SVG | `.svg` | `@prettier/plugin-xml` using its XML parser |
-| SQL | `.sql` | `prettier-plugin-sql` |
-| Svelte | `.svelte` | `prettier-plugin-svelte` |
-| Astro | `.astro` | `prettier-plugin-astro` |
-| Shell | `.sh`, `.bash`, `.zsh`, `.ksh`, `.bats` | `prettier-plugin-sh` |
-| PowerShell | `.ps1`, `.psm1`, `.psd1` | `prettier-plugin-powershell` |
-| Java | `.java` | `prettier-plugin-java` |
-| PHP | `.php` | `@prettier/plugin-php` |
+| Language or format | Extensions                              | Formatter                                   |
+| ------------------ | --------------------------------------- | ------------------------------------------- |
+| JavaScript         | `.js`, `.mjs`, `.cjs`                   | Prettier built-in parser                    |
+| JSX                | `.jsx`                                  | Prettier built-in parser                    |
+| TypeScript         | `.ts`, `.mts`, `.cts`                   | Prettier built-in parser                    |
+| TSX                | `.tsx`                                  | Prettier built-in parser                    |
+| HTML               | `.html`                                 | Prettier built-in parser                    |
+| CSS                | `.css`                                  | Prettier built-in parser                    |
+| SCSS               | `.scss`                                 | Prettier built-in parser                    |
+| JSON               | `.json`                                 | Prettier built-in parser                    |
+| JSON with comments | `.jsonc`                                | Prettier built-in parser                    |
+| YAML               | `.yaml`, `.yml`                         | Prettier built-in parser                    |
+| Markdown           | `.md`                                   | Prettier built-in parser                    |
+| Vue                | `.vue`                                  | Prettier built-in parser                    |
+| TOML               | `.toml`                                 | `prettier-plugin-toml`                      |
+| XML                | `.xml`                                  | `@prettier/plugin-xml`                      |
+| SVG                | `.svg`                                  | `@prettier/plugin-xml` using its XML parser |
+| SQL                | `.sql`                                  | `prettier-plugin-sql`                       |
+| Svelte             | `.svelte`                               | `prettier-plugin-svelte`                    |
+| Astro              | `.astro`                                | `prettier-plugin-astro`                     |
+| Shell              | `.sh`, `.bash`, `.zsh`, `.ksh`, `.bats` | `prettier-plugin-sh`                        |
+| PowerShell         | `.ps1`, `.psm1`, `.psd1`                | `prettier-plugin-powershell`                |
+| Java               | `.java`                                 | `prettier-plugin-java`                      |
+| PHP                | `.php`                                  | `@prettier/plugin-php`                      |
 
 The accepted-extension registry is maintained in `src/cleaner.js`. Plugin-backed parsers are registered there explicitly. The other listed extensions are passed to Prettier using the file path so that Prettier can select its built-in parser.
 
@@ -65,15 +65,15 @@ The effective per-file values are resolved by `resolveFileConfig` in `src/cleane
 
 ## Formatting option mapping
 
-| Cleanser setting | Effective formatter behavior |
-| --- | --- |
-| `formatting.indentation` | Prettier `tabWidth` |
-| `formatting.use_tabs` | Prettier `useTabs` |
-| `formatting.print_width` | Prettier `printWidth` |
+| Cleanser setting                    | Effective formatter behavior                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------ |
+| `formatting.indentation`            | Prettier `tabWidth`                                                            |
+| `formatting.use_tabs`               | Prettier `useTabs`                                                             |
+| `formatting.print_width`            | Prettier `printWidth`                                                          |
 | `formatting.normalize_line_endings` | Prettier `endOfLine`; `preserve` detects the source file's current line ending |
-| `formatting.quote_style` | Prettier `singleQuote` |
-| `formatting.semicolons` | Prettier `semi` |
-| Fixed formatter policy | `trailingComma: "all"` |
+| `formatting.quote_style`            | Prettier `singleQuote`                                                         |
+| `formatting.semicolons`             | Prettier `semi`                                                                |
+| Fixed formatter policy              | `trailingComma: "all"`                                                         |
 
 EditorConfig's `insert_final_newline = false` removes trailing newline characters after formatting. Cleanser does not map every EditorConfig property to a Prettier option; only properties explicitly handled by `src/editorconfig.js` and `src/cleaner.js` affect the formatting result.
 

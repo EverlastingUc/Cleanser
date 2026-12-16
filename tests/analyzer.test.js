@@ -1331,66 +1331,71 @@ test("safe quick-fix batches deduplicate fixes and reject overlaps", () => {
   );
 });
 
+test(
+  "safe-fix plans report every conflicting edit instead of choosing one",
+  () => {
+    const source = "const value = ({ item: item });";
+    const propertyStart = source.indexOf("item: item");
+    const parenthesesStart = source.indexOf("({");
+    const parenthesesEnd = source.indexOf(");") + 1;
+    const plan = createSafeFixPlan(source, "sample.ts", [
+      {
+        ruleId: "object-shorthand",
+        start: propertyStart,
+        end: propertyStart + "item: item".length,
+      },
+      {
+        ruleId: "redundant-parentheses",
+        start: parenthesesStart,
+        end: parenthesesEnd,
+      },
+    ]);
 
-test("safe-fix plans report every conflicting edit instead of choosing one", () => {
-  const source = "const value = ({ item: item });";
-  const propertyStart = source.indexOf("item: item");
-  const parenthesesStart = source.indexOf("({");
-  const parenthesesEnd = source.indexOf(");") + 1;
-  const plan = createSafeFixPlan(source, "sample.ts", [
-    {
-      ruleId: "object-shorthand",
-      start: propertyStart,
-      end: propertyStart + "item: item".length,
-    },
-    {
-      ruleId: "redundant-parentheses",
-      start: parenthesesStart,
-      end: parenthesesEnd,
-    },
-  ]);
+    assert.equal(plan.fixes.length, 0);
+    assert.equal(plan.conflicts.length, 1);
+    assert.equal(plan.conflicts[0].reason, "overlapping-edits");
+    assert.deepEqual(
+      new Set([
+        plan.conflicts[0].first.ruleId,
+        plan.conflicts[0].second.ruleId,
+      ]),
+      new Set(["object-shorthand", "redundant-parentheses"]),
+    );
+    assert.equal(applySafeFixPlan(source, plan), source);
+  },
+);
 
-  assert.equal(plan.fixes.length, 0);
-  assert.equal(plan.conflicts.length, 1);
-  assert.equal(plan.conflicts[0].reason, "overlapping-edits");
-  assert.deepEqual(
-    new Set([
-      plan.conflicts[0].first.ruleId,
-      plan.conflicts[0].second.ruleId,
-    ]),
-    new Set(["object-shorthand", "redundant-parentheses"]),
-  );
-  assert.equal(applySafeFixPlan(source, plan), source);
-});
+test(
+  "safe-fix plans apply disjoint edits and reject stale source snapshots",
+  () => {
+    const source = "const value = { item: item };\nconst copy = (value);";
+    const propertyStart = source.indexOf("item: item");
+    const parenthesesStart = source.indexOf("(value)");
+    const plan = createSafeFixPlan(source, "sample.ts", [
+      {
+        ruleId: "object-shorthand",
+        start: propertyStart,
+        end: propertyStart + "item: item".length,
+      },
+      {
+        ruleId: "redundant-parentheses",
+        start: parenthesesStart,
+        end: parenthesesStart + "(value)".length,
+      },
+    ]);
 
-test("safe-fix plans apply disjoint edits and reject stale source snapshots", () => {
-  const source = "const value = { item: item };\nconst copy = (value);";
-  const propertyStart = source.indexOf("item: item");
-  const parenthesesStart = source.indexOf("(value)");
-  const plan = createSafeFixPlan(source, "sample.ts", [
-    {
-      ruleId: "object-shorthand",
-      start: propertyStart,
-      end: propertyStart + "item: item".length,
-    },
-    {
-      ruleId: "redundant-parentheses",
-      start: parenthesesStart,
-      end: parenthesesStart + "(value)".length,
-    },
-  ]);
-
-  assert.equal(plan.conflicts.length, 0);
-  assert.equal(plan.fixes.length, 2);
-  assert.equal(
-    applySafeFixPlan(source, plan),
-    "const value = { item };\nconst copy = value;",
-  );
-  assert.throws(
-    () => applySafeFixPlan(source.replace("item: item", "other: other"), plan),
-    /Safe-fix plan is stale/,
-  );
-});
+    assert.equal(plan.conflicts.length, 0);
+    assert.equal(plan.fixes.length, 2);
+    assert.equal(
+      applySafeFixPlan(source, plan),
+      "const value = { item };\nconst copy = value;",
+    );
+    assert.throws(
+      () => applySafeFixPlan(source.replace("item: item", "other: other"), plan),
+      /Safe-fix plan is stale/,
+    );
+  },
+);
 
 test("safe-fix application rejects modified plan contents", () => {
   const source = "const value = (item);";

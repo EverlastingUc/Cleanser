@@ -1095,6 +1095,7 @@ export function createSafeFixPlan(source, filePath, findings) {
     )
   ) {
     plan.invalidFindings = true;
+    plan.planHash = safeFixPlanIntegrity(plan);
     return plan;
   }
 
@@ -1178,10 +1179,10 @@ function safeFixPlanIntegrity(plan) {
       conflict?.second?.end,
     ]),
   };
-  return createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify(payload), "utf8")
+    .digest("hex");
 }
-
-
 
 /**
  * Apply a previously reviewed fix plan to its exact source snapshot.
@@ -1243,7 +1244,9 @@ export function applySafeFixPlan(source, plan) {
       throw new TypeError("Safe-fix plan contains an invalid edit.");
     }
   }
-  fixes.sort((left, right) => left.start - right.start || left.end - right.end);
+  fixes.sort(
+    (left, right) => left.start - right.start || left.end - right.end,
+  );
   for (let index = 1; index < fixes.length; index++) {
     if (quickFixesOverlap(fixes[index - 1], fixes[index])) {
       throw new Error(
