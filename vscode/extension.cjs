@@ -541,35 +541,105 @@ async function activate(context) {
         return;
       }
 
-      const fix = modules.getSafeQuickFix(
-        document.getText(),
-        document.fileName,
-        ruleId,
-        start,
-        end,
-      );
-      if (!fix) {
+      if (document.isDirty) {
         void vscode.window.showInformationMessage(
-          "Cleanser: this finding no longer has a safe automatic fix.",
+          "Cleanser: save the document before applying an analyzer fix.",
+        );
+        return;
+      }
+      const source = document.getText();
+      const diskSource = new TextDecoder().decode(
+        await vscode.workspace.fs.readFile(document.uri),
+      );
+      if (diskSource !== source) {
+        void vscode.window.showInformationMessage(
+          "Cleanser: the document differs from disk. Save or reload it, then run the fix again.",
         );
         return;
       }
 
+      const plan = modules.createSafeFixPlan(source, document.fileName, [
+        { ruleId, start, end },
+      ]);
+      if (plan.fixes.length !== 1 || plan.conflicts.length > 0) {
+        const reason =
+          plan.assessments[0]?.reason ??
+          "No verified automatic transformation is available for this finding.";
+        void vscode.window.showInformationMessage(
+          "Cleanser: no automatic fix was applied. " + reason,
+        );
+        return;
+      }
+
+      const updatedSource = modules.applySafeFixPlan(source, plan);
+      const previewId = randomUUID();
+      const beforeUri = document.uri.with({
+        scheme: "cleanser-preview",
+        query: `${previewId}:before`,
+      });
+      const afterUri = document.uri.with({
+        scheme: "cleanser-preview",
+        query: `${previewId}:after`,
+      });
+      previewContent.set(beforeUri.toString(), source);
+      previewContent.set(afterUri.toString(), updatedSource);
+      await vscode.commands.executeCommand(
+        "vscode.diff",
+        beforeUri,
+        afterUri,
+        `Cleanser Quick Fix Preview: ${path.basename(document.fileName)}`,
+        { preview: true },
+      );
+
+      const applyLabel = "Apply this safe fix";
+      const choice = await vscode.window.showInformationMessage(
+        `Preview ready: ${plan.fixes[0].title}. Review the diff before applying.`,
+        { modal: true },
+        applyLabel,
+      );
+      if (choice !== applyLabel) {
+        output.appendLine(
+          `Previewed quick fix "${plan.fixes[0].title}" for ${document.fileName}; no edit was applied.`,
+        );
+        return;
+      }
+
+      const latestDiskSource = new TextDecoder().decode(
+        await vscode.workspace.fs.readFile(document.uri),
+      );
+      if (
+        document.version !== expectedVersion ||
+        document.isDirty ||
+        document.getText() !== source ||
+        latestDiskSource !== source ||
+        createHash("sha256").update(source, "utf8").digest("hex") !==
+          expectedSourceHash
+      ) {
+        void vscode.window.showInformationMessage(
+          "Cleanser: the source changed while the preview was open. No edit was applied; run analysis again.",
+        );
+        return;
+      }
+
+      const change = changedSpan(source, updatedSource);
       const edit = new vscode.WorkspaceEdit();
       edit.replace(
         document.uri,
         new vscode.Range(
-          document.positionAt(fix.start),
-          document.positionAt(fix.end),
+          document.positionAt(change.start),
+          document.positionAt(change.end),
         ),
-        fix.newText,
+        change.newText,
       );
       const applied = await vscode.workspace.applyEdit(edit);
       if (!applied) {
-        throw new Error("VS Code could not apply the safe quick fix.");
+        throw new Error("VS Code could not apply the reviewed safe fix.");
       }
       output.appendLine(
-        `Applied quick fix "${fix.title}" to ${document.fileName}.`,
+        `Applied reviewed quick fix "${plan.fixes[0].title}" to ${document.fileName}.`,
+      );
+      void vscode.window.showInformationMessage(
+        "Cleanser applied the reviewed fix. Inspect the unsaved editor change before saving.",
       );
     },
   );
@@ -833,11 +903,21 @@ async function activate(context) {
           document.fileName,
           findings.filter((finding) => finding.filePath === normalized),
         );
+        const manualAssessments = plan.assessments.filter(
+          (assessment) => !assessment.fixable,
+        );
+        for (const assessment of manualAssessments) {
+          output.appendLine(
+            `Manual review [${assessment.confidence}] ${assessment.ruleId}: ${assessment.reason}`,
+          );
+        }
         if (plan.fixes.length === 0) {
           void vscode.window.showInformationMessage(
             plan.conflicts.length > 0
               ? `Cleanser: no fixes were applied because ${plan.conflicts.length} overlapping edit conflict(s) require review.`
-              : "Cleanser: no safe analyzer fixes are available in this file.",
+              : manualAssessments.length > 0
+                ? `Cleanser: no automatic fixes are available; ${manualAssessments.length} finding(s) require manual review.`
+                : "Cleanser: no safe analyzer fixes are available in this file.",
           );
           return;
         }
@@ -866,9 +946,13 @@ async function activate(context) {
           plan.conflicts.length > 0
             ? ` ${plan.conflicts.length} overlapping conflict(s) were excluded.`
             : "";
+        const manualSummary =
+          manualAssessments.length > 0
+            ? ` ${manualAssessments.length} other finding(s) remain for manual review.`
+            : "";
         const applyLabel = `Apply ${plan.fixes.length} safe fix(es)`;
         const choice = await vscode.window.showInformationMessage(
-          `Preview ready: ${plan.fixes.length} safe fix(es).${conflictsSummary} Review the diff before applying.`,
+          `Preview ready: ${plan.fixes.length} safe fix(es).${conflictsSummary}${manualSummary} Review the diff before applying.`,
           { modal: true },
           applyLabel,
         );
