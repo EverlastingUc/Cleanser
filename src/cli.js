@@ -18,10 +18,7 @@ import {
   previewProject,
 } from "./cleaner.js";
 import { analyzeProject, listRules } from "./analyzer.js";
-import {
-  applyProjectSafeFixes,
-  previewProjectSafeFixes,
-} from "./refactor.js";
+import { applyProjectSafeFixes, previewProjectSafeFixes } from "./refactor.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { inspectSourceAst } from "./ast-explorer.js";
 import { auditProject } from "./project-audit.js";
@@ -566,55 +563,56 @@ function parseArguments(args) {
         ? ["--changed", "--apply"]
         : command === "preview"
           ? ["--changed", "--verbose"]
-        : command === "watch"
-          ? ["--check", "--quiet"]
-          : command === "verify"
-            ? ["--format=json", "--compiler"]
-            : command === "snapshot"
-              ? ["--update", "--format=json"]
-              : command === "hooks"
-                ? []
-                : command === "eslint"
-                  ? ["--format=json"]
-                  : command === "lsp"
-                    ? []
-                    : command === "playground"
+          : command === "watch"
+            ? ["--check", "--quiet"]
+            : command === "verify"
+              ? ["--format=json", "--compiler"]
+              : command === "snapshot"
+                ? ["--update", "--format=json"]
+                : command === "hooks"
+                  ? []
+                  : command === "eslint"
+                    ? ["--format=json"]
+                    : command === "lsp"
                       ? []
-                      : command === "config"
-                        ? ["--to=clns", "--to=json"]
-                        : command === "pr-report"
-                          ? ["--format=json", "--format=markdown"]
-                          : command === "analyze" ||
-                              command === "metrics" ||
-                              command === "score" ||
-                              command === "report" ||
-                              command === "security"
-                            ? [
-                                ...(command === "metrics" || command === "score"
-                                  ? ["--format=json"]
-                                  : [
-                                      "--format=json",
-                                      "--format=markdown",
-                                      "--format=csv",
-                                      "--format=html",
-                                      "--format=sarif",
-                                    ]),
-                                "--changed",
-                                ...(command === "analyze" ? ["--json"] : []),
-                              ]
-                            : command === "graph"
+                      : command === "playground"
+                        ? []
+                        : command === "config"
+                          ? ["--to=clns", "--to=json"]
+                          : command === "pr-report"
+                            ? ["--format=json", "--format=markdown"]
+                            : command === "analyze" ||
+                                command === "metrics" ||
+                                command === "score" ||
+                                command === "report" ||
+                                command === "security"
                               ? [
-                                  "--format=tree",
-                                  "--format=mermaid",
-                                  "--format=json",
-                                  "--format=callgraph",
-                                  "--format=cfg",
+                                  ...(command === "metrics" ||
+                                  command === "score"
+                                    ? ["--format=json"]
+                                    : [
+                                        "--format=json",
+                                        "--format=markdown",
+                                        "--format=csv",
+                                        "--format=html",
+                                        "--format=sarif",
+                                      ]),
+                                  "--changed",
+                                  ...(command === "analyze" ? ["--json"] : []),
                                 ]
-                              : command === "audit"
-                                ? ["--format=json", "--json"]
-                                : command === "typecheck"
+                              : command === "graph"
+                                ? [
+                                    "--format=tree",
+                                    "--format=mermaid",
+                                    "--format=json",
+                                    "--format=callgraph",
+                                    "--format=cfg",
+                                  ]
+                                : command === "audit"
                                   ? ["--format=json", "--json"]
-                                  : [];
+                                  : command === "typecheck"
+                                    ? ["--format=json", "--json"]
+                                    : [];
   const explainRule = command === "explain" && options.length === 1;
   const astFile = command === "ast" && options.length === 1;
   const gitAction = command === "git" ? options[0] : undefined;
