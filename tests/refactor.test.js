@@ -3,12 +3,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { DEFAULT_CONFIG } from "../src/config.js";
 import { writeAtomically as defaultWriteAtomically } from "../src/cleaner.js";
 import {
   applyProjectSafeFixes,
   previewProjectSafeFixes,
 } from "../src/refactor.js";
+
+const cliPath = fileURLToPath(new URL("../src/cli.js", import.meta.url));
 
 async function withProject(callback) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-refactor-"));
@@ -169,4 +173,22 @@ test("project refactoring rolls back prior writes after an injected failure", as
     }
     await assert.rejects(fs.access(path.join(root, ".cleanser.lock")));
   });
+});
+
+test("refactor CLI exposes read-only preview and explicit interactive apply", () => {
+  const help = spawnSync(process.execPath, [cliPath, "refactor", "--help"], {
+    encoding: "utf8",
+  });
+
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /cleanser refactor \[--changed\] \[--apply\]/);
+  assert.match(help.stdout, /type APPLY/);
+
+  const invalid = spawnSync(
+    process.execPath,
+    [cliPath, "refactor", "--unexpected"],
+    { encoding: "utf8" },
+  );
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Unexpected argument/);
 });

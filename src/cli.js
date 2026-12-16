@@ -18,6 +18,10 @@ import {
   previewProject,
 } from "./cleaner.js";
 import { analyzeProject, listRules } from "./analyzer.js";
+import {
+  applyProjectSafeFixes,
+  previewProjectSafeFixes,
+} from "./refactor.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { inspectSourceAst } from "./ast-explorer.js";
 import { auditProject } from "./project-audit.js";
@@ -111,6 +115,23 @@ Use --max-files=N and --max-bytes=N to cap a formatting batch.
 
 Both commands require .cleanser.clns in the current directory.
 `);
+    return;
+  }
+
+  if (command === "refactor") {
+    console.log(
+      [
+        `Cleanser ${VERSION} — preview and safely apply analyzer refactorings across a project.`,
+        "",
+        "Usage:",
+        "  cleanser refactor [--changed] [--apply]",
+        "",
+        "By default this command is read-only and prints unified diffs for eligible fixes.",
+        "Use --apply to request an interactive, all-files transaction. You must type APPLY",
+        "after reviewing the complete preview. Original files are backed up first.",
+        "Overlapping or uncertain changes remain for manual review.",
+      ].join("\n"),
+    );
     return;
   }
 
@@ -490,6 +511,7 @@ Usage:
   cleanser preview    Show formatting diffs without writing files
   cleanser watch      Format or check files when they change
   cleanser analyze    Report deterministic JS/TS code findings
+  cleanser refactor   Preview or explicitly apply safe analyzer refactorings
   cleanser metrics    Report complexity, duplication, and maintainability metrics
   cleanser score      Report a read-only formatting and analysis score
   cleanser verify     Verify deterministic formatter output (read-only)
@@ -540,8 +562,10 @@ function parseArguments(args) {
           ...(command === "clean" ? ["--interactive"] : []),
           ...(command === "clean" ? ["--commit"] : []),
         ]
-      : command === "preview"
-        ? ["--changed", "--verbose"]
+      : command === "refactor"
+        ? ["--changed", "--apply"]
+        : command === "preview"
+          ? ["--changed", "--verbose"]
         : command === "watch"
           ? ["--check", "--quiet"]
           : command === "verify"
@@ -698,6 +722,11 @@ function parseArguments(args) {
     options.length <= 2 &&
     options.every((option) => supportedOptions.includes(option)) &&
     new Set(options).size === options.length;
+  const refactorOptionsValid =
+    command === "refactor" &&
+    options.length <= 2 &&
+    options.every((option) => supportedOptions.includes(option)) &&
+    new Set(options).size === options.length;
   const genericOptionsValid =
     ["git", "history", "restore"].includes(command) ||
     (options.length === 1 && supportedOptions.includes(options[0]));
@@ -764,7 +793,9 @@ function parseArguments(args) {
                                 ? watchOptionsValid
                                 : command === "preview"
                                   ? previewOptionsValid
-                                  : genericOptionsValid);
+                                  : command === "refactor"
+                                    ? refactorOptionsValid
+                                    : genericOptionsValid);
   if (
     options.length > 0 &&
     !help &&
@@ -784,6 +815,7 @@ function parseArguments(args) {
       .find((option) => option.startsWith("--format="))
       ?.replace("--format=", ""),
     changedOnly: options.includes("--changed"),
+    applyRefactors: command === "refactor" && options.includes("--apply"),
     verbose: options.includes("--verbose"),
     interactive: command === "clean" && options.includes("--interactive"),
     allowDirty: command === "clean" && options.includes("--allow-dirty"),
@@ -1471,6 +1503,92 @@ async function run() {
     );
     return;
   }
+  if (command === "refactor") {
+    const config = await loadConfig();
+    const changedFiles = parsed.changedOnly
+      ? await listChangedFiles({ root: process.cwd() })
+      : undefined;
+    const plan = await previewProjectSafeFixes({
+      root: process.cwd(),
+      config,
+      changedFiles,
+    });
+
+    for (const file of plan.files) {
+      if (file.fixCount > 0) {
+        printStatus(
+          "PREVIEW",
+          `${file.filePath}: ${file.fixCount} safe fix(es)`,
+          "36",
+        );
+        console.log(file.diff);
+      }
+      for (const assessment of file.plan.assessments) {
+        if (!assessment.fixable) {
+          printStatus(
+            "REVIEW",
+            `${file.filePath}: [${assessment.confidence}] ${assessment.ruleId}: ${assessment.reason}`,
+            "33",
+          );
+        }
+      }
+      for (const conflict of file.plan.conflicts) {
+        printStatus(
+          "CONFLICT",
+          `${file.filePath}: ${conflict.first.ruleId} overlaps ${conflict.second.ruleId}`,
+          "31",
+        );
+      }
+    }
+
+    console.log(
+      `\nRefactor preview: ${plan.summary.analyzedFiles} analyzed file(s), ${plan.summary.filesWithFixes} file(s) with fixes, ${plan.summary.fixCount} fix(es), ${plan.summary.conflictCount} conflict(s), ${plan.summary.manualReviewCount} manual-review finding(s).`,
+    );
+    if (plan.summary.fixCount === 0) {
+      console.log("No safe analyzer refactorings are available.");
+      return;
+    }
+    if (!parsed.applyRefactors) {
+      console.log(
+        'No files were changed. Re-run with "--apply" to review and approve the complete transaction.',
+      );
+      return;
+    }
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new Error(
+        'Applying project refactorings requires an interactive terminal. Run "cleanser refactor" to preview without writing.',
+      );
+    }
+
+    const approval = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+    let answer;
+    try {
+      answer = await approval.question(
+        "Type APPLY to approve every displayed refactoring, or press Enter to cancel: ",
+      );
+    } finally {
+      approval.close();
+    }
+    if (answer.trim() !== "APPLY") {
+      console.log("Refactoring cancelled. No files were changed.");
+      return;
+    }
+
+    const result = await applyProjectSafeFixes({
+      root: process.cwd(),
+      config,
+      plan,
+      confirmed: true,
+    });
+    console.log(
+      `Applied ${result.fixCount} safe fix(es) across ${result.appliedFiles.length} file(s). Original contents are available in .cleanser-backups.`,
+    );
+    return;
+  }
+
   if (command === "preview") {
     const config = await loadConfig();
     const changedFiles = parsed.changedOnly
