@@ -17,6 +17,8 @@ Duplicate edits are deduplicated. If two distinct candidate edits overlap or beg
 
 The application function validates the plan again. Invalid ranges, non-string replacements, and overlapping edits cause the entire application to fail before returning changed text.
 
+Every finding receives an assessment with a fixability flag, a confidence level, and an explanation. `HIGH` means the exact syntax matched a conservative, rule-specific transformation; it is not a proof of whole-program correctness. `LOW` means the finding remains for manual review or its candidate was excluded because of a conflict.
+
 ## VS Code workflow
 
 Diagnostics are associated with the document version and source hash that were actually analyzed. Quick-fix actions are withheld when the open document no longer matches that analysis snapshot. A single diagnostic quick-fix action also records the document version and source hash; when invoked, Cleanser revalidates both and recalculates the fix before applying it.

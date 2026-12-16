@@ -1042,6 +1042,59 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   return undefined;
 }
 
+function evaluateSafeQuickFix(source, filePath, ruleId, start, end) {
+  if (
+    typeof source !== "string" ||
+    typeof filePath !== "string" ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    end < start ||
+    end > source.length
+  ) {
+    return {
+      fix: undefined,
+      fixable: false,
+      confidence: "LOW",
+      reason:
+        "The finding has an invalid source range or file path; no edit is proposed.",
+    };
+  }
+
+  const fix = getSafeQuickFix(source, filePath, ruleId, start, end);
+  if (fix) {
+    return {
+      fix,
+      fixable: true,
+      confidence: "HIGH",
+      reason:
+        "The finding matched a rule-specific transformation with conservative syntax and source-preservation guards. This is not a proof of whole-program correctness.",
+    };
+  }
+
+  return {
+    fix: undefined,
+    fixable: false,
+    confidence: "LOW",
+    reason:
+      "No fully guarded automatic transformation matched this exact syntax range. Keep this finding for manual review.",
+  };
+}
+
+/**
+ * Explain whether one analyzer finding has a conservative automatic fix.
+ */
+export function assessSafeQuickFix(source, filePath, ruleId, start, end) {
+  const { fix, ...assessment } = evaluateSafeQuickFix(
+    source,
+    filePath,
+    ruleId,
+    start,
+    end,
+  );
+  return { ruleId, start, end, ...assessment };
+}
+
 export function getSafeQuickFixes(source, filePath, findings) {
   try {
     return createSafeFixPlan(source, filePath, findings).fixes.map(
@@ -1081,6 +1134,7 @@ export function createSafeFixPlan(source, filePath, findings) {
     sourceLength: source.length,
     fixes: [],
     conflicts: [],
+    assessments: [],
     invalidFindings: false,
   };
 
@@ -1100,22 +1154,38 @@ export function createSafeFixPlan(source, filePath, findings) {
   }
 
   const candidates = [];
-  const seen = new Set();
-  for (const finding of findings) {
-    const fix = getSafeQuickFix(
+  const seen = new Map();
+  for (const [assessmentIndex, finding] of findings.entries()) {
+    const assessment = evaluateSafeQuickFix(
       source,
       filePath,
       finding.ruleId,
       finding.start,
       finding.end,
     );
-    if (!fix) continue;
+    plan.assessments.push({
+      ruleId: finding.ruleId,
+      start: finding.start,
+      end: finding.end,
+      fixable: assessment.fixable,
+      confidence: assessment.confidence,
+      reason: assessment.reason,
+    });
+    if (!assessment.fix) continue;
 
-    const key = `${fix.start}:${fix.end}:${fix.newText}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      candidates.push({ ...fix, ruleId: finding.ruleId });
+    const key = `${assessment.fix.start}:${assessment.fix.end}:${assessment.fix.newText}`;
+    const existingIndex = seen.get(key);
+    if (existingIndex !== undefined) {
+      candidates[existingIndex].assessmentIndexes.push(assessmentIndex);
+      continue;
     }
+
+    seen.set(key, candidates.length);
+    candidates.push({
+      ...assessment.fix,
+      ruleId: finding.ruleId,
+      assessmentIndexes: [assessmentIndex],
+    });
   }
   candidates.sort(
     (left, right) => left.start - right.start || left.end - right.end,
@@ -1135,6 +1205,18 @@ export function createSafeFixPlan(source, filePath, findings) {
 
       conflicted.add(leftIndex);
       conflicted.add(rightIndex);
+      for (const assessmentIndex of [
+        ...left.assessmentIndexes,
+        ...right.assessmentIndexes,
+      ]) {
+        plan.assessments[assessmentIndex] = {
+          ...plan.assessments[assessmentIndex],
+          fixable: false,
+          confidence: "LOW",
+          reason:
+            "This candidate overlaps another automatic edit. All conflicting edits are excluded from batch application.",
+        };
+      }
       plan.conflicts.push({
         reason: "overlapping-edits",
         first: {
@@ -1153,17 +1235,26 @@ export function createSafeFixPlan(source, filePath, findings) {
     }
   }
 
-  plan.fixes = candidates.filter((_, index) => !conflicted.has(index));
+  plan.fixes = candidates
+    .filter((_, index) => !conflicted.has(index))
+    .map(({ assessmentIndexes, ...fix }) => fix);
   plan.planHash = safeFixPlanIntegrity(plan);
   return plan;
 }
-
 function safeFixPlanIntegrity(plan) {
   const payload = {
     version: plan.version,
     sourceHash: plan.sourceHash,
     sourceLength: plan.sourceLength,
     invalidFindings: plan.invalidFindings === true,
+    assessments: plan.assessments.map((assessment) => [
+      assessment.ruleId,
+      assessment.start,
+      assessment.end,
+      assessment.fixable,
+      assessment.confidence,
+      assessment.reason,
+    ]),
     fixes: plan.fixes.map((fix) =>
       fix
         ? [fix.start, fix.end, fix.newText, fix.title, fix.ruleId ?? null]
@@ -1199,7 +1290,8 @@ export function applySafeFixPlan(source, plan) {
     typeof plan.planHash !== "string" ||
     !Number.isSafeInteger(plan.sourceLength) ||
     !Array.isArray(plan.fixes) ||
-    !Array.isArray(plan.conflicts)
+    !Array.isArray(plan.conflicts) ||
+    !Array.isArray(plan.assessments)
   ) {
     throw new TypeError("A valid Cleanser safe-fix plan is required.");
   }

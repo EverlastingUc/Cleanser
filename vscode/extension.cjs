@@ -30,6 +30,7 @@ async function loadCleanserModules(context) {
     analyzeProject: analyzerModule.analyzeProject,
     listRules: analyzerModule.listRules,
     getSafeQuickFix: analyzerModule.getSafeQuickFix,
+    assessSafeQuickFix: analyzerModule.assessSafeQuickFix,
     createSafeFixPlan: analyzerModule.createSafeFixPlan,
     applySafeFixPlan: analyzerModule.applySafeFixPlan,
   };

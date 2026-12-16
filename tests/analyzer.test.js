@@ -10,6 +10,7 @@ import {
   analyzeProject,
   getSafeQuickFix,
   getSafeQuickFixes,
+  assessSafeQuickFix,
   createSafeFixPlan,
   applySafeFixPlan,
   listRules,
@@ -1331,6 +1332,32 @@ test("safe quick-fix batches deduplicate fixes and reject overlaps", () => {
   );
 });
 
+test("safe-fix assessment explains fixability", () => {
+  const source = "const value = { item: item };";
+  const start = source.indexOf("item: item");
+  const automatic = assessSafeQuickFix(
+    source,
+    "sample.ts",
+    "object-shorthand",
+    start,
+    start + "item: item".length,
+  );
+  const manual = assessSafeQuickFix(
+    source,
+    "sample.ts",
+    "unsupported-rule",
+    start,
+    start + "item: item".length,
+  );
+
+  assert.equal(automatic.fixable, true);
+  assert.equal(automatic.confidence, "HIGH");
+  assert.match(automatic.reason, /rule-specific transformation/);
+  assert.equal(manual.fixable, false);
+  assert.equal(manual.confidence, "LOW");
+  assert.match(manual.reason, /manual review/);
+});
+
 test("safe-fix plans report every conflicting edit instead of choosing one", () => {
   const source = "const value = ({ item: item });";
   const propertyStart = source.indexOf("item: item");
@@ -1352,6 +1379,11 @@ test("safe-fix plans report every conflicting edit instead of choosing one", () 
   assert.equal(plan.fixes.length, 0);
   assert.equal(plan.conflicts.length, 1);
   assert.equal(plan.conflicts[0].reason, "overlapping-edits");
+  assert.ok(plan.assessments.every((assessment) => !assessment.fixable));
+  assert.ok(plan.assessments.every((assessment) => assessment.confidence === "LOW"));
+  assert.ok(
+    plan.assessments.every((assessment) => /overlaps another/.test(assessment.reason)),
+  );
   assert.deepEqual(
     new Set([plan.conflicts[0].first.ruleId, plan.conflicts[0].second.ruleId]),
     new Set(["object-shorthand", "redundant-parentheses"]),
