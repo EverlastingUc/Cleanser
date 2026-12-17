@@ -109,4 +109,3 @@ test("PR report publishing rejects empty and oversized reports before API calls"
   );
   assert.equal(calls.listed.length, 0);
 });
-
