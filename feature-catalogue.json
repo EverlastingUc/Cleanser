@@ -1962,21 +1962,21 @@
       "name": "Quick fixes",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering; other findings remain explanation-only."
+      "notes": "VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering. The stdio LSP also returns versioned edits for supported safe fixes; other findings remain explanation-only."
     },
     {
       "id": 281,
       "name": "Code actions",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "VS Code exposes safe quick fixes for supported diagnostics and explanation actions for analyzer findings. Other diagnostics remain explanation-only."
+      "notes": "VS Code exposes safe quick fixes for supported diagnostics and explanation actions for analyzer findings. The stdio LSP exposes quick-fix actions for supported safe diagnostics but does not provide rule-explanation actions."
     },
     {
       "id": 282,
       "name": "Inline diagnostics",
       "category": "IDE Integrations",
       "status": "Implemented",
-      "notes": "Analyzer findings appear as VS Code diagnostics after a supported JS/TS document is saved."
+      "notes": "Analyzer findings appear as VS Code diagnostics after a supported JS/TS document is saved; the stdio LSP also publishes versioned diagnostics for unsaved open JS/TS documents after a debounced workspace analysis."
     },
     {
       "id": 283,
@@ -2032,28 +2032,28 @@
       "name": "JetBrains integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio formatter; there are no vendor-specific packages or setup wizards."
+      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio LSP for diagnostics, supported safe quick fixes, and full/range formatting; there are no vendor-specific packages or setup wizards."
     },
     {
       "id": 291,
       "name": "Neovim integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio formatter; there are no vendor-specific packages or setup wizards."
+      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio LSP for diagnostics, supported safe quick fixes, and full/range formatting; there are no vendor-specific packages or setup wizards."
     },
     {
       "id": 292,
       "name": "Sublime Text integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio formatter; there are no vendor-specific packages or setup wizards."
+      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio LSP for diagnostics, supported safe quick fixes, and full/range formatting; there are no vendor-specific packages or setup wizards."
     },
     {
       "id": 293,
       "name": "LSP server",
       "category": "IDE Integrations",
       "status": "Implemented",
-      "notes": "cleanser lsp serves stdio JSON-RPC initialization, full document sync, and source-equivalence-checked formatting for included files inside the workspace. Diagnostics, code actions, and multi-root workspaces are not provided."
+      "notes": "cleanser lsp serves stdio JSON-RPC initialization, incremental document synchronization, versioned diagnostics for unsaved open JS/TS documents, safe quick-fix code actions, multiple workspace folders, and source-equivalence-checked full/range formatting. Analysis is debounced by 250 ms but scans the workspace; running analysis cannot be interrupted, and files not present on disk are not analyzed."
     },
     {
       "id": 294,
