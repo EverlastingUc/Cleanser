@@ -35,7 +35,9 @@ async function startServer(t) {
 
   const send = (message) => {
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
-    stdin.write("Content-Length: " + Buffer.byteLength(body) + "\r\n\r\n" + body);
+    stdin.write(
+      "Content-Length: " + Buffer.byteLength(body) + "\r\n\r\n" + body,
+    );
   };
   const waitFor = async (matches) => {
     for (let attempt = 0; attempt < 400; attempt++) {
