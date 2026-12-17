@@ -2067,14 +2067,14 @@
       "name": "GitLab CI integration",
       "category": "GitHub and CI/CD",
       "status": "Partial",
-      "notes": "cleanser ci init gitlab creates a non-overwriting starter pipeline that installs dependencies, runs npm test, and runs npm run check; it does not operate a GitLab account or publish reports remotely."
+      "notes": "The `cleanser ci init gitlab` starter is documented and tested against the generated `.gitlab-ci.yml`: Node.js 22, a test stage, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a GitLab account or publish reports remotely."
     },
     {
       "id": 296,
       "name": "Bitbucket pipeline integration",
       "category": "GitHub and CI/CD",
       "status": "Partial",
-      "notes": "cleanser ci init bitbucket creates a non-overwriting pipeline starter that installs dependencies, runs npm test, and runs npm run check; it does not configure a Bitbucket account or upload reports remotely."
+      "notes": "The `cleanser ci init bitbucket` starter is documented and tested against the generated `bitbucket-pipelines.yml`: Node.js 22, a default step, the Node cache, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a Bitbucket account or upload reports remotely."
     },
     {
       "id": 297,
@@ -2354,7 +2354,7 @@
       "name": "Public documentation",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The README links user documentation for GitHub Actions, editor LSP clients, and the custom plugin API. Comprehensive documentation for every command and a standalone documentation site remain incomplete."
+      "notes": "The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete."
     },
     {
       "id": 337,
