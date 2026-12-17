@@ -4,6 +4,8 @@
 
 Start it over stdio with `cleanser lsp`.
 
+See [client-specific setup instructions](lsp-clients.md) for JetBrains IDEs, Neovim 0.11+, and Sublime Text.
+
 - Diagnostics for open JavaScript and TypeScript files, including unsaved edits. Results for outdated document versions are dropped.
 - Quick fixes for findings that have a safe fix. The editor applies the returned versioned edit; the server never writes files.
 - Document and range formatting, verified for source equivalence.

@@ -2032,21 +2032,21 @@
       "name": "JetBrains integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio LSP for diagnostics, supported safe quick fixes, and full/range formatting; there are no vendor-specific packages or setup wizards."
+      "notes": "JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer."
     },
     {
       "id": 291,
       "name": "Neovim integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio LSP for diagnostics, supported safe quick fixes, and full/range formatting; there are no vendor-specific packages or setup wizards."
+      "notes": "Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin."
     },
     {
       "id": 292,
       "name": "Sublime Text integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Compatible JetBrains, Neovim, and Sublime LSP clients can use the generic stdio LSP for diagnostics, supported safe quick fixes, and full/range formatting; there are no vendor-specific packages or setup wizards."
+      "notes": "Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package."
     },
     {
       "id": 293,

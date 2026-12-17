@@ -1,0 +1,97 @@
+# Cleanser LSP client setup
+
+Cleanser exposes a standard Language Server Protocol (LSP) process over standard input and output. These examples connect an editor to the same server; they do not require a Cleanser-specific editor plugin.
+
+## Prerequisites
+
+1. Install Node.js 20.11 or newer.
+2. Install Cleanser in the project or keep a local Cleanser checkout available.
+3. Run `cleanser init` from the workspace root so that `.cleanser.clns` or `.cleanser.json` exists.
+4. Find the absolute paths to the Node.js executable and `src/cli.js` in the Cleanser installation.
+
+Every client below launches the same command:
+
+```sh
+node /absolute/path/to/Cleanser/src/cli.js lsp
+```
+
+Use the absolute path to your own Cleanser checkout or installation. The LSP process uses stdio; do not add `--stdio`, redirect stdout, or start it as a background terminal command.
+
+## JetBrains IDEs
+
+JetBrains IDEs with the LSP Connection Manager can connect to Cleanser directly. In IntelliJ IDEA, the manager is bundled and enabled by default; in other JetBrains IDEs, install or enable the LSP Connection Manager plugin when it is available for that IDE.
+
+1. Open **Settings → Languages & Frameworks → Language Servers**.
+2. Add a server and choose **stdio** communication.
+3. Set the name to `Cleanser`.
+4. Set **Executable path** to the Node.js executable (for example, `node` or its absolute path).
+5. Set **Arguments** to the absolute path to `Cleanser/src/cli.js` followed by `lsp`, for example: `"/workspace/Cleanser/src/cli.js" lsp`.
+6. Add the file patterns you want Cleanser to handle, such as `*.js`, `*.jsx`, `*.ts`, `*.tsx`, `*.json`, `*.html`, `*.css`, `*.yaml`, and `*.md`.
+7. Apply the settings and open a matching file inside a project containing a Cleanser configuration.
+
+JetBrains starts the process in the project root. Its LSP formatter is used only for files that do not already have another formatter assigned by the IDE, so avoid enabling two competing formatters for the same file types. See the [JetBrains language server configuration guide](https://www.jetbrains.com/help/idea/language-servers.html).
+
+## Neovim 0.11 and newer
+
+Neovim 0.11+ provides `vim.lsp.config()` and `vim.lsp.enable()`. Add this to your Neovim Lua configuration and replace the example Cleanser path with the absolute path on your machine:
+
+```lua
+vim.lsp.config("cleanser", {
+  cmd = {
+    "node",
+    vim.fn.expand("~/src/Cleanser/src/cli.js"),
+    "lsp",
+  },
+  filetypes = {
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact",
+    "json",
+    "jsonc",
+    "html",
+    "css",
+    "scss",
+    "yaml",
+    "markdown",
+    "vue",
+  },
+  root_markers = { ".cleanser.clns", ".cleanser.json" },
+})
+
+vim.lsp.enable("cleanser")
+```
+
+The root markers intentionally require a Cleanser configuration file. Run `cleanser init` in the project first; do not add `.git` as a fallback marker unless every repository root you open also has a Cleanser configuration. Neovim's [LSP documentation](https://neovim.io/doc/user/lsp/) describes the current configuration API.
+
+## Sublime Text
+
+1. Install the **LSP** package through Package Control.
+2. Open **Preferences → Package Settings → LSP → Server Configurations**.
+3. Add the following entry to `Packages/User/LanguageServers.sublime-settings`, replacing the example path:
+
+```json
+{
+  "cleanser": {
+    "enabled": true,
+    "command": [
+      "node",
+      "/absolute/path/to/Cleanser/src/cli.js",
+      "lsp"
+    ],
+    "selector": "source.js | source.ts | source.json | source.css | text.html | source.yaml | text.html.markdown"
+  }
+}
+```
+
+The selector covers common JavaScript, TypeScript, JSON, CSS, HTML, YAML, and Markdown scopes. Extend it to match the syntax scopes supplied by the packages you use. The Sublime LSP [client configuration guide](https://lsp.sublimetext.io/guides/client_configuration/) documents the `command` and `selector` fields.
+
+## Capabilities and limitations
+
+- The server provides diagnostics for open JavaScript and TypeScript documents, including unsaved edits, and returns versioned safe quick-fix edits where a rule supports them.
+- Formatting is available for files included by the project's Cleanser configuration and supported formatter adapters. The exact file set is controlled by `.cleanser.clns` or `.cleanser.json`.
+- Diagnostics are published for JavaScript and TypeScript; the broader formatting support does not imply analyzer diagnostics for every format.
+- Analysis waits 250 ms after document changes but scans the workspace. An analysis already in progress cannot be interrupted, and files that do not yet exist on disk are not analyzed.
+- The server does not write source files. The editor applies formatting edits and quick fixes returned by the server.
+
+See [editor and Git integration](editor-and-git.md) for the LSP behavior and Git-hook safety details.
