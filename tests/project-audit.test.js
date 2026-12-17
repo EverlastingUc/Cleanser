@@ -298,7 +298,8 @@ test("reports unreachable package modules only from resolvable declared entrypoi
         main: "src/index.js",
         scripts: {
           start: "node ./scripts/server.js",
-          build: "NODE_ENV=production node --enable-source-maps './scripts/build.js' && node \"scripts/postbuild.js\"",
+          build:
+            "NODE_ENV=production node --enable-source-maps './scripts/build.js' && node \"scripts/postbuild.js\"",
           preview: "bun run ./scripts/preview.ts",
         },
       }),
