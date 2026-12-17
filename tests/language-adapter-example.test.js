@@ -31,12 +31,7 @@ test("the example language adapter formats text only after semantic verification
 
   assert.equal(
     formatted,
-    [
-      "# Team settings",
-      "name = team-samurai",
-      "retries = 3",
-      "",
-    ].join("\n"),
+    ["# Team settings", "name = team-samurai", "retries = 3", ""].join("\n"),
   );
   assert.equal(teamConfigAdapter.verify(source, formatted, { filePath }), true);
   assert.equal(
@@ -59,11 +54,6 @@ test("the language-adapter example runner prints normalized configuration", () =
 
   assert.equal(
     output,
-    [
-      "# Team settings",
-      "name = team-samurai",
-      "retries = 3",
-      "",
-    ].join("\n"),
+    ["# Team settings", "name = team-samurai", "retries = 3", ""].join("\n"),
   );
 });
