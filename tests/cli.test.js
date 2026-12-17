@@ -317,7 +317,10 @@ test("security report formats never expose embedded secret values", async () => 
     for (const format of ["json", "markdown", "csv", "html", "sarif"]) {
       const result = runCli(["security", `--format=${format}`], root);
       assert.equal(result.status, 1, `Expected findings in ${format} output.`);
-      assert.ok(result.stdout.length > 0, `Expected non-empty ${format} output.`);
+      assert.ok(
+        result.stdout.length > 0,
+        `Expected non-empty ${format} output.`,
+      );
       for (const secret of secrets) {
         assert.equal(
           result.stdout.includes(secret),
