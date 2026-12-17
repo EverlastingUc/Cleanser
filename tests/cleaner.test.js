@@ -1165,3 +1165,7 @@ test("successful atomic replacement leaves no temporary files behind", async () 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("cleanup history storage is reserved and excluded from source processing", () => {
+  assert.equal(isIncludedPath(".cleanser-history/run/sample.js", config), false);
+});

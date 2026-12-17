@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { listBackups, restoreBackup } from "../src/history.js";
+import { listBackups, listCleanupHistory, restoreBackup, restoreHistorySnapshot } from "../src/history.js";
+import { cleanProject } from "../src/cleaner.js";
+import { loadConfig } from "../src/config.js";
 
 const cliPath = fileURLToPath(new URL("../src/cli.js", import.meta.url));
 
@@ -131,5 +133,109 @@ test("restore refuses to race an active Cleanser write operation", async () => {
       await fs.readFile(path.join(root, "sample.js"), "utf8"),
       "current",
     );
+  });
+});
+
+test("cleanup runs keep versioned originals and formatted files across multiple writes", async () => {
+  await withProject(async (root) => {
+    const initialized = runCli(["init"], root);
+    assert.equal(initialized.status, 0, initialized.stderr);
+    const target = path.join(root, "sample.js");
+    await fs.writeFile(target, "const value=1");
+    const config = await loadConfig(root);
+
+    await cleanProject({ root, config });
+    const firstFormatted = await fs.readFile(target, "utf8");
+    const [firstRun] = await listCleanupHistory({ root });
+    assert.ok(firstRun);
+    assert.equal(firstRun.fileCount, 1);
+
+    await fs.writeFile(target, "const value=2");
+    await cleanProject({ root, config });
+    const secondFormatted = await fs.readFile(target, "utf8");
+    const runs = await listCleanupHistory({ root });
+    assert.equal(runs.length, 2);
+    assert.ok(runs.some((run) => run.id === firstRun.id));
+    assert.notEqual(firstFormatted, secondFormatted);
+
+    const originalRestore = await restoreHistorySnapshot({
+      root,
+      filePath: "sample.js",
+      runId: firstRun.id,
+      version: "original",
+    });
+    assert.equal(originalRestore.version, "original");
+    assert.equal(await fs.readFile(target, "utf8"), "const value=1");
+
+    const formattedRestore = await restoreHistorySnapshot({
+      root,
+      filePath: "sample.js",
+      runId: firstRun.id,
+      version: "formatted",
+    });
+    assert.equal(formattedRestore.version, "formatted");
+    assert.equal(await fs.readFile(target, "utf8"), firstFormatted);
+
+    const historyOutput = runCli(["history", "--runs"], root);
+    assert.equal(historyOutput.status, 0, historyOutput.stderr);
+    assert.match(historyOutput.stdout, new RegExp(firstRun.id));
+
+    const cliRestore = runCli(
+      [
+        "restore",
+        "sample.js",
+        "--run=" + firstRun.id,
+        "--version=original",
+        "--yes",
+      ],
+      root,
+    );
+    assert.equal(cliRestore.status, 0, cliRestore.stderr);
+    assert.equal(await fs.readFile(target, "utf8"), "const value=1");
+  });
+});
+
+test("cleanup history refuses a modified snapshot without changing the restore target", async () => {
+  await withProject(async (root) => {
+    const initialized = runCli(["init"], root);
+    assert.equal(initialized.status, 0, initialized.stderr);
+    const target = path.join(root, "sample.js");
+    await fs.writeFile(target, "const value=1");
+    const config = await loadConfig(root);
+    await cleanProject({ root, config });
+
+    const [run] = await listCleanupHistory({ root });
+    assert.ok(run);
+    const snapshot = path.join(
+      root,
+      ".cleanser-history",
+      run.id,
+      "original",
+      "sample.js",
+    );
+    await fs.writeFile(snapshot, "tampered");
+    await fs.writeFile(target, "leave this alone");
+
+    await assert.rejects(
+      restoreHistorySnapshot({
+        root,
+        filePath: "sample.js",
+        runId: run.id,
+        version: "original",
+      }),
+      /checksum mismatch/,
+    );
+    assert.equal(await fs.readFile(target, "utf8"), "leave this alone");
+  });
+});
+
+test("read-only clean checks do not create per-run history", async () => {
+  await withProject(async (root) => {
+    const initialized = runCli(["init"], root);
+    assert.equal(initialized.status, 0, initialized.stderr);
+    await fs.writeFile(path.join(root, "sample.js"), "const value=1");
+    const config = await loadConfig(root);
+    await cleanProject({ root, config, write: false });
+    assert.deepEqual(await listCleanupHistory({ root }), []);
   });
 });

@@ -1024,7 +1024,7 @@
       "name": "Automatic snapshots",
       "category": "Git Intelligence",
       "status": "Partial",
-      "notes": "Partial: formatter creates a first-original backup per file; versioned per-run snapshots are not stored."
+      "notes": "Successful write runs save versioned original and formatted snapshots with per-file SHA-256 checksums under .cleanser-history; read-only checks do not create history."
     },
     {
       "id": 147,
@@ -1038,7 +1038,7 @@
       "name": "Cleanup history",
       "category": "Git Intelligence",
       "status": "Partial",
-      "notes": "Partial: history lists original formatter backups; it is not a timestamped multi-run history."
+      "notes": "The default history command retains the first-original backup listing; history --runs lists timestamped per-run snapshots, and run-specific restore verifies hashes before replacement."
     },
     {
       "id": 149,
