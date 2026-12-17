@@ -43,11 +43,7 @@ test("Bitbucket Pipelines guide matches the generated starter template", async (
   assert.equal(config.image, "node:22");
   assert.equal(step.name, "Test and check formatting");
   assert.deepEqual(step.caches, ["node"]);
-  assert.deepEqual(step.script, [
-    "npm ci",
-    "npm test",
-    "npm run check",
-  ]);
+  assert.deepEqual(step.script, ["npm ci", "npm test", "npm run check"]);
   assert.match(guide, /cleanser ci init bitbucket/);
 });
 
