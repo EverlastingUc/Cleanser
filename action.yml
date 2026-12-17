@@ -1,5 +1,5 @@
 name: Cleanser
-description: Run a read-only Cleanser formatting check in a GitHub Actions workflow.
+description: Run Cleanser formatting checks and optionally upload SARIF findings.
 inputs:
   node-version:
     description: Node.js version used to run Cleanser.
@@ -9,6 +9,22 @@ inputs:
     description: Project directory to check, relative to the GitHub workspace.
     required: false
     default: "."
+  upload-sarif:
+    description: Upload Cleanser SARIF results to GitHub code scanning.
+    required: false
+    default: "false"
+  fail-on-findings:
+    description: Fail after report generation when analyzer findings exist.
+    required: false
+    default: "false"
+  sarif-category:
+    description: Code-scanning category used to identify Cleanser results.
+    required: false
+    default: "cleanser"
+outputs:
+  has-findings:
+    description: Whether the analyzer produced one or more findings.
+    value: ${{ steps.sarif.outputs.has-findings }}
 runs:
   using: composite
   steps:
@@ -26,3 +42,35 @@ runs:
       env:
         CLEANSER_ACTION_PATH: ${{ github.action_path }}
       run: node "$CLEANSER_ACTION_PATH/src/cli.js" check
+    - name: Generate Cleanser SARIF report
+      id: sarif
+      if: inputs.upload-sarif == 'true' || inputs.fail-on-findings == 'true'
+      shell: bash
+      working-directory: ${{ inputs.project-directory }}
+      env:
+        CLEANSER_ACTION_PATH: ${{ github.action_path }}
+        SARIF_FILE: ${{ runner.temp }}/cleanser.sarif
+      run: |
+        set +e
+        node "$CLEANSER_ACTION_PATH/src/cli.js" report --format=sarif > "$SARIF_FILE"
+        report_status=$?
+        set -e
+        if [ "$report_status" -gt 1 ]; then
+          exit "$report_status"
+        fi
+        printf 'file=%s\n' "$SARIF_FILE" >> "$GITHUB_OUTPUT"
+        if [ "$report_status" -eq 1 ]; then
+          echo "has-findings=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "has-findings=false" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Upload Cleanser SARIF
+      if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.sarif.outputs.file }}
+        category: ${{ inputs.sarif-category }}
+    - name: Fail when analyzer findings exist
+      if: inputs.fail-on-findings == 'true' && steps.sarif.outputs.has-findings == 'true'
+      shell: bash
+      run: exit 1
