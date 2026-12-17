@@ -10,7 +10,7 @@ import { auditMarkdownDocuments } from "./documentation-audit.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { detectProjectFrameworks } from "./framework-detection.js";
 
-const SKIPPED_DIRECTORIES = new Set([".git", "node_modules"]);
+const SKIPPED_DIRECTORIES = new Set([".git", "node_modules", ".cleanser-history"]);
 const BUILD_DIRECTORIES = new Set([
   "build",
   "coverage",
@@ -28,6 +28,7 @@ const REQUIRED_IGNORE_ENTRIES = [
   "build",
   "coverage",
   ".cleanser-backups",
+  ".cleanser-history",
 ];
 const SOURCE_EXTENSIONS = new Set([
   ".js",
@@ -126,6 +127,7 @@ const AUDIT_GRAPH_CONFIG = {
       ".next/**",
       ".nuxt/**",
       ".cleanser-backups/**",
+      ".cleanser-history/**",
     ],
   },
   safety: { protected_paths: [] },
@@ -631,6 +633,7 @@ function isTemporaryFile(name) {
 function isBackupFile(name, relative) {
   return (
     relative.startsWith(".cleanser-backups/") ||
+    relative.startsWith(".cleanser-history/") ||
     /\.(?:bak|backup|old|orig)$/i.test(name) ||
     /~$/.test(name)
   );

@@ -28,7 +28,8 @@ import {
   inspectGit,
   listChangedFiles,
 } from "./git-tools.js";
-import { listBackups, restoreBackup } from "./history.js";
+import { listBackups, restoreBackup, restoreHistorySnapshot } from "./history.js";
+import { listCleanupHistory } from "./cleanup-history.js";
 import { startWatcher } from "./watcher.js";
 import { typecheckProject } from "./typecheck.js";
 import {
@@ -476,8 +477,9 @@ Prints each rule ID, severity, and description.
         "",
         "Usage:",
         "  cleanser history",
+        "  cleanser history --runs",
         "",
-        "Lists original file backups created by successful clean runs.",
+        "Lists first-original backups, or timestamped per-run cleanup snapshots.",
       ].join("\n"),
     );
     return;
@@ -490,8 +492,9 @@ Prints each rule ID, severity, and description.
         "",
         "Usage:",
         "  cleanser restore <file> --yes",
+        "  cleanser restore <file> --run=<id> [--version=original|formatted] --yes",
         "",
-        "Restoration replaces the current file with its saved original backup.",
+        "Restores the first-original backup or a verified snapshot from one cleanup run.",
       ].join("\n"),
     );
     return;
@@ -633,11 +636,32 @@ function parseArguments(args) {
       gitAction === "history" ||
       gitAction === "blame") &&
       options.length === 2);
-  const historyArgumentsValid = command !== "history" || options.length === 0;
+  const historyArgumentsValid =
+    command !== "history" ||
+    options.length === 0 ||
+    (options.length === 1 && options[0] === "--runs");
+  const restoreRunOptions = options.filter((option) =>
+    option.startsWith("--run="),
+  );
+  const restoreVersionOptions = options.filter((option) =>
+    option.startsWith("--version="),
+  );
   const restoreArgumentsValid =
     command !== "restore" ||
     options.length === 1 ||
-    (options.length === 2 && options[1] === "--yes");
+    (options.length >= 2 &&
+      options[0].trim() !== "" &&
+      options.filter((option) => option === "--yes").length === 1 &&
+      options.every(
+        (option, index) =>
+          (index === 0 && !option.startsWith("--")) ||
+          option === "--yes" ||
+          /^--run=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(option) ||
+          /^--version=(?:original|formatted)$/u.test(option),
+      ) &&
+      restoreRunOptions.length <= 1 &&
+      restoreVersionOptions.length <= 1 &&
+      (restoreRunOptions.length === 1 || restoreVersionOptions.length === 0));
   const actionArgumentsValid =
     gitArgumentsValid && historyArgumentsValid && restoreArgumentsValid;
   const analysisOptionsValid =
@@ -864,7 +888,14 @@ function parseArguments(args) {
     gitAction,
     gitValue,
     restoreFile: command === "restore" ? options[0] : undefined,
-    restoreConfirmed: command === "restore" && options[1] === "--yes",
+    restoreConfirmed: command === "restore" && options.includes("--yes"),
+    restoreRunId: command === "restore"
+      ? options.find((option) => option.startsWith("--run="))?.slice(6)
+      : undefined,
+    restoreVersion: command === "restore"
+      ? options.find((option) => option.startsWith("--version="))?.slice(10) ?? "original"
+      : "original",
+    historyRuns: command === "history" && options[0] === "--runs",
   };
 }
 
@@ -1718,6 +1749,20 @@ async function run() {
     return;
   }
   if (command === "history") {
+    if (parsed.historyRuns) {
+      const runs = await listCleanupHistory();
+      console.log(
+        runs.length > 0
+          ? runs
+              .map(
+                (run) =>
+                  `${run.id}  ${run.createdAt}  ${run.fileCount} file(s)  ${run.bytes} byte(s)`,
+              )
+              .join("\n")
+          : "No Cleanser cleanup runs are available.",
+      );
+      return;
+    }
     const backups = await listBackups();
     console.log(
       backups.length > 0
@@ -1732,8 +1777,18 @@ async function run() {
         'Restore replaces a file. Re-run with "--yes" to confirm.',
       );
     }
-    const restored = await restoreBackup({ filePath: parsed.restoreFile });
-    console.log(`RESTORED  ${restored.filePath}`);
+    const restored = parsed.restoreRunId
+      ? await restoreHistorySnapshot({
+          filePath: parsed.restoreFile,
+          runId: parsed.restoreRunId,
+          version: parsed.restoreVersion,
+        })
+      : await restoreBackup({ filePath: parsed.restoreFile });
+    console.log(
+      parsed.restoreRunId
+        ? `RESTORED  ${restored.filePath} from ${restored.runId} (${restored.version})`
+        : `RESTORED  ${restored.filePath}`,
+    );
     return;
   }
   if (command === "analyze" || command === "report" || command === "security") {
