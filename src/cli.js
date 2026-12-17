@@ -301,6 +301,7 @@ Prints each rule ID, severity, and description.
         "Usage:",
         "  cleanser hooks install <pre-commit|pre-push>",
         "  cleanser hooks uninstall <pre-commit|pre-push>",
+        "  cleanser hooks status <pre-commit|pre-push>",
         "",
         "Hooks run read-only formatting checks and never stage or rewrite files.",
       ].join("\n"),
@@ -736,7 +737,7 @@ function parseArguments(args) {
   const hooksOptionsValid =
     command === "hooks" &&
     options.length === 2 &&
-    ["install", "uninstall"].includes(options[0]) &&
+    ["install", "uninstall", "status"].includes(options[0]) &&
     ["pre-commit", "pre-push"].includes(options[1]);
   const ciOptionsValid =
     command === "ci" &&
@@ -1384,6 +1385,15 @@ async function run() {
       action: parsed.hookAction,
       name: parsed.hookName,
     });
+    if (result.action === "status") {
+      const state = {
+        absent: "is not installed",
+        managed: "is managed by Cleanser",
+        foreign: "exists and is not managed by Cleanser",
+      }[result.status];
+      console.log(`Git ${result.name} hook ${state}.`);
+      return;
+    }
     console.log(
       result.status === "installed"
         ? `Installed Cleanser ${result.name} hook.`
