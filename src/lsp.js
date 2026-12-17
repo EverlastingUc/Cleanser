@@ -510,7 +510,9 @@ export function startLanguageServer({
         if (text === undefined) {
           documents.delete(uri);
           publish(uri, version, []);
-          logError("Lost synchronization with " + uri + "; reopen the document.");
+          logError(
+            "Lost synchronization with " + uri + "; reopen the document.",
+          );
           return;
         }
         documents.set(uri, { text, version });
