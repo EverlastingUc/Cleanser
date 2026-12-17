@@ -319,34 +319,15 @@ async function analyzeDocument(
       return;
     }
 
-    const diskSource = new TextDecoder().decode(
-      await vscode.workspace.fs.readFile(document.uri),
-    );
-    if (diskSource !== sourceSnapshot) {
-      clearAnalysis();
-      return;
-    }
-
     const findings = await modules.analyzeProject({
       root: workspace.uri.fsPath,
       config,
+      sourceOverrides: new Map([
+        [path.normalize(document.fileName), sourceSnapshot],
+      ]),
     });
-    const latestDiskSource = new TextDecoder().decode(
-      await vscode.workspace.fs.readFile(document.uri),
-    );
-    if (
-      document.version !== documentVersion ||
-      createHash("sha256").update(document.getText(), "utf8").digest("hex") !==
-        sourceHash ||
-      latestDiskSource !== sourceSnapshot
-    ) {
-      clearAnalysis();
-      return;
-    }
-    analysisSnapshots.set(documentKey, {
-      version: documentVersion,
-      sourceHash,
-    });
+    // A newer run owns the diagnostics once the document has moved on.
+    if (document.isClosed || document.version !== documentVersion) return;
     const sourceLength = sourceSnapshot.length;
     const fileDiagnostics = findings
       .filter(
@@ -441,7 +422,8 @@ async function activate(context) {
       analysisSnapshots.clear();
     },
   });
-  const scheduleAnalysis = (document) => {
+  const scheduleAnalysis = (document, delay = 100) => {
+    if (document.uri.scheme !== "file" || !isSupported(document)) return;
     const key = document.uri.toString();
     clearTimeout(analysisTimers.get(key));
     const timer = setTimeout(() => {
@@ -453,7 +435,7 @@ async function activate(context) {
         output,
         analysisSnapshots,
       );
-    }, 100);
+    }, delay);
     analysisTimers.set(key, timer);
   };
   const saveListener = vscode.workspace.onDidSaveTextDocument((document) => {
@@ -461,6 +443,17 @@ async function activate(context) {
     scheduleAnalysis(document);
     void updateStatus(vscode.window.activeTextEditor);
   });
+  const changeListener = vscode.workspace.onDidChangeTextDocument((event) => {
+    if (event.contentChanges.length === 0) return;
+    scheduleAnalysis(event.document, 400);
+  });
+  const openListener = vscode.workspace.onDidOpenTextDocument((document) =>
+    scheduleAnalysis(document),
+  );
+  for (const document of vscode.workspace.textDocuments) {
+    scheduleAnalysis(document);
+  }
+  context.subscriptions.push(changeListener, openListener);
   const activeEditorListener = vscode.window.onDidChangeActiveTextEditor(
     (editor) => void updateStatus(editor),
   );
