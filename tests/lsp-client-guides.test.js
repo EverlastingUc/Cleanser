@@ -22,7 +22,9 @@ test("LSP client guide documents JetBrains, Neovim, and Sublime setup", async ()
   assert.match(guide, /\.cleanser\.clns/);
   assert.match(guide, /diagnostics for open JavaScript and TypeScript/);
 
-  const sublimeBlock = guide.match(/\x60\x60\x60json\n([\s\S]*?)\n\x60\x60\x60/u);
+  const sublimeBlock = guide.match(
+    /\x60\x60\x60json\n([\s\S]*?)\n\x60\x60\x60/u,
+  );
   assert.ok(sublimeBlock, "Sublime configuration JSON is present");
   const settings = JSON.parse(sublimeBlock[1]);
   assert.equal(settings.cleanser.enabled, true);
