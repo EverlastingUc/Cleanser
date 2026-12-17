@@ -33,13 +33,33 @@ export async function manageGitHook({
   if (!Object.hasOwn(HOOK_COMMANDS, name)) {
     throw new Error('Hook name must be "pre-commit" or "pre-push".');
   }
-  if (action !== "install" && action !== "uninstall") {
-    throw new Error('Hook action must be "install" or "uninstall".');
+  if (!["install", "uninstall", "status"].includes(action)) {
+    throw new Error('Hook action must be "install", "uninstall" or "status".');
   }
 
   const hooksDirectory = await getGitHooksDirectory({ root });
-  await fs.mkdir(hooksDirectory, { recursive: true });
   const hookPath = path.join(hooksDirectory, name);
+
+  if (action === "status") {
+    let stats;
+    try {
+      stats = await fs.lstat(hookPath);
+    } catch (error) {
+      if (error.code === "ENOENT") {
+        return { action, name, status: "absent", hookPath };
+      }
+      throw error;
+    }
+    // Inspect only a regular file; status never executes or changes the hook.
+    const managed =
+      stats.isFile() &&
+      (await fs.readFile(hookPath, "utf8")).startsWith(
+        `#!/bin/sh\n${MANAGED_MARKER}\n`,
+      );
+    return { action, name, status: managed ? "managed" : "foreign", hookPath };
+  }
+
+  await fs.mkdir(hooksDirectory, { recursive: true });
 
   if (action === "install") {
     let handle;
