@@ -85,10 +85,7 @@ test("PR report publishing updates its existing bot comment instead of duplicati
   assert.equal(calls.updated.length, 1);
   assert.equal(calls.created.length, 0);
   assert.equal(calls.updated[0].comment_id, 9);
-  assert.equal(
-    calls.updated[0].body,
-    `${COMMENT_MARKER}\n# Updated report`,
-  );
+  assert.equal(calls.updated[0].body, `${COMMENT_MARKER}\n# Updated report`);
 });
 
 test("PR report publishing rejects empty and oversized reports before API calls", async () => {
