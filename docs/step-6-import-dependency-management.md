@@ -23,6 +23,10 @@ Cleanser does not automatically merge side-effect imports, default imports, name
 
 Unused-import removal, import path normalization, and relative-extension normalization remain report-only. They can change side effects, module resolution, or runtime behavior and are not safe to infer from syntax alone.
 
+## Package-script roots in the unused-module audit
+
+The project audit treats a local JavaScript or TypeScript file as an additional root when a package script invokes it directly through `node`, `nodejs`, `tsx`, `ts-node`, `bun`, or `deno run`. Simple command chaining, quoted relative paths, leading environment assignments, and inline runtime flags are recognized. Shell wrappers, nested `npm run` commands, variable expansion, and dynamically constructed commands are not evaluated. The resulting unused-module findings remain informational and never delete files.
+
 ## Verification
 
 Dedicated regression assertions cover a valid named-import merge, binding-collision rejection, and comment-preservation rejection. Runtime status remains pending until the Step 6 CI workflow completes.

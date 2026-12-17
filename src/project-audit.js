@@ -481,6 +481,25 @@ async function addPackageFindings({
   }
 }
 
+function packageScriptEntrypointValues(scripts) {
+  if (!isPlainObject(scripts)) return [];
+  const values = [];
+  const entrypointPattern =
+    /(?:^|[;&|]\s*)(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s+)*)?(?:node(?:\.exe)?|nodejs|tsx|ts-node|bun(?:\s+run)?|deno\s+run)\s+(?:--[A-Za-z][\w-]*(?:=[^\s;&|]+)?\s+)*(?:"([^"\r\n]+\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts))"|'([^'\r\n]+\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts))'|([^\s"'$*?<>;&|]+\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts)))(?=\s|$)/gi;
+  for (const command of Object.values(scripts)) {
+    if (typeof command !== "string") continue;
+    const pattern = new RegExp(
+      entrypointPattern.source,
+      entrypointPattern.flags,
+    );
+    for (const match of command.matchAll(pattern)) {
+      const entrypoint = match[1] ?? match[2] ?? match[3];
+      if (entrypoint) values.push(entrypoint);
+    }
+  }
+  return values;
+}
+
 function packageEntrypointValues(manifest) {
   if (!isPlainObject(manifest)) return [];
   const values = [];
@@ -511,6 +530,7 @@ function packageEntrypointValues(manifest) {
   }
 
   addExportPaths(manifest.exports);
+  values.push(...packageScriptEntrypointValues(manifest.scripts));
   return [...new Set(values)];
 }
 

@@ -293,10 +293,19 @@ test("reports unreachable package modules only from resolvable declared entrypoi
   await withProject(async (root) => {
     await fs.writeFile(
       path.join(root, "package.json"),
-      JSON.stringify({ name: "audit-sample", main: "src/index.js" }),
+      JSON.stringify({
+        name: "audit-sample",
+        main: "src/index.js",
+        scripts: {
+          start: "node ./scripts/server.js",
+          build: "NODE_ENV=production node --enable-source-maps './scripts/build.js' && node \"scripts/postbuild.js\"",
+          preview: "bun run ./scripts/preview.ts",
+        },
+      }),
     );
     await fs.mkdir(path.join(root, "src"), { recursive: true });
     await fs.mkdir(path.join(root, "tests"), { recursive: true });
+    await fs.mkdir(path.join(root, "scripts"), { recursive: true });
     await fs.writeFile(
       path.join(root, "src", "index.js"),
       'import "./used.js";\n',
@@ -312,6 +321,22 @@ test("reports unreachable package modules only from resolvable declared entrypoi
     await fs.writeFile(
       path.join(root, "tests", "orphan.test.js"),
       "export const testEntry = 3;\n",
+    );
+    await fs.writeFile(
+      path.join(root, "scripts", "server.js"),
+      "export const server = true;\n",
+    );
+    await fs.writeFile(
+      path.join(root, "scripts", "build.js"),
+      "export const build = true;\n",
+    );
+    await fs.writeFile(
+      path.join(root, "scripts", "postbuild.js"),
+      "export const postbuild = true;\n",
+    );
+    await fs.writeFile(
+      path.join(root, "scripts", "preview.ts"),
+      "export const preview = true;\n",
     );
 
     const report = await auditProject({ root });
@@ -332,7 +357,10 @@ test("reports unreachable package modules only from resolvable declared entrypoi
   await withProject(async (root) => {
     await fs.writeFile(
       path.join(root, "package.json"),
-      JSON.stringify({ name: "no-entrypoint" }),
+      JSON.stringify({
+        name: "no-entrypoint",
+        scripts: { start: "cross-env node ./app.js" },
+      }),
     );
     await fs.writeFile(path.join(root, "app.js"), "export const app = true;\n");
     await fs.writeFile(
@@ -344,6 +372,39 @@ test("reports unreachable package modules only from resolvable declared entrypoi
     assert.equal(
       report.findings.some((item) => item.ruleId === "unused-module-candidate"),
       false,
+    );
+  });
+});
+
+test("uses direct package-script files as roots without a main entrypoint", async () => {
+  await withProject(async (root) => {
+    await fs.mkdir(path.join(root, "src"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        name: "script-entrypoint",
+        scripts: { start: "node ./src/server.js" },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "src", "server.js"),
+      'import "./server-helper.js";\n',
+    );
+    await fs.writeFile(
+      path.join(root, "src", "server-helper.js"),
+      "export const helper = true;\n",
+    );
+    await fs.writeFile(
+      path.join(root, "src", "orphan.js"),
+      "export const unused = true;\n",
+    );
+
+    const report = await auditProject({ root });
+    assert.deepEqual(
+      report.findings
+        .filter((item) => item.ruleId === "unused-module-candidate")
+        .map((item) => item.filePath),
+      ["src/orphan.js"],
     );
   });
 });
