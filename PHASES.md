@@ -79,7 +79,7 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 
 **Completion gate:** Project-level reports are reproducible, explain their evidence, and clearly state where dynamic or external behavior limits certainty.
 
-**Implementation update:** Unused-module candidate analysis now recognizes direct local package-script entrypoints launched by \`node\`, \`nodejs\`, \`tsx\`, \`ts-node\`, \`bun\`, and \`deno run\`, including simple chained commands, quoted relative paths, and leading environment assignments. It does not execute shell commands, infer wrapper commands, or recurse through nested npm scripts; findings remain informational candidates.
+**Implementation update:** Unused-module candidate analysis now recognizes direct local package-script entrypoints launched by `node`, `nodejs`, `tsx`, `ts-node`, `bun`, and `deno run`, including simple chained commands, quoted relative paths, and leading environment assignments. It does not execute shell commands, infer wrapper commands, or recurse through nested npm scripts; findings remain informational candidates.
 
 ## Phase 06 — Hard: Security & Risk Intelligence
 
