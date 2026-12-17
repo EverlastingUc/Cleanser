@@ -1976,7 +1976,7 @@
       "name": "Inline diagnostics",
       "category": "IDE Integrations",
       "status": "Implemented",
-      "notes": "Analyzer findings appear as VS Code diagnostics after a supported JS/TS document is saved; the stdio LSP also publishes versioned diagnostics for unsaved open JS/TS documents after a debounced workspace analysis."
+      "notes": "Analyzer findings appear as VS Code diagnostics for supported JS/TS documents on open, after unsaved edits, and after save; the stdio LSP also publishes versioned diagnostics for unsaved open JS/TS documents after a debounced workspace analysis."
     },
     {
       "id": 283,
@@ -2060,7 +2060,7 @@
       "name": "GitHub Actions",
       "category": "GitHub and CI/CD",
       "status": "Partial",
-      "notes": "This repository has GitHub Actions for tests/releases; a reusable consumer-facing action is not provided."
+      "notes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that installs Cleanser runtime dependencies and runs the read-only check command in a selected project directory. SARIF upload, automated PR annotation publishing, and dependency caching are not included."
     },
     {
       "id": 295,
@@ -2395,32 +2395,50 @@
   "relationships": [
     {
       "relationship": "Duplicate",
-      "entries": [67, 104],
+      "entries": [
+        67,
+        104
+      ],
       "decision": "One circular-dependency analysis implementation; expose findings in any relevant report."
     },
     {
       "relationship": "Duplicate",
-      "entries": [148, 262],
+      "entries": [
+        148,
+        262
+      ],
       "decision": "One cleanup-history store/service with CLI and other adapters."
     },
     {
       "relationship": "Duplicate",
-      "entries": [144, 301],
+      "entries": [
+        144,
+        301
+      ],
       "decision": "One branch-comparison engine reused by Git and CI."
     },
     {
       "relationship": "Duplicate",
-      "entries": [248, 334],
+      "entries": [
+        248,
+        334
+      ],
       "decision": "One preset registry; team presets can be distributed through shared packs."
     },
     {
       "relationship": "Shared content, separate surface",
-      "entries": [267, 283],
+      "entries": [
+        267,
+        283
+      ],
       "decision": "A common rule explanation catalogue powers CLI and IDE views."
     },
     {
       "relationship": "Shared engine, separate surface",
-      "entries": [125, 287],
+      "entries": [
+        125,
+        287
+      ],
       "decision": "Workspace cleanup engine and IDE invocation remain separate capabilities."
     }
   ],

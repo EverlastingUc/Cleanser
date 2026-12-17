@@ -141,6 +141,8 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 
 **Implementation update:** The stdio LSP now publishes versioned diagnostics for unsaved JS/TS buffers, returns versioned safe quick-fix edits, applies incremental document changes, and supports multiple workspace folders. Full-file and range formatting remain AST-equivalence checked. Git hook status now distinguishes absent, Cleanser-managed, and foreign hooks without executing or modifying them. Analysis is debounced by 250 ms but scans the workspace; an analysis already in progress cannot be interrupted, and files not present on disk are not analyzed.
 
+**Additional integration update:** The VS Code extension now analyzes unsaved JS/TS editor buffers on open and after edits, with stale-version protection. A consumer-facing composite GitHub Action now runs the read-only `check` command in a selected project directory. It installs Cleanser's runtime dependencies per invocation; SARIF upload, automated pull-request annotations, and dependency caching remain outside this action.
+
 ## Phase 10 — Extreme: Advanced Intelligence & Production Readiness
 
 **Goal:** Make Cleanser scalable, maintainable, auditable, and ready for stable releases.

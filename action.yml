@@ -1,0 +1,28 @@
+name: Cleanser
+description: Run a read-only Cleanser formatting check in a GitHub Actions workflow.
+inputs:
+  node-version:
+    description: Node.js version used to run Cleanser.
+    required: false
+    default: "22"
+  project-directory:
+    description: Project directory to check, relative to the GitHub workspace.
+    required: false
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+    - name: Install Cleanser runtime dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --omit=dev --no-audit --no-fund
+    - name: Check project formatting
+      shell: bash
+      working-directory: ${{ inputs.project-directory }}
+      env:
+        CLEANSER_ACTION_PATH: ${{ github.action_path }}
+      run: node "$CLEANSER_ACTION_PATH/src/cli.js" check
