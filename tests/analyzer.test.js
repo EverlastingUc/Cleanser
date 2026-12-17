@@ -177,7 +177,7 @@ test("reports deterministic security patterns without exposing secret material",
     const apiKey = "k_live_A8hK9vZmQ2pL0xT7";
     const password = "correct-horse-battery-42";
     const privateKeyBody = "A".repeat(80);
-    const privateKey = `-----BEGIN PRIVATE KEY-----\\n${privateKeyBody}\\n-----END PRIVATE KEY-----`;
+    const privateKey = `-----BEGIN PRIVATE KEY-----\n${privateKeyBody}\n-----END PRIVATE KEY-----`;
     const urlUsername = "deploy-user";
     const urlPassword = "deploy-password";
     const source = [
@@ -201,7 +201,7 @@ test("reports deterministic security patterns without exposing secret material",
       'const placeholderKey = "YOUR_API_KEY";',
       'const placeholderPassword = "changeme";',
       'const localService = "http://localhost:3000";',
-    ].join("\\n");
+    ].join("\n");
     await fs.writeFile(path.join(root, "security.ts"), source);
 
     const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
