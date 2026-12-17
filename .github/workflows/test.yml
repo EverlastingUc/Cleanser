@@ -35,6 +35,18 @@ jobs:
         if: failure()
         run: node ./src/cli.js preview
 
+  consumer-action:
+    name: consumer GitHub Action
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          node-version: 22
+          project-directory: .
+
   coverage:
     needs: test
     runs-on: ubuntu-latest
@@ -48,7 +60,7 @@ jobs:
       - run: npm run test:coverage
 
   package:
-    needs: [test, coverage]
+    needs: [test, coverage, consumer-action]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -29,10 +29,10 @@ The action installs Cleanser's production dependencies in its own action directo
 
 ## Inputs
 
-| Input | Default | Description |
-| --- | --- | --- |
-| `node-version` | `22` | Node.js version used to run Cleanser. |
-| `project-directory` | `.` | Project directory relative to the GitHub workspace. Useful for monorepos. |
+| Input               | Default | Description                                                               |
+| ------------------- | ------- | ------------------------------------------------------------------------- |
+| `node-version`      | `22`    | Node.js version used to run Cleanser.                                     |
+| `project-directory` | `.`     | Project directory relative to the GitHub workspace. Useful for monorepos. |
 
 For a monorepo, set `project-directory` to the package or application directory containing the Cleanser configuration and source files.
 
