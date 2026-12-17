@@ -50,6 +50,7 @@ cleanser:
       - "coverage/**"
       - ".git/**"
       - ".cleanser-backups/**"
+      - ".cleanser-history/**"
 
   analysis:
     preset: recommended

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createCleanupHistoryRun } from "./cleanup-history.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import prettier from "prettier";
@@ -713,7 +714,7 @@ export function isProtectedProjectPath(relativePath, config) {
     normalized
       .split("/")
       .some((segment) =>
-        ["node_modules", ".git", ".cleanser-backups"].includes(segment),
+        ["node_modules", ".git", ".cleanser-backups", ".cleanser-history"].includes(segment),
       ) ||
     (config?.safety?.protected_paths ?? []).some((pattern) =>
       matchesPattern(normalized, pattern),
@@ -807,7 +808,8 @@ export async function collectProjectFiles(root, config, { signal } = {}) {
       if (
         entry.name === "node_modules" ||
         entry.name === ".git" ||
-        entry.name === ".cleanser-backups"
+        entry.name === ".cleanser-backups" ||
+        entry.name === ".cleanser-history"
       ) {
         continue;
       }
@@ -1635,6 +1637,9 @@ async function cleanProjectOperation({
       });
     }
     throwIfAborted();
+    if (written.length > 0 && config.safety.create_backup) {
+      await createCleanupHistoryRun({ root: absoluteRoot, files: written });
+    }
   } catch (error) {
     const rollbackErrors = [];
     for (const item of written.reverse()) {

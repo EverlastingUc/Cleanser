@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { withProjectWriteLock, writeAtomically } from "./cleaner.js";
+import { readCleanupHistorySnapshot } from "./cleanup-history.js";
 
 const BACKUP_DIRECTORY = ".cleanser-backups";
 
@@ -96,6 +97,7 @@ async function restoreBackupOperation({ root = process.cwd(), filePath } = {}) {
   const segments = relativePath.split("/");
   if (
     segments.includes(BACKUP_DIRECTORY) ||
+    segments.includes(".cleanser-history") ||
     segments.includes(".git") ||
     segments.includes("node_modules")
   ) {
@@ -149,4 +151,62 @@ async function restoreBackupOperation({ root = process.cwd(), filePath } = {}) {
 export async function restoreBackup(options = {}) {
   const { root = process.cwd() } = options;
   return withProjectWriteLock(root, () => restoreBackupOperation(options));
+}
+
+async function restoreHistorySnapshotOperation({
+  root = process.cwd(),
+  filePath,
+  runId,
+  version = "original",
+} = {}) {
+  const absoluteRoot = path.resolve(root);
+  const relativePath = normalizeRelativePath(filePath);
+  const segments = relativePath.split("/");
+  if (
+    segments.includes(BACKUP_DIRECTORY) ||
+    segments.includes(".cleanser-history") ||
+    segments.includes(".git") ||
+    segments.includes("node_modules")
+  ) {
+    throw new Error("This file path is reserved and cannot be restored.");
+  }
+
+  const targetPath = path.join(absoluteRoot, ...segments);
+  const relativeDirectory = path.relative(
+    absoluteRoot,
+    path.dirname(targetPath),
+  );
+  if (
+    relativeDirectory === ".." ||
+    relativeDirectory.startsWith(".." + path.sep) ||
+    path.isAbsolute(relativeDirectory)
+  ) {
+    throw new Error("Restore target must stay inside the project directory.");
+  }
+  await assertSafeDirectories(absoluteRoot, relativeDirectory);
+  const targetStats = await assertRegularNonSymlink(
+    targetPath,
+    "Restore target",
+  );
+  const contents = await readCleanupHistorySnapshot({
+    root: absoluteRoot,
+    runId,
+    filePath: relativePath,
+    version,
+  });
+  await writeAtomically(targetPath, contents, targetStats.mode);
+
+  return {
+    filePath: relativePath,
+    runId,
+    version,
+    bytes: Buffer.byteLength(contents, "utf8"),
+  };
+}
+
+export async function restoreHistorySnapshot(options = {}) {
+  const { root = process.cwd() } = options;
+  return withProjectWriteLock(root, () =>
+    restoreHistorySnapshotOperation(options),
+  );
 }
