@@ -286,6 +286,54 @@ test("security report contains only security rule findings", async () => {
   });
 });
 
+test("security report formats never expose embedded secret values", async () => {
+  await withTempProject(async (root) => {
+    assert.equal(runCli(["init"], root).status, 0);
+
+    const apiKey = "k_live_CleanserRegression_9f4e2d7a";
+    const password = "CredentialRegression-Password-83";
+    const privateKeyBody = "PRIVATE_KEY_REGRESSION_" + "A".repeat(80);
+    const urlUsername = "credential-regression-user";
+    const urlPassword = "CredentialRegression-UrlPassword-29";
+    const privateKey = `-----BEGIN PRIVATE KEY-----\\n${privateKeyBody}\\n-----END PRIVATE KEY-----`;
+    const credentialUrl = `https://${urlUsername}:${urlPassword}@example.invalid/api`;
+    const sourceText = [
+      "export {};",
+      `const apiKey = ${JSON.stringify(apiKey)};`,
+      `const password = ${JSON.stringify(password)};`,
+      `const signingKey = ${JSON.stringify(privateKey)};`,
+      `const credentialUrl = ${JSON.stringify(credentialUrl)};`,
+    ].join("\\n");
+    await fs.writeFile(path.join(root, "security.ts"), sourceText);
+
+    const secrets = [
+      apiKey,
+      password,
+      privateKeyBody,
+      "BEGIN PRIVATE KEY",
+      urlUsername,
+      urlPassword,
+    ];
+    for (const format of ["json", "markdown", "csv", "html", "sarif"]) {
+      const result = runCli(["security", `--format=${format}`], root);
+      assert.equal(result.status, 1, `Expected findings in ${format} output.`);
+      assert.ok(result.stdout.length > 0, `Expected non-empty ${format} output.`);
+      for (const secret of secrets) {
+        assert.equal(
+          result.stdout.includes(secret),
+          false,
+          `Security ${format} output leaked a detected secret.`,
+        );
+      }
+      if (format === "json") assert.ok(JSON.parse(result.stdout).length > 0);
+      if (format === "sarif") {
+        const report = JSON.parse(result.stdout);
+        assert.ok(report.runs[0].results.length > 0);
+      }
+    }
+  });
+});
+
 test("format, doctor, and config commands provide safe project operations", async () => {
   await withTempProject(async (root) => {
     assert.equal(runCli(["init"], root).status, 0);
