@@ -48,11 +48,13 @@ const noTodo = defineRule({
     const start = source.indexOf("TODO");
     return start < 0
       ? []
-      : [{
-          start,
-          end: start + "TODO".length,
-          message: "Remove or track this TODO.",
-        }];
+      : [
+          {
+            start,
+            end: start + "TODO".length,
+            message: "Remove or track this TODO.",
+          },
+        ];
   },
 });
 ```
