@@ -292,7 +292,7 @@ test("security report formats never expose embedded secret values", async () => 
 
     const apiKey = "k_live_CleanserRegression_9f4e2d7a";
     const password = "CredentialRegression-Password-83";
-    const privateKeyBody = "PRIVATE_KEY_REGRESSION_" + "A".repeat(80);
+    const privateKeyBody = "A".repeat(96);
     const urlUsername = "credential-regression-user";
     const urlPassword = "CredentialRegression-UrlPassword-29";
     const privateKey = `-----BEGIN PRIVATE KEY-----\n${privateKeyBody}\n-----END PRIVATE KEY-----`;
