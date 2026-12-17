@@ -92,6 +92,9 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 - Keep security analysis offline by default; do not add AI or upload source code to external services.
 
 **Completion gate:** Security rules have adversarial regression coverage, safe reporting, and documented detection limits.
+ 
+**Implementation update:** Existing deterministic checks cover credential-like literals, PEM private-key blocks, suspicious URLs and embedded credentials, cleartext HTTP, dynamic code and shell execution, weak cryptography, insecure randomness, SQL and HTML injection sinks, path traversal, unsafe deserialization, permissive file modes, and regular-expression backtracking patterns. Regression tests verify that serialized analyzer findings and the `security` CLI do not disclose API-key values, passwords, private-key material, or URL credentials. The CLI test exercises JSON, Markdown, CSV, HTML, and SARIF exports. These rules remain static indicators for review, not full taint analysis or proof of exploitability; confidence scoring and remediation guidance are not yet comprehensive across every rule.
+
 
 ## Phase 07 — Very Hard: Testing & Verification Intelligence
 

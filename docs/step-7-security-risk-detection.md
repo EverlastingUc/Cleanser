@@ -31,4 +31,4 @@ Credential values are not included in finding messages.
 
 ## Verification
 
-Regression coverage checks nested quantifiers and repeated alternatives, while ensuring simple and bounded expressions are not reported. CI evidence is recorded only after the full workflow completes.
+Regression coverage checks nested quantifiers and repeated alternatives, while ensuring simple and bounded expressions are not reported. Analyzer tests also serialize security findings and verify that API keys, passwords, private-key material, and embedded URL credentials are not disclosed. CLI regression tests exercise JSON, Markdown, CSV, HTML, and SARIF security reports and assert that none contains those secret values. The complete workflow passed on commit `e4ab117` across Windows, macOS, and Ubuntu with Node.js 20 and 22, plus coverage, the high-severity dependency audit, VS Code packaging, and artifact upload.
