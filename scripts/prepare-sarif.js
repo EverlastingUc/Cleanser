@@ -93,7 +93,9 @@ async function main() {
   const workspaceRoot = process.env.GITHUB_WORKSPACE;
   const outputPath = process.env.GITHUB_OUTPUT;
   if (!sarifPath || !workspaceRoot || !outputPath) {
-    throw new Error("Expected SARIF path, GITHUB_WORKSPACE, and GITHUB_OUTPUT.");
+    throw new Error(
+      "Expected SARIF path, GITHUB_WORKSPACE, and GITHUB_OUTPUT.",
+    );
   }
 
   const projectRoot = process.cwd();
@@ -103,14 +105,15 @@ async function main() {
     projectRoot,
     sarifPath,
   });
-  fs.writeFileSync(
-    sarifPath,
-    JSON.stringify(prepared.report, null, 2) + "\n",
-  );
+  fs.writeFileSync(sarifPath, JSON.stringify(prepared.report, null, 2) + "\n");
   fs.appendFileSync(
     outputPath,
-    "file=" + prepared.file + "\n" +
-      "has-findings=" + prepared.hasFindings + "\n",
+    "file=" +
+      prepared.file +
+      "\n" +
+      "has-findings=" +
+      prepared.hasFindings +
+      "\n",
   );
 }
 
