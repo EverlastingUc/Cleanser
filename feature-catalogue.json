@@ -2088,7 +2088,7 @@
       "name": "Pull request annotations",
       "category": "GitHub and CI/CD",
       "status": "Partial",
-      "notes": "The consumer action can opt in to publishing SARIF 2.1.0 findings through GitHub code scanning using github/codeql-action/upload-sarif@v4 and the security-events: write permission. It does not post pull-request comments or custom check-run annotations."
+      "notes": "The consumer action can opt in to publishing SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. It validates the report and normalizes source paths to repository-root-relative URIs for monorepo packages; upload requires security-events: write. It does not post pull-request comments or custom check-run annotations."
     },
     {
       "id": 299,

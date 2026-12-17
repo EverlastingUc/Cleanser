@@ -49,8 +49,8 @@ runs:
       working-directory: ${{ inputs.project-directory }}
       env:
         CLEANSER_ACTION_PATH: ${{ github.action_path }}
-        SARIF_FILE: ${{ runner.temp }}/cleanser.sarif
       run: |
+        SARIF_FILE=$(mktemp "$GITHUB_WORKSPACE/.cleanser-sarif.XXXXXX")
         set +e
         node "$CLEANSER_ACTION_PATH/src/cli.js" report --format=sarif > "$SARIF_FILE"
         report_status=$?
@@ -58,22 +58,7 @@ runs:
         if [ "$report_status" -gt 1 ]; then
           exit "$report_status"
         fi
-        node --input-type=module - "$SARIF_FILE" <<'NODE'
-        import fs from "node:fs";
-        const reportPath = process.argv[2];
-        const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
-        if (
-          report.version !== "2.1.0" ||
-          !Array.isArray(report.runs) ||
-          report.runs.length === 0 ||
-          report.runs.some((run) => !Array.isArray(run.results))
-        ) {
-          throw new Error("Cleanser did not produce a valid SARIF 2.1.0 report.");
-        }
-        const hasFindings = report.runs.some((run) => run.results.length > 0);
-        fs.appendFileSync(process.env.GITHUB_OUTPUT, "file=" + reportPath + "\n");
-        fs.appendFileSync(process.env.GITHUB_OUTPUT, "has-findings=" + hasFindings + "\n");
-        NODE
+        node "$CLEANSER_ACTION_PATH/scripts/prepare-sarif.js" "$SARIF_FILE"
     - name: Upload Cleanser SARIF
       if: inputs.upload-sarif == 'true'
       uses: github/codeql-action/upload-sarif@v4

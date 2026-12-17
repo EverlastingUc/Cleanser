@@ -5219,18 +5219,20 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The consumer action can opt in to publishing SARIF 2.1.0 findings through GitHub code scanning using github/codeql-action/upload-sarif@v4 and the security-events: write permission. It does not post pull-request comments or custom check-run annotations.",
+      "catalogueScopeNotes": "The consumer action can opt in to publishing validated SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. Source URIs are normalized to repository-root-relative paths for monorepo packages. Upload requires security-events: write; pull-request comments and custom check-run annotations are not posted.",
       "sourceEvidence": [
         "action.yml",
         "src/cli.js",
+        "scripts/prepare-sarif.js",
         "docs/github-action.md"
       ],
       "testEvidence": [
         "tests/action.test.js",
+        "tests/prepare-sarif.test.js",
         "tests/cli.test.js"
       ],
       "evidenceGranularity": "focused action metadata tests cover the opt-in SARIF generation/upload path; hosted code-scanning upload requires caller permissions and is not run in repository CI",
-      "runtimeVerification": "pending CI for the optional SARIF action path"
+      "runtimeVerification": "pending CI for SARIF normalization and optional upload configuration"
     },
     {
       "id": 299,

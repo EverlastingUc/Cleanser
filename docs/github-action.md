@@ -63,7 +63,7 @@ jobs:
           fail-on-findings: "false"
 ```
 
-The action runs `cleanser report --format=sarif`, accepts the CLI's expected exit code when findings exist, and uploads the SARIF 2.1.0 file through GitHub's `github/codeql-action/upload-sarif@v4`. Results are associated with the configured category. Uploading requires a repository where GitHub code scanning is available and a token with `security-events: write`; fork pull-request workflows do not normally receive that write permission.
+The action runs `cleanser report --format=sarif`, validates the generated SARIF, and uploads it through GitHub's `github/codeql-action/upload-sarif@v4`. Source paths are rewritten relative to the repository checkout root, including when `project-directory` points to a monorepo package. Results are associated with the configured category. Uploading requires a repository where GitHub code scanning is available and a token with `security-events: write`; fork pull-request workflows do not normally receive that write permission.
 
 Set `fail-on-findings: "true"` to fail the job after the report has been generated (and, when enabled, uploaded). The `has-findings` action output reports whether any analyzer findings were produced.
 
