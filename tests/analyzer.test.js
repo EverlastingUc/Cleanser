@@ -172,15 +172,21 @@ test("configuration can disable rules or override their severity", async () => {
   });
 });
 
-test("reports deterministic security patterns without printing secret values", async () => {
+test("reports deterministic security patterns without exposing secret material", async () => {
   await withProject(async (root) => {
+    const apiKey = "k_live_A8hK9vZmQ2pL0xT7";
+    const password = "correct-horse-battery-42";
+    const privateKeyBody = "A".repeat(80);
+    const privateKey = `-----BEGIN PRIVATE KEY-----\\n${privateKeyBody}\\n-----END PRIVATE KEY-----`;
+    const urlUsername = "deploy-user";
+    const urlPassword = "deploy-password";
     const source = [
       'import { exec as run } from "node:child_process";',
-      'const apiKey = "k_live_A8hK9vZmQ2pL0xT7";',
-      'const password = "correct-horse-battery-42";',
-      `const signingKey = "-----BEGIN PRIVATE KEY-----\\n${"A".repeat(80)}\\n-----END PRIVATE KEY-----";`,
+      `const apiKey = ${JSON.stringify(apiKey)};`,
+      `const password = ${JSON.stringify(password)};`,
+      `const signingKey = ${JSON.stringify(privateKey)};`,
       'const redirect = "javascript:alert(1)";',
-      'const credentialUrl = "***example.com";',
+      `const credentialUrl = ${JSON.stringify(`https://${urlUsername}:${urlPassword}@example.com/api`)};`,
       'const remote = "http://example.com/api";',
       'eval("run(" + input + ")");',
       'const dynamic = new Function("return 1");',
@@ -195,7 +201,7 @@ test("reports deterministic security patterns without printing secret values", a
       'const placeholderKey = "YOUR_API_KEY";',
       'const placeholderPassword = "changeme";',
       'const localService = "http://localhost:3000";',
-    ].join("\n");
+    ].join("\\n");
     await fs.writeFile(path.join(root, "security.ts"), source);
 
     const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
@@ -225,13 +231,22 @@ test("reports deterministic security patterns without printing secret values", a
     ]) {
       assert.ok(ruleIds.has(ruleId), `Expected security finding ${ruleId}.`);
     }
-    assert.ok(
-      securityFindings.every(
-        (finding) =>
-          !finding.message.includes("k_live_A8hK9vZmQ2pL0xT7") &&
-          !finding.message.includes("correct-horse-battery-42"),
-      ),
-    );
+
+    const serializedFindings = JSON.stringify(securityFindings);
+    for (const secret of [
+      apiKey,
+      password,
+      privateKeyBody,
+      "BEGIN PRIVATE KEY",
+      urlUsername,
+      urlPassword,
+    ]) {
+      assert.equal(
+        serializedFindings.includes(secret),
+        false,
+        `Security diagnostics must not expose sensitive value: ${secret.slice(0, 8)}`,
+      );
+    }
   });
 });
 
