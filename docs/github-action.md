@@ -1,6 +1,6 @@
 # GitHub Actions
 
-Cleanser provides a consumer-facing composite action for read-only formatting checks and optional GitHub code-scanning annotations.
+Cleanser provides a consumer-facing composite action for read-only formatting checks and optional GitHub code-scanning and pull-request reporting.
 
 ## Basic formatting workflow
 
@@ -27,7 +27,7 @@ jobs:
 
 The action installs Cleanser's production dependencies in its own action directory, then runs `cleanser check` from the selected project directory. It does not format, rewrite, stage, or commit project files.
 
-## SARIF and pull-request code-scanning annotations
+## SARIF and code-scanning annotations
 
 SARIF upload is opt-in. To publish analyzer findings in GitHub code scanning, grant the workflow `security-events: write` permission and enable `upload-sarif`:
 
@@ -48,15 +48,42 @@ jobs:
       - uses: EverlastingUc/Cleanser@main
         with:
           node-version: "22"
-          project-directory: "packages/web"
+          project-directory: "."
           upload-sarif: "true"
           sarif-category: "cleanser"
           fail-on-findings: "false"
 ```
 
-The action runs `cleanser report --format=sarif`, validates the SARIF 2.1.0 document, and uploads it through GitHub's `github/codeql-action/upload-sarif@v4`. Source URIs are normalized to repository-root-relative paths, including when `project-directory` selects a monorepo package. Results use the configured category. Uploading requires a repository where GitHub code scanning is available and a token with `security-events: write`; fork pull-request workflows do not normally receive that write permission.
+The action runs `cleanser report --format=sarif`, validates the SARIF 2.1.0 document, and uploads it through GitHub's `github/codeql-action/upload-sarif@v4`. Source URIs are normalized to repository-root-relative paths, including when `project-directory` selects a monorepo package. Uploading requires a repository where GitHub code scanning is available and a token with `security-events: write`.
 
-Set `fail-on-findings: "true"` to fail the job after the report has been generated and, when enabled, uploaded. The `has-findings` action output reports whether any SARIF results were produced.
+## Pull-request report comments
+
+The action can optionally publish the existing `cleanser pr-report` output as a GitHub pull-request comment. Enable `publish-pr-comment` on a `pull_request` workflow and grant the workflow `issues: write`:
+
+```yaml
+name: Cleanser pull request report
+
+on: [pull_request]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EverlastingUc/Cleanser@main
+        with:
+          node-version: "22"
+          project-directory: "."
+          publish-pr-comment: "true"
+```
+
+Cleanser fetches the pull request's base commit and runs `pr-report --base=...`. It creates one `github-actions[bot]` comment, then updates that same comment on later runs instead of posting duplicates. The report is read-only; it does not modify project files. Comments larger than 60,000 characters are rejected rather than truncated.
+
+This option only supports `pull_request` events. Fork pull-request workflows normally receive a read-only `GITHUB_TOKEN`, so they cannot publish comments without a separate trusted permission arrangement. Do not switch to `pull_request_target` just to grant write access while executing untrusted pull-request code.
 
 ## Inputs
 
@@ -67,6 +94,7 @@ Set `fail-on-findings: "true"` to fail the job after the report has been generat
 | `upload-sarif`      | `false`    | Upload SARIF results to GitHub code scanning.                             |
 | `fail-on-findings`  | `false`    | Fail after reporting when analyzer findings exist.                        |
 | `sarif-category`    | `cleanser` | Category assigned to this analysis.                                       |
+| `publish-pr-comment` | `false`   | Publish or update a pull-request report comment.                          |
 
 ## Outputs
 
@@ -76,4 +104,4 @@ Set `fail-on-findings: "true"` to fail the job after the report has been generat
 
 For a monorepo, set `project-directory` to the package or application directory containing the Cleanser configuration and source files.
 
-The action does not run cleanup writes, post pull-request comments, or cache the installed dependencies. For reproducible workflows, replace the moving `@main` reference with a reviewed immutable commit SHA.
+The action does not run cleanup writes or cache installed dependencies. For reproducible workflows, replace the moving `@main` reference with a reviewed immutable commit SHA.

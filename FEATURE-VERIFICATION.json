@@ -5135,19 +5135,23 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "This repository has GitHub Actions for tests/releases; a reusable consumer-facing action is not provided.",
+      "catalogueScopeNotes": "The consumer-facing action runs read-only formatting checks and can optionally upload validated SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require caller-granted GitHub write permissions.",
       "sourceEvidence": [
-        "src/ci.js",
+        "action.yml",
+        "src/cli.js",
         "src/pull-request-report.js",
-        "src/git-tools.js"
+        "scripts/prepare-sarif.js",
+        "scripts/pr-comment.cjs",
+        ".github/workflows/test.yml"
       ],
       "testEvidence": [
-        "tests/ci.test.js",
-        "tests/git-tools.test.js",
+        "tests/action.test.js",
+        "tests/pr-comment.test.js",
+        "tests/prepare-sarif.test.js",
         "tests/cli.test.js"
       ],
       "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "runtimeVerification": "base action passed workflow run 50004815933; optional PR comment publishing awaits the current commit CI and is not live-published by repository CI"
     },
     {
       "id": 295,
@@ -5195,19 +5199,20 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings; it does not post to GitHub.",
+      "catalogueScopeNotes": "pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write.",
       "sourceEvidence": [
-        "src/ci.js",
         "src/pull-request-report.js",
-        "src/git-tools.js"
+        "src/git-tools.js",
+        "action.yml",
+        "scripts/pr-comment.cjs"
       ],
       "testEvidence": [
-        "tests/ci.test.js",
-        "tests/git-tools.test.js",
-        "tests/cli.test.js"
+        "tests/pr-comment.test.js",
+        "tests/action.test.js",
+        "tests/git-tools.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "focused tests cover bot-comment creation, safe upsert behavior, size limits, and action wiring; live GitHub comment creation requires caller permissions",
+      "runtimeVerification": "pending CI for the optional pull-request comment path"
     },
     {
       "id": 298,
@@ -5215,19 +5220,20 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Partial: SARIF results include stable rule IDs, severity, and locations; automated PR annotation publishing is not configured.",
+      "catalogueScopeNotes": "The consumer action can opt in to publishing validated SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. Source URIs are normalized to repository-root-relative paths for monorepo packages. Upload requires security-events: write; pull-request comments and custom check-run annotations are separate capabilities.",
       "sourceEvidence": [
-        "src/ci.js",
-        "src/pull-request-report.js",
-        "src/git-tools.js"
+        "action.yml",
+        "src/cli.js",
+        "scripts/prepare-sarif.js",
+        "docs/github-action.md"
       ],
       "testEvidence": [
-        "tests/ci.test.js",
-        "tests/git-tools.test.js",
+        "tests/action.test.js",
+        "tests/prepare-sarif.test.js",
         "tests/cli.test.js"
       ],
       "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "runtimeVerification": "SARIF normalization and action integration passed workflow run 50004815933; live code-scanning uploads require caller permissions and are not run in repository CI"
     },
     {
       "id": 299,

@@ -1,5 +1,5 @@
 name: Cleanser
-description: Run Cleanser formatting checks and optionally upload SARIF findings.
+description: Run Cleanser formatting checks and optionally publish reports.
 inputs:
   node-version:
     description: Node.js version used to run Cleanser.
@@ -21,6 +21,10 @@ inputs:
     description: Code-scanning category used to identify Cleanser results.
     required: false
     default: "cleanser"
+  publish-pr-comment:
+    description: Publish or update a Cleanser report comment on pull requests.
+    required: false
+    default: "false"
 outputs:
   has-findings:
     description: Whether the analyzer produced one or more findings.
@@ -59,12 +63,53 @@ runs:
           exit "$report_status"
         fi
         node "$CLEANSER_ACTION_PATH/scripts/prepare-sarif.js" "$SARIF_FILE"
+    - name: Generate Cleanser pull request report
+      id: pr-report
+      if: inputs.publish-pr-comment == 'true'
+      shell: bash
+      working-directory: ${{ inputs.project-directory }}
+      env:
+        CLEANSER_ACTION_PATH: ${{ github.action_path }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PR_REPORT_FILE: ${{ runner.temp }}/cleanser-pr-report.md
+      run: |
+        if ! [[ "$PR_BASE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          echo "publish-pr-comment requires a pull_request event." >&2
+          exit 1
+        fi
+        git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
+        node "$CLEANSER_ACTION_PATH/src/cli.js" pr-report "--base=$PR_BASE_SHA" > "$PR_REPORT_FILE"
+        printf 'file=%s\n' "$PR_REPORT_FILE" >> "$GITHUB_OUTPUT"
     - name: Upload Cleanser SARIF
       if: inputs.upload-sarif == 'true'
       uses: github/codeql-action/upload-sarif@v4
       with:
         sarif_file: ${{ steps.sarif.outputs.file }}
         category: ${{ inputs.sarif-category }}
+    - name: Publish Cleanser pull request report
+      if: inputs.publish-pr-comment == 'true'
+      uses: actions/github-script@v8
+      env:
+        CLEANSER_ACTION_PATH: ${{ github.action_path }}
+        PR_REPORT_FILE: ${{ steps.pr-report.outputs.file }}
+      with:
+        github-token: ${{ github.token }}
+        script: |
+          const fs = require("node:fs");
+          const { upsertCleanserPullRequestComment } = require(
+            `${process.env.CLEANSER_ACTION_PATH}/scripts/pr-comment.cjs`,
+          );
+          const markdown = fs.readFileSync(process.env.PR_REPORT_FILE, "utf8");
+          const result = await upsertCleanserPullRequestComment({
+            github,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issueNumber: context.issue.number,
+            markdown,
+          });
+          core.info(
+            `${result.updated ? "Updated" : "Created"} Cleanser pull request report comment ${result.commentId}.`,
+          );
     - name: Fail when analyzer findings exist
       if: inputs.fail-on-findings == 'true' && steps.sarif.outputs.has-findings == 'true'
       shell: bash

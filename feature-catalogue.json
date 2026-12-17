@@ -2060,7 +2060,7 @@
       "name": "GitHub Actions",
       "category": "GitHub and CI/CD",
       "status": "Partial",
-      "notes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 analyzer findings to GitHub code scanning. Pull-request comments, dependency caching, and cleanup writes are not included."
+      "notes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included."
     },
     {
       "id": 295,
@@ -2081,7 +2081,7 @@
       "name": "Pull request reports",
       "category": "GitHub and CI/CD",
       "status": "Partial",
-      "notes": "pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings; it does not post to GitHub."
+      "notes": "pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write."
     },
     {
       "id": 298,
