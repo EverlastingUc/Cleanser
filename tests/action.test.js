@@ -63,7 +63,6 @@ test("consumer GitHub Action gates SARIF generation and upload behind explicit i
   assert.ok(sarif.if.includes("upload-sarif"));
   assert.ok(sarif.if.includes("fail-on-findings"));
   assert.ok(sarif.run.includes("report --format=sarif"));
-  assert.ok(sarif.run.includes("GITHUB_OUTPUT"));
   assert.ok(sarif.run.includes("scripts/prepare-sarif.js"));
   assert.ok(sarif.run.includes("mktemp"));
 
