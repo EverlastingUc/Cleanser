@@ -85,3 +85,22 @@ test("Git hook installation refuses to replace an existing user hook", async (t)
   });
   if (!available) t.skip("Git is unavailable on this platform.");
 });
+
+test("hook status reports absent, managed and foreign without changes", async (t) => {
+  const available = await withGitProject(async (root) => {
+    const options = { root, name: "pre-commit" };
+    const status = async () =>
+      (await manageGitHook({ ...options, action: "status" })).status;
+
+    assert.equal(await status(), "absent");
+    await manageGitHook({ ...options, action: "install" });
+    assert.equal(await status(), "managed");
+
+    const hookPath = path.join(root, ".git", "hooks", "pre-commit");
+    const foreign = "#!/bin/sh\\necho mine\\n";
+    await fs.writeFile(hookPath, foreign);
+    assert.equal(await status(), "foreign");
+    assert.equal(await fs.readFile(hookPath, "utf8"), foreign);
+  });
+  if (!available) t.skip("Git is unavailable on this platform.");
+});
