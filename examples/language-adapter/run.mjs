@@ -18,4 +18,4 @@ const formatted = await formatWithLanguageAdapter(
   "config/team.kv",
 );
 
-console.log(formatted);
+process.stdout.write(formatted);
