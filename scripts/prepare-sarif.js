@@ -26,7 +26,9 @@ export function prepareSarifReport(
     !Array.isArray(report.runs) ||
     report.runs.length === 0
   ) {
-    throw new TypeError("Cleanser did not produce a valid SARIF 2.1.0 report.");
+    throw new TypeError(
+      "Cleanser did not produce a valid SARIF 2.1.0 report.",
+    );
   }
 
   const workspace = fs.realpathSync(workspaceRoot);
@@ -101,7 +103,10 @@ async function main() {
     projectRoot,
     sarifPath,
   });
-  fs.writeFileSync(sarifPath, JSON.stringify(prepared.report, null, 2) + "\n");
+  fs.writeFileSync(
+    sarifPath,
+    JSON.stringify(prepared.report, null, 2) + "\n",
+  );
   fs.appendFileSync(
     outputPath,
     "file=" + prepared.file + "\n" +
