@@ -5052,14 +5052,8 @@
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
       "catalogueScopeNotes": "JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer.",
-      "sourceEvidence": [
-        "docs/lsp-clients.md",
-        "src/lsp.js"
-      ],
-      "testEvidence": [
-        "tests/lsp-client-guides.test.js",
-        "tests/lsp.test.js"
-      ],
+      "sourceEvidence": ["docs/lsp-clients.md", "src/lsp.js"],
+      "testEvidence": ["tests/lsp-client-guides.test.js", "tests/lsp.test.js"],
       "evidenceGranularity": "editor setup examples are checked by a focused documentation regression test; the Sublime JSON configuration is parsed, but installed editor processes are not launched in repository CI",
       "runtimeVerification": "setup documentation and static configuration checks are covered by repository CI; real editor installations are not exercised in CI"
     },
@@ -5070,14 +5064,8 @@
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
       "catalogueScopeNotes": "Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin.",
-      "sourceEvidence": [
-        "docs/lsp-clients.md",
-        "src/lsp.js"
-      ],
-      "testEvidence": [
-        "tests/lsp-client-guides.test.js",
-        "tests/lsp.test.js"
-      ],
+      "sourceEvidence": ["docs/lsp-clients.md", "src/lsp.js"],
+      "testEvidence": ["tests/lsp-client-guides.test.js", "tests/lsp.test.js"],
       "evidenceGranularity": "editor setup examples are checked by a focused documentation regression test; the Sublime JSON configuration is parsed, but installed editor processes are not launched in repository CI",
       "runtimeVerification": "setup documentation and static configuration checks are covered by repository CI; real editor installations are not exercised in CI"
     },
@@ -5088,14 +5076,8 @@
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
       "catalogueScopeNotes": "Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package.",
-      "sourceEvidence": [
-        "docs/lsp-clients.md",
-        "src/lsp.js"
-      ],
-      "testEvidence": [
-        "tests/lsp-client-guides.test.js",
-        "tests/lsp.test.js"
-      ],
+      "sourceEvidence": ["docs/lsp-clients.md", "src/lsp.js"],
+      "testEvidence": ["tests/lsp-client-guides.test.js", "tests/lsp.test.js"],
       "evidenceGranularity": "editor setup examples are checked by a focused documentation regression test; the Sublime JSON configuration is parsed, but installed editor processes are not launched in repository CI",
       "runtimeVerification": "setup documentation and static configuration checks are covered by repository CI; real editor installations are not exercised in CI"
     },

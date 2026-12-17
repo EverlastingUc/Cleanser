@@ -74,11 +74,7 @@ The root markers intentionally require a Cleanser configuration file. Run `clean
 {
   "cleanser": {
     "enabled": true,
-    "command": [
-      "node",
-      "/absolute/path/to/Cleanser/src/cli.js",
-      "lsp"
-    ],
+    "command": ["node", "/absolute/path/to/Cleanser/src/cli.js", "lsp"],
     "selector": "source.js | source.ts | source.json | source.css | text.html | source.yaml | text.html.markdown"
   }
 }
