@@ -87,14 +87,14 @@ This option only supports `pull_request` events. Fork pull-request workflows nor
 
 ## Inputs
 
-| Input               | Default    | Description                                                               |
-| ------------------- | ---------- | ------------------------------------------------------------------------- |
-| `node-version`      | `22`       | Node.js version used to run Cleanser.                                     |
-| `project-directory` | `.`        | Project directory relative to the GitHub workspace. Useful for monorepos. |
-| `upload-sarif`      | `false`    | Upload SARIF results to GitHub code scanning.                             |
-| `fail-on-findings`  | `false`    | Fail after reporting when analyzer findings exist.                        |
-| `sarif-category`    | `cleanser` | Category assigned to this analysis.                                       |
-| `publish-pr-comment` | `false`   | Publish or update a pull-request report comment.                          |
+| Input                | Default    | Description                                                               |
+| -------------------- | ---------- | ------------------------------------------------------------------------- |
+| `node-version`       | `22`       | Node.js version used to run Cleanser.                                     |
+| `project-directory`  | `.`        | Project directory relative to the GitHub workspace. Useful for monorepos. |
+| `upload-sarif`       | `false`    | Upload SARIF results to GitHub code scanning.                             |
+| `fail-on-findings`   | `false`    | Fail after reporting when analyzer findings exist.                        |
+| `sarif-category`     | `cleanser` | Category assigned to this analysis.                                       |
+| `publish-pr-comment` | `false`    | Publish or update a pull-request report comment.                          |
 
 ## Outputs
 

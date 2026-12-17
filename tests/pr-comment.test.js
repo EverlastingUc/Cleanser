@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { COMMENT_MARKER, upsertCleanserPullRequestComment } = require(
-  "../scripts/pr-comment.cjs",
-);
+const {
+  COMMENT_MARKER,
+  upsertCleanserPullRequestComment,
+} = require("../scripts/pr-comment.cjs");
 
 function createGitHubClient(comments = []) {
   const calls = { listed: [], created: [], updated: [] };
@@ -103,7 +104,10 @@ test("PR report publishing rejects empty and oversized reports before API calls"
     /must not be empty/,
   );
   await assert.rejects(
-    upsertCleanserPullRequestComment({ ...argumentsBase, markdown: "x".repeat(60000) }),
+    upsertCleanserPullRequestComment({
+      ...argumentsBase,
+      markdown: "x".repeat(60000),
+    }),
     /60,000 characters/,
   );
   assert.equal(calls.listed.length, 0);

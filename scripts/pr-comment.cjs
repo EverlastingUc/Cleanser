@@ -28,7 +28,9 @@ async function upsertCleanserPullRequestComment({
     !Number.isSafeInteger(issueNumber) ||
     issueNumber < 1
   ) {
-    throw new TypeError("A repository owner, name, and pull request number are required.");
+    throw new TypeError(
+      "A repository owner, name, and pull request number are required.",
+    );
   }
   if (typeof markdown !== "string" || markdown.trim().length === 0) {
     throw new TypeError("The Cleanser pull request report must not be empty.");
@@ -36,13 +38,17 @@ async function upsertCleanserPullRequestComment({
 
   const body = `${COMMENT_MARKER}\n${markdown.trim()}`;
   if (body.length > MAX_COMMENT_LENGTH) {
-    throw new RangeError("The Cleanser pull request report exceeds 60,000 characters.");
+    throw new RangeError(
+      "The Cleanser pull request report exceeds 60,000 characters.",
+    );
   }
 
-  const comments = await github.paginate(
-    github.rest.issues.listComments,
-    { owner, repo, issue_number: issueNumber, per_page: 100 },
-  );
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: issueNumber,
+    per_page: 100,
+  });
   if (!Array.isArray(comments)) {
     throw new TypeError("GitHub returned an invalid issue-comment collection.");
   }
