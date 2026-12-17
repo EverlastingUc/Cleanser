@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { withProjectWriteLock, writeAtomically } from "./cleaner.js";
 import { readCleanupHistorySnapshot } from "./cleanup-history.js";
+export { listCleanupHistory } from "./cleanup-history.js";
 
 const BACKUP_DIRECTORY = ".cleanser-backups";
 
