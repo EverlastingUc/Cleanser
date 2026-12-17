@@ -17,10 +17,7 @@ The example defines a `team-style` plugin with two TypeScript AST rules: one det
 The same module can be imported by another JavaScript project:
 
 ```js
-import {
-  getMissingPluginDependencies,
-  runPlugin,
-} from "cleanser/plugin-api";
+import { getMissingPluginDependencies, runPlugin } from "cleanser/plugin-api";
 import { teamStyle } from "./team-style.mjs";
 
 const missing = getMissingPluginDependencies(teamStyle, packageJson);

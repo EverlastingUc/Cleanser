@@ -1,10 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  getMissingPluginDependencies,
-  runPlugin,
-} from "cleanser/plugin-api";
+import { getMissingPluginDependencies, runPlugin } from "cleanser/plugin-api";
 import { teamStyle } from "./team-style.mjs";
 
 const exampleDirectory = path.dirname(fileURLToPath(import.meta.url));

@@ -4,10 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  getMissingPluginDependencies,
-  runPlugin,
-} from "cleanser/plugin-api";
+import { getMissingPluginDependencies, runPlugin } from "cleanser/plugin-api";
 import { teamStyle } from "../examples/plugin-api/team-style.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -48,13 +45,16 @@ test("the example plugin detects TypeScript AST patterns without modifying sourc
       },
     ],
   );
-  assert.equal(source, [
-    'const text = "debugger;"; // debugger;',
-    "function run() {",
-    "  debugger;",
-    '  console.warn("legacy logger");',
-    "}",
-  ].join("\n"));
+  assert.equal(
+    source,
+    [
+      'const text = "debugger;"; // debugger;',
+      "function run() {",
+      "  debugger;",
+      '  console.warn("legacy logger");',
+      "}",
+    ].join("\n"),
+  );
 
   const packageJson = JSON.parse(
     await fs.readFile(path.join(root, "package.json"), "utf8"),
