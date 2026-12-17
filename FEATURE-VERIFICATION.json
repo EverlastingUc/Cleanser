@@ -5138,7 +5138,7 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that installs Cleanser runtime dependencies and runs the read-only check command in a selected project directory. SARIF upload, automated PR annotation publishing, and dependency caching are not included.",
+      "catalogueScopeNotes": "The consumer-facing composite action runs read-only formatting checks and can optionally upload SARIF 2.1.0 analyzer findings to GitHub code scanning. It does not post pull-request comments, cache dependencies, or write project files.",
       "sourceEvidence": [
         "action.yml",
         "src/cli.js",
@@ -5151,7 +5151,7 @@
         "tests/cli.test.js"
       ],
       "evidenceGranularity": "action metadata and read-only command selection are checked by a focused test; hosted action execution is checked by a dedicated workflow job",
-      "runtimeVerification": "pending the new consumer-action integration workflow"
+      "runtimeVerification": "pending the current workflow run, which includes the consumer action and gated package job"
     },
     {
       "id": 295,
@@ -5219,19 +5219,18 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Partial: SARIF results include stable rule IDs, severity, and locations; automated PR annotation publishing is not configured.",
+      "catalogueScopeNotes": "The consumer action can opt in to publishing SARIF 2.1.0 findings through GitHub code scanning using github/codeql-action/upload-sarif@v4 and the security-events: write permission. It does not post pull-request comments or custom check-run annotations.",
       "sourceEvidence": [
-        "src/ci.js",
-        "src/pull-request-report.js",
-        "src/git-tools.js"
+        "action.yml",
+        "src/cli.js",
+        "docs/github-action.md"
       ],
       "testEvidence": [
-        "tests/ci.test.js",
-        "tests/git-tools.test.js",
+        "tests/action.test.js",
         "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "focused action metadata tests cover the opt-in SARIF generation/upload path; hosted code-scanning upload requires caller permissions and is not run in repository CI",
+      "runtimeVerification": "pending CI for the optional SARIF action path"
     },
     {
       "id": 299,
