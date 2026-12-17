@@ -139,6 +139,8 @@ The phases are a roadmap, not a claim that every listed capability is missing. C
 
 **Completion gate:** Integrations use the same rule behavior and safety guarantees as the CLI, with documented setup and failure handling.
 
+**Implementation update:** The stdio LSP now publishes versioned diagnostics for unsaved JS/TS buffers, returns versioned safe quick-fix edits, applies incremental document changes, and supports multiple workspace folders. Full-file and range formatting remain AST-equivalence checked. Git hook status now distinguishes absent, Cleanser-managed, and foreign hooks without executing or modifying them. Analysis is debounced by 250 ms but scans the workspace; an analysis already in progress cannot be interrupted, and files not present on disk are not analyzed.
+
 ## Phase 10 — Extreme: Advanced Intelligence & Production Readiness
 
 **Goal:** Make Cleanser scalable, maintainable, auditable, and ready for stable releases.
