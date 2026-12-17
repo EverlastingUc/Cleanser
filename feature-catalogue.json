@@ -2333,7 +2333,7 @@
       "name": "Custom language adapters",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "Public defineLanguageAdapter API validates file extensions and requires a semantic verifier; automatic CLI plugin discovery and dependency installation are not included."
+      "notes": "The public defineLanguageAdapter API validates adapter IDs and lowercase extensions and requires an affirmative semantic verifier. A developer guide and runnable key/value formatter example document the contract; CLI discovery and dependency installation are not included."
     },
     {
       "id": 334,
@@ -2382,7 +2382,7 @@
       "name": "Extension developer SDK",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The developer SDK includes typed plugin and language-adapter exports, runtime validation, strict type tests, a practical guide, and a runnable custom-plugin example. Automatic CLI registration, sandboxing, and a marketplace are not included."
+      "notes": "Typed plugin and language-adapter exports, runtime validation, strict type tests, a custom-plugin guide and example, and a language-adapter guide and example form a small developer SDK. Automatic CLI registration, a marketplace, and sandboxing are not included."
     },
     {
       "id": 341,
