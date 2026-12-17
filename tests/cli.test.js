@@ -295,7 +295,7 @@ test("security report formats never expose embedded secret values", async () => 
     const privateKeyBody = "PRIVATE_KEY_REGRESSION_" + "A".repeat(80);
     const urlUsername = "credential-regression-user";
     const urlPassword = "CredentialRegression-UrlPassword-29";
-    const privateKey = `-----BEGIN PRIVATE KEY-----\\n${privateKeyBody}\\n-----END PRIVATE KEY-----`;
+    const privateKey = `-----BEGIN PRIVATE KEY-----\n${privateKeyBody}\n-----END PRIVATE KEY-----`;
     const credentialUrl = `https://${urlUsername}:${urlPassword}@example.invalid/api`;
     const sourceText = [
       "export {};",
@@ -303,7 +303,7 @@ test("security report formats never expose embedded secret values", async () => 
       `const password = ${JSON.stringify(password)};`,
       `const signingKey = ${JSON.stringify(privateKey)};`,
       `const credentialUrl = ${JSON.stringify(credentialUrl)};`,
-    ].join("\\n");
+    ].join("\n");
     await fs.writeFile(path.join(root, "security.ts"), sourceText);
 
     const secrets = [
