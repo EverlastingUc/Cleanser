@@ -7,11 +7,49 @@ import {
   formatSource,
   compareAstEquivalence,
 } from "./cleaner.js";
+import { analyzeProject, createSafeFixPlan } from "./analyzer.js";
 import { loadConfig } from "./config.js";
 
 const HEADER_END = Buffer.from("\r\n\r\n");
 const MAX_HEADER_BYTES = 8 * 1024;
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+const ANALYSIS_DELAY_MS = 250;
+const SEVERITY = Object.freeze({ error: 1, warning: 2, info: 3 });
+
+function toFilePath(uri) {
+  if (typeof uri !== "string" || !uri.startsWith("file:")) return undefined;
+  try {
+    return path.resolve(fileURLToPath(uri));
+  } catch {
+    return undefined;
+  }
+}
+
+function isInside(root, filePath) {
+  const relative = path.relative(root, filePath);
+  return (
+    relative !== ".." &&
+    !relative.startsWith(".." + path.sep) &&
+    !path.isAbsolute(relative)
+  );
+}
+
+function applyChanges(text, changes) {
+  let result = text;
+  for (const change of changes) {
+    if (typeof change?.text !== "string") return undefined;
+    if (change.range === undefined) {
+      result = change.text;
+      continue;
+    }
+    const start = offsetAt(result, change.range.start);
+    const end = offsetAt(result, change.range.end);
+    if (start === undefined || end === undefined || end < start)
+      return undefined;
+    result = result.slice(0, start) + change.text + result.slice(end);
+  }
+  return result;
+}
 
 function partialHeaderDelimiterLength(buffer) {
   for (
@@ -195,11 +233,14 @@ export function startLanguageServer({
   stdout = process.stdout,
   stderr = process.stderr,
 } = {}) {
-  let root;
-  let config;
+  const workspaces = new Map();
   let shutdownRequested = false;
   let messageQueue = Promise.resolve();
+  let analysisQueue = Promise.resolve();
+  let analysisTimer;
   const documents = new Map();
+  const cancelled = new Set();
+  const pending = new Set();
 
   const send = (message) => {
     const body = Buffer.from(JSON.stringify(message), "utf8");
@@ -213,36 +254,152 @@ export function startLanguageServer({
   const logError = (message) => {
     stderr.write(`Cleanser LSP: ${message}\n`);
   };
-  const respondError = (id, error) => {
+  const respondError = (id, error, code = -32603) => {
     send({
       jsonrpc: "2.0",
       id,
-      error: { code: -32603, message: error.message ?? String(error) },
+      error: { code, message: error.message ?? String(error) },
+    });
+  };
+  const publish = (uri, version, diagnostics) => {
+    send({
+      jsonrpc: "2.0",
+      method: "textDocument/publishDiagnostics",
+      params: {
+        uri,
+        ...(Number.isInteger(version) ? { version } : {}),
+        diagnostics,
+      },
     });
   };
 
-  async function formatDocument(params, requestedRange) {
-    if (!config || !root) throw new Error("Initialize the Cleanser LSP first.");
-    const uri = params?.textDocument?.uri;
-    if (typeof uri !== "string" || !uri.startsWith("file:")) return [];
-    const filePath = path.resolve(fileURLToPath(uri));
-    const relativePath = path.relative(root, filePath);
+  function workspaceFor(filePath) {
+    return [...workspaces.keys()]
+      .filter((root) => isInside(root, filePath))
+      .sort((left, right) => right.length - left.length)[0];
+  }
+
+  async function addWorkspace(rootPath) {
+    const root = path.resolve(rootPath);
+    workspaces.set(root, await loadConfig(root));
+  }
+
+  async function resolveTarget(uri) {
+    const filePath = toFilePath(uri);
+    const root = filePath && workspaceFor(filePath);
+    if (!root) return undefined;
+    const config = workspaces.get(root);
+    const relative = path.relative(root, filePath).split(path.sep).join("/");
     if (
-      relativePath === ".." ||
-      relativePath.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relativePath)
-    ) {
-      return [];
-    }
-    const normalized = relativePath.split(path.sep).join("/");
-    if (
-      !isIncludedPath(normalized, config) ||
+      !config.enabled ||
+      !isIncludedPath(relative, config) ||
       !(await isSafeProjectFile(root, filePath))
     ) {
-      return [];
+      return undefined;
     }
+    return { root, config, filePath, relative };
+  }
+
+  async function analyzeOpenDocuments() {
+    const snapshot = new Map(documents);
+    const roots = new Map();
+    for (const [uri, document] of snapshot) {
+      const target = await resolveTarget(uri);
+      if (!target) continue;
+      if (!roots.has(target.root)) roots.set(target.root, []);
+      roots.get(target.root).push({ uri, document, ...target });
+    }
+    for (const [root, targets] of roots) {
+      const findings = await analyzeProject({
+        root,
+        config: workspaces.get(root),
+        sourceOverrides: new Map(
+          targets.map(({ filePath, document }) => [
+            path.normalize(filePath),
+            document.text,
+          ]),
+        ),
+      });
+      for (const { uri, document, relative } of targets) {
+        if (documents.get(uri) !== document) continue;
+        document.findings = findings.filter(
+          (finding) => finding.filePath === relative,
+        );
+        publish(
+          uri,
+          document.version,
+          document.findings.map((finding) => ({
+            range: {
+              start: positionAt(document.text, finding.start),
+              end: positionAt(document.text, finding.end),
+            },
+            severity: SEVERITY[finding.severity] ?? 3,
+            code: finding.ruleId,
+            source: "Cleanser",
+            message: finding.message,
+          })),
+        );
+      }
+    }
+  }
+
+  function scheduleAnalysis() {
+    clearTimeout(analysisTimer);
+    analysisTimer = setTimeout(() => {
+      analysisQueue = analysisQueue
+        .then(analyzeOpenDocuments)
+        .catch((error) => logError(error.message ?? String(error)));
+    }, ANALYSIS_DELAY_MS);
+  }
+
+  async function codeActions(params) {
+    const uri = params?.textDocument?.uri;
+    const document = documents.get(uri);
+    const target = document && (await resolveTarget(uri));
+    if (!target || !document.findings) return [];
+    const start = offsetAt(document.text, params.range?.start);
+    const end = offsetAt(document.text, params.range?.end);
+    if (start === undefined || end === undefined) return [];
+
+    const actions = [];
+    for (const finding of document.findings) {
+      if (finding.start > end || finding.end < start) continue;
+      const plan = createSafeFixPlan(document.text, target.filePath, [finding]);
+      for (const fix of plan.fixes) {
+        actions.push({
+          title: fix.title,
+          kind: "quickfix",
+          edit: {
+            documentChanges: [
+              {
+                textDocument: { uri, version: document.version },
+                edits: [
+                  {
+                    range: {
+                      start: positionAt(document.text, fix.start),
+                      end: positionAt(document.text, fix.end),
+                    },
+                    newText: fix.newText,
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }
+    }
+    return actions;
+  }
+
+  async function formatDocument(params, requestedRange) {
+    if (workspaces.size === 0)
+      throw new Error("Initialize the Cleanser LSP first.");
+    const uri = params?.textDocument?.uri;
+    const target = await resolveTarget(uri);
+    if (!target) return [];
+    const { config, filePath, relative: normalized } = target;
     const source = documents.has(uri)
-      ? documents.get(uri)
+      ? documents.get(uri).text
       : await fs.readFile(filePath, "utf8");
     let range;
     if (requestedRange !== undefined) {
@@ -283,30 +440,44 @@ export function startLanguageServer({
   async function handle(message) {
     const hasId = Object.hasOwn(message, "id");
     try {
+      if (hasId && cancelled.delete(message.id)) {
+        respondError(message.id, new Error("Request cancelled."), -32800);
+        return;
+      }
       if (message.method === "initialize") {
-        const rootUri = message.params?.rootUri;
-        const rootPath =
-          typeof rootUri === "string" && rootUri.startsWith("file:")
-            ? fileURLToPath(rootUri)
-            : (message.params?.rootPath ?? process.cwd());
-        root = path.resolve(rootPath);
-        config = await loadConfig(root);
+        const { workspaceFolders, rootUri, rootPath } = message.params ?? {};
+        const folders = (workspaceFolders ?? [])
+          .map((folder) => toFilePath(folder?.uri))
+          .filter(Boolean);
+        if (folders.length === 0) {
+          folders.push(toFilePath(rootUri) ?? rootPath ?? process.cwd());
+        }
+        for (const folder of folders) await addWorkspace(folder);
         send({
           jsonrpc: "2.0",
           id: message.id,
           result: {
             capabilities: {
-              textDocumentSync: { openClose: true, change: 1 },
+              textDocumentSync: { openClose: true, change: 2 },
+              codeActionProvider: { codeActionKinds: ["quickfix"] },
               documentFormattingProvider: true,
               documentRangeFormattingProvider: true,
+              workspace: {
+                workspaceFolders: {
+                  supported: true,
+                  changeNotifications: true,
+                },
+              },
             },
             serverInfo: { name: "Cleanser", version: "0.1.0" },
           },
         });
         return;
       }
+      if (message.method === "initialized") return;
       if (message.method === "shutdown") {
         shutdownRequested = true;
+        clearTimeout(analysisTimer);
         if (hasId) send({ jsonrpc: "2.0", id: message.id, result: null });
         return;
       }
@@ -321,24 +492,58 @@ export function startLanguageServer({
           typeof document?.uri === "string" &&
           typeof document.text === "string"
         ) {
-          documents.set(document.uri, document.text);
+          documents.set(document.uri, {
+            text: document.text,
+            version: document.version,
+          });
+          scheduleAnalysis();
         }
         return;
       }
       if (message.method === "textDocument/didChange") {
-        const document = message.params?.textDocument;
-        const lastChange = message.params?.contentChanges?.at(-1);
-        if (
-          typeof document?.uri === "string" &&
-          typeof lastChange?.text === "string"
-        ) {
-          documents.set(document.uri, lastChange.text);
+        const { uri, version } = message.params?.textDocument ?? {};
+        const changes = message.params?.contentChanges;
+        const current = documents.get(uri);
+        if (!current || !Array.isArray(changes)) return;
+        if (Number.isInteger(version) && version <= current.version) return;
+        const text = applyChanges(current.text, changes);
+        if (text === undefined) {
+          documents.delete(uri);
+          publish(uri, version, []);
+          logError("Lost synchronization with " + uri + "; reopen the document.");
+          return;
         }
+        documents.set(uri, { text, version });
+        scheduleAnalysis();
         return;
       }
       if (message.method === "textDocument/didClose") {
         const uri = message.params?.textDocument?.uri;
-        if (typeof uri === "string") documents.delete(uri);
+        if (documents.delete(uri)) publish(uri, undefined, []);
+        return;
+      }
+      if (message.method === "workspace/didChangeWorkspaceFolders") {
+        const { added = [], removed = [] } = message.params?.event ?? {};
+        for (const folder of removed)
+          workspaces.delete(toFilePath(folder?.uri));
+        for (const folder of added) {
+          const folderPath = toFilePath(folder?.uri);
+          if (folderPath) await addWorkspace(folderPath);
+        }
+        scheduleAnalysis();
+        return;
+      }
+      if (message.method === "workspace/didChangeConfiguration") {
+        for (const root of workspaces.keys()) await addWorkspace(root);
+        scheduleAnalysis();
+        return;
+      }
+      if (message.method === "textDocument/codeAction") {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: await codeActions(message.params),
+        });
         return;
       }
       if (message.method === "textDocument/formatting") {
@@ -374,13 +579,29 @@ export function startLanguageServer({
   }
 
   const parseChunk = createMessageParser((message) => {
+    if (message.method === "$/cancelRequest") {
+      if (pending.has(message.params?.id)) cancelled.add(message.params.id);
+      return;
+    }
+    const tracked = Object.hasOwn(message, "id");
+    if (tracked) pending.add(message.id);
     messageQueue = messageQueue
       .then(() => handle(message))
-      .catch((error) => logError(error.message ?? String(error)));
+      .catch((error) => logError(error.message ?? String(error)))
+      .finally(() => {
+        if (!tracked) return;
+        pending.delete(message.id);
+        cancelled.delete(message.id);
+      });
   }, logError);
   stdin.on("data", parseChunk);
   stdin.on("error", (error) => logError(error.message));
-  return { stop: () => stdin.off("data", parseChunk) };
+  return {
+    stop: () => {
+      clearTimeout(analysisTimer);
+      stdin.off("data", parseChunk);
+    },
+  };
 }
 
 if (
