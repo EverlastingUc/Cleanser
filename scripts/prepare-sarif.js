@@ -33,7 +33,11 @@ export function prepareSarifReport(
 
   const workspace = fs.realpathSync(workspaceRoot);
   const project = fs.realpathSync(projectRoot);
-  const sarifFile = path.resolve(sarifPath);
+  const absoluteSarifFile = path.resolve(sarifPath);
+  const sarifFile = path.join(
+    fs.realpathSync(path.dirname(absoluteSarifFile)),
+    path.basename(absoluteSarifFile),
+  );
   const projectRelative = assertInside(
     workspace,
     project,
