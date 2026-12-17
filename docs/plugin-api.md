@@ -1,0 +1,112 @@
+# Custom rules and plugins
+
+Cleanser exposes a public JavaScript and TypeScript API at `cleanser/plugin-api`. Use it when a project needs additional source checks that are specific to its conventions.
+
+The API validates rule and plugin descriptors, freezes the resulting definitions, runs rules against source text, validates finding ranges, and returns deterministic findings. It does **not** register rules in the built-in `cleanser analyze` command or discover plugins automatically.
+
+## Runnable example
+
+From the Cleanser repository root, run:
+
+```sh
+node ./examples/plugin-api/run.mjs
+```
+
+The example defines a `team-style` plugin with two TypeScript AST rules: one detects debugger statements and one detects direct `console.log`, `console.warn`, or `console.error` calls. It checks the plugin's declared dependency against the repository manifest, then runs the plugin on an in-memory source string.
+
+The same module can be imported by another JavaScript project:
+
+```js
+import {
+  getMissingPluginDependencies,
+  runPlugin,
+} from "cleanser/plugin-api";
+import { teamStyle } from "./team-style.mjs";
+
+const missing = getMissingPluginDependencies(teamStyle, packageJson);
+if (missing.length > 0) {
+  throw new Error("Missing plugin dependencies: " + missing.join(", "));
+}
+
+const findings = runPlugin(teamStyle, {
+  source: "function run() { debugger; }",
+  filePath: "src/example.js",
+});
+```
+
+The `packageJson` argument must be the parsed manifest for the project being checked.
+
+## Define a rule
+
+A rule has a stable ID, a human-readable description, an optional severity, and a `check` function:
+
+```js
+import { defineRule } from "cleanser/plugin-api";
+
+const noTodo = defineRule({
+  id: "no-todo",
+  description: "Flag TODO markers for review.",
+  severity: "warning",
+  check(source, context) {
+    const start = source.indexOf("TODO");
+    return start < 0
+      ? []
+      : [{
+          start,
+          end: start + "TODO".length,
+          message: "Remove or track this TODO.",
+        }];
+  },
+});
+```
+
+Rule IDs use lowercase letters, digits, and hyphens, and must start with a letter. Severity is one of `error`, `warning`, or `info`; the default is `warning`.
+
+The `check(source, context)` callback receives the complete source string and a frozen context containing the project-relative `filePath`. It returns an array of candidate findings. Each candidate requires a non-empty `message`; `start` and `end` are optional zero-based JavaScript string offsets, with `end` exclusive. When omitted, `start` defaults to the beginning of the file and `end` defaults to `start`. Offsets must be safe integers within the source string.
+
+Cleanser converts those offsets into one-based line and column locations and adds the rule ID, severity, and file path. The resulting ID has the form `custom/<plugin-name>/<rule-id>`. Findings are sorted by source offset and stable identifiers.
+
+## Bundle rules into a plugin
+
+`definePlugin` groups one or more validated rules under a lowercase plugin name:
+
+```js
+import { definePlugin } from "cleanser/plugin-api";
+
+const teamPlugin = definePlugin({
+  name: "team-style",
+  dependencies: ["typescript"],
+  rules: [noTodo],
+});
+```
+
+Plugin names use lowercase letters, digits, and hyphens, and must start with a letter. Rule IDs must be unique within a plugin. The optional `dependencies` array contains unique npm package names; it does not install them.
+
+## Check plugin dependencies
+
+`getMissingPluginDependencies(plugin, packageJson)` returns plugin dependency names not present in any of these manifest sections:
+
+- `dependencies`
+- `devDependencies`
+- `peerDependencies`
+- `optionalDependencies`
+
+It compares package names only. It does not check version ranges, resolve compatibility, inspect lockfiles, or install packages. The consuming project remains responsible for choosing compatible versions and installing them with its package manager.
+
+## Execute a plugin explicitly
+
+Call `runPlugin(plugin, { source, filePath })` with source text and a project-relative path. It returns an array of findings and does not change the supplied source string.
+
+Plugins are not automatically loaded by the CLI. A project must import the plugin module and call `runPlugin` itself, or build a trusted integration around the API. There is no plugin marketplace, registry, version manager, or built-in analyzer registration in this release.
+
+## Trust and safety
+
+**Plugin callbacks execute as ordinary JavaScript in the host Node.js process. They are not sandboxed.** A custom rule can access the filesystem, environment, processes, or network if the code grants itself those capabilities. The API's validation protects descriptor and finding shape; it does not restrict what callback code can do.
+
+Only import plugins whose source and dependencies you trust. Keep rule callbacks deterministic, avoid side effects, and treat source code as input rather than something to rewrite. Cleanser itself does not install declared plugin dependencies or upload source to a service.
+
+## TypeScript and compatibility
+
+The package exports declarations for `cleanser/plugin-api`. The repository's `tests/plugin-api.types.ts` is compiled with strict TypeScript checks, and `examples/plugin-api/team-style.mjs` demonstrates the runtime API.
+
+Plugin authors should declare their own Cleanser compatibility range in their package metadata and test against the versions they support. The current API does not perform runtime API-version negotiation.

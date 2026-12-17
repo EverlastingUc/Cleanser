@@ -19,7 +19,7 @@ Cleanser uses a ten-level difficulty scale, from Beginner to Extreme. See [PHASE
 - **Git integration** for working-tree checks and dedicated formatting commits.
 - **GitHub Actions** through a reusable read-only formatting-check action; see [GitHub Actions](docs/github-action.md).
 - **VS Code integration** for formatting, previews, safe fixes, and workspace cleanup.
-- **Extensibility** through a plugin API and language adapters.
+- **Extensibility** through a [custom plugin API](docs/plugin-api.md) and language adapters.
 - **Reports and diagnostics** in formats including JSON, Markdown, CSV, HTML, and SARIF where supported by the relevant command.
 
 ## Requirements

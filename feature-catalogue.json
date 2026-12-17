@@ -2305,21 +2305,21 @@
       "name": "Custom rule API",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The cleanser/plugin-api export defines validated custom rules and runs them against source text to produce read-only findings. Built-in CLI analyzer registration is not provided."
+      "notes": "The public `cleanser/plugin-api` validates custom rule descriptors and finding offsets, emits stable `custom/<plugin>/<rule>` IDs and deterministic locations, and is documented with a runnable TypeScript-AST example. Automatic registration in the built-in CLI analyzer is not provided."
     },
     {
       "id": 330,
       "name": "Plugin API",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The public plugin API bundles validated rule descriptors and executes them when explicitly called by project code. Automatic plugin discovery and dependency installation are not provided."
+      "notes": "The public plugin API explicitly imports and defines rule bundles and runs them through `runPlugin`; the developer guide and executable `team-style` example demonstrate usage. Automatic discovery, CLI registration, and a marketplace are not provided."
     },
     {
       "id": 331,
       "name": "Plugin dependency management",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "Custom plugin descriptors can declare npm dependencies and compare them against package manifest dependency sections; dependencies are not installed automatically."
+      "notes": "Plugin dependency names can be checked against `dependencies`, `devDependencies`, `peerDependencies`, and `optionalDependencies`. The check verifies name presence only; it does not resolve semver compatibility or install packages."
     },
     {
       "id": 332,
@@ -2347,14 +2347,14 @@
       "name": "Shared rule packs",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "A plugin can package multiple custom rules as a shareable JavaScript module through cleanser/plugin-api. A registry, remote distribution, and version manager are not provided."
+      "notes": "The runnable `team-style` module bundles two custom AST rules in one shareable JavaScript module. A registry, remote distribution, and version manager are not provided."
     },
     {
       "id": 336,
       "name": "Public documentation",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "Partial: user-facing CLI help and package metadata exist; full public and API documentation is absent by request."
+      "notes": "The README links user documentation for GitHub Actions, editor LSP clients, and the custom plugin API. Comprehensive documentation for every command and a standalone documentation site remain incomplete."
     },
     {
       "id": 337,
@@ -2375,14 +2375,14 @@
       "name": "API documentation",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The public plugin API declarations include JSDoc for types and functions; a generated standalone reference site is not included."
+      "notes": "The plugin API guide documents the public JavaScript/TypeScript signatures, findings, offsets, dependencies, and trust limitations; JSDoc declarations remain the source reference. A generated standalone API reference site is not included."
     },
     {
       "id": 340,
       "name": "Extension developer SDK",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "A typed plugin API export, runtime validation, type tests, and JavaScript/TypeScript examples form a small developer SDK; language adapters, dependency management, and a packaged guide are not included."
+      "notes": "The developer SDK includes typed plugin and language-adapter exports, runtime validation, strict type tests, a practical guide, and a runnable custom-plugin example. Automatic CLI registration, sandboxing, and a marketplace are not included."
     },
     {
       "id": 341,
