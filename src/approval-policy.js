@@ -76,3 +76,12 @@ export function allowsAutomaticFormatting(config, relativePath) {
   const status = approvalStatus(config, relativePath);
   return status === "APPROVE" || status === "LEGACY";
 }
+
+// Diagnostic severity and permission to edit are independent decisions.
+export function allowsRuleFix(config, ruleId) {
+  return (
+    config.rule_approvals === undefined ||
+    (Object.hasOwn(config.rule_approvals, ruleId) &&
+      config.rule_approvals[ruleId] === "APPROVE")
+  );
+}

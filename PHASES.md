@@ -4,6 +4,10 @@ Cleanser is organized into ten development phases, ordered from the easiest work
 
 The phases are a roadmap, not a claim that every listed capability is missing. Cleanser already contains substantial implementations across these areas; existing work must be verified, completed where partial, and extended only where a clear gap remains. The feature catalogue and verification register remain the source of truth for individual feature status.
 
+## Current implementation notes
+
+The [analysis and recovery guide](docs/analysis-and-recovery.md) and [language matrix](docs/formatter-support.md) describe the latest changes. Earlier phase updates below are historical. The latest register links targeted tests for new scope. Broad platform integration, framework semantics, language formatting and release validation remain incomplete.
+
 ## Phase 01 — Beginner: Foundation & Project Health
 
 **Goal:** Establish a reliable, measurable baseline before expanding the product.

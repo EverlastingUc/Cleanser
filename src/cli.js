@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { replayRun, verifyHistory } from "./run-recovery.js";
 import fs from "node:fs/promises";
+import { once } from "node:events";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
@@ -172,10 +174,12 @@ Both commands require .cleanser.clns in the current directory.
   }
 
   if (command === "analyze") {
-    console.log(`\nCleanser ${VERSION} — deterministic JS/TS analysis.
+    console.log(`\nCleanser ${VERSION} — deterministic source analysis.
 
 Usage:
-  cleanser analyze [--format=json]
+  cleanser analyze [--format=json|ndjson] [--changed] [--trust-plugin=MODULE]
+
+Explicitly trusted modules execute with your permissions.
 
 Reports rule findings without modifying source files. JSON output is stable and
 includes file, rule, severity, message, and source location.
@@ -490,6 +494,9 @@ Prints each rule ID, severity, and description.
         "Usage:",
         "  cleanser history",
         "  cleanser history --runs",
+        "  cleanser history --verify",
+        "  cleanser undo --run=ID --yes",
+        "  cleanser redo --run=ID --yes",
         "",
         "Lists first-original backups, or timestamped per-run cleanup snapshots.",
       ].join("\n"),
@@ -526,9 +533,13 @@ Usage:
   cleanser approve    Enable automatic formatting for a file
   cleanser decline    Disable automatic formatting for a file
   cleanser status     List file approval decisions
-  cleanser analyze    Report deterministic JS/TS code findings
+  cleanser analyze    Report deterministic code findings
   cleanser refactor   Preview or explicitly apply safe analyzer refactorings
+  cleanser packs      List, inspect or install local rule packs
+  cleanser adapter    Preview FILE --trust-adapter=MODULE
+  cleanser symbols    Export scopes, symbols, calls and class relationships as JSON
   cleanser metrics    Report complexity, duplication, and maintainability metrics
+  cleanser trends     Compare latest scores or save a sample with --record
   cleanser score      Report a read-only formatting and analysis score
   cleanser verify     Verify deterministic formatter output (read-only)
   cleanser snapshot   Check or update formatted output snapshots
@@ -550,7 +561,9 @@ Usage:
   cleanser git        Inspect status, changes, diffs, history, and blame
   cleanser history    List original formatter backups
   cleanser restore    Restore a backed-up file with explicit confirmation
-  cleanser undo       Alias for restore
+  cleanser undo       Undo a cleanup run (--run=ID --yes) or restore one backup
+  cleanser redo       Reapply a verified cleanup run (--run=ID --yes)
+  cleanser history    Verify saved snapshots with --verify
   cleanser rules      List the built-in analysis rules
   cleanser --version  Print the installed version
   cleanser --help     Show help
@@ -561,6 +574,88 @@ Run "cleanser <command> --help" for command details.
 
 function parseArguments(args) {
   const [inputCommand = "help", ...options] = args;
+  if (["packs", "adapter"].includes(inputCommand)) {
+    if (options.length === 1 && ["-h", "--help"].includes(options[0]))
+      return { command: inputCommand, help: true };
+    if (
+      inputCommand === "adapter" &&
+      (options.length !== 2 || !options[1].startsWith("--trust-adapter="))
+    )
+      throw new Error("Expected adapter FILE --trust-adapter=MODULE");
+    return { command: inputCommand, args: options };
+  }
+  if (
+    inputCommand === "analyze" &&
+    options.some(
+      (o) => o.startsWith("--trust-plugin=") || o === "--format=ndjson",
+    )
+  ) {
+    const plugins = options.filter((o) => o.startsWith("--trust-plugin="));
+    const rest = options.filter((o) => !o.startsWith("--trust-plugin="));
+    if (
+      plugins.length > 1 ||
+      plugins[0] === "--trust-plugin=" ||
+      rest.filter((o) => o !== "--changed").length > 1 ||
+      new Set(rest).size !== rest.length ||
+      rest.some(
+        (o) =>
+          !["--format=ndjson", "--json", "--format=json", "--changed"].includes(
+            o,
+          ),
+      )
+    )
+      throw new Error("Invalid analysis options.");
+    return {
+      command: "analyze",
+      changedOnly: rest.includes("--changed"),
+      plugin: plugins[0]?.slice("--trust-plugin=".length),
+      format: rest.includes("--format=ndjson")
+        ? "ndjson"
+        : rest.some((o) => o.includes("json"))
+          ? "json"
+          : "text",
+    };
+  }
+  if (inputCommand === "trends") {
+    if (
+      options.length > 1 ||
+      (options.length === 1 &&
+        !["--record", "--help", "-h"].includes(options[0]))
+    )
+      throw new Error("Expected trends [--record]");
+    return {
+      command: "trends",
+      record: options[0] === "--record",
+      help: ["--help", "-h"].includes(options[0]),
+    };
+  }
+  if (inputCommand === "symbols") {
+    if (
+      (options.length && !["--help", "-h"].includes(options[0])) ||
+      options.length > 1
+    )
+      throw new Error("Expected cleanser symbols");
+    return { command: "symbols", help: !!options.length };
+  }
+  if (
+    inputCommand === "history" &&
+    options.length === 1 &&
+    options[0] === "--verify"
+  )
+    return { command: "history", verifyRuns: true };
+  if (
+    inputCommand === "redo" ||
+    (inputCommand === "undo" &&
+      options.some((o) => o.startsWith("--run=")) &&
+      options.every((o) => o.startsWith("--")))
+  ) {
+    if (options.length === 1 && ["--help", "-h"].includes(options[0]))
+      return { command: "history", help: true };
+    const run = options.find((o) => o.startsWith("--run="))?.slice(6);
+    if (!run || options.length !== 2 || !options.includes("--yes"))
+      throw new Error("Expected " + inputCommand + " --run=ID --yes");
+    return { command: inputCommand, replay: run };
+  }
   const command =
     inputCommand === "format" || inputCommand === "fix"
       ? "clean"
@@ -1348,6 +1443,44 @@ async function run() {
     }
     return;
   }
+  if (command === "packs" || command === "adapter") {
+    const { managePacks, previewAdapter } = await import("./extensions.js");
+    const result =
+      command === "packs"
+        ? await managePacks(parsed.args)
+        : await previewAdapter(
+            process.cwd(),
+            parsed.args[0],
+            parsed.args[1].slice("--trust-adapter=".length),
+          );
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (command === "trends") {
+    const { qualityTrends } = await import("./trends.js");
+    console.log(
+      JSON.stringify(
+        await qualityTrends({
+          config: await loadConfig(),
+          record: parsed.record,
+        }),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+  if (command === "symbols") {
+    const { projectSymbols } = await import("./symbols.js");
+    console.log(
+      JSON.stringify(
+        await projectSymbols({ config: await loadConfig() }),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   if (command === "audit") {
     const result = await auditProject();
     if (parsed.json) {
@@ -1843,7 +1976,25 @@ async function run() {
     );
     return;
   }
+  if (parsed.replay) {
+    console.log(
+      JSON.stringify(
+        await replayRun({
+          runId: parsed.replay,
+          direction: command,
+          confirmed: true,
+        }),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   if (command === "history") {
+    if (parsed.verifyRuns) {
+      console.log(JSON.stringify(await verifyHistory(), null, 2));
+      return;
+    }
     if (parsed.historyRuns) {
       const runs = await listCleanupHistory();
       console.log(
@@ -1892,6 +2043,25 @@ async function run() {
       ? await listChangedFiles({ root: process.cwd() })
       : undefined;
     const allFindings = await analyzeProject({ config, changedFiles });
+    if (parsed.plugin) {
+      const { pluginFindings } = await import("./extensions.js");
+      allFindings.push(
+        ...(await pluginFindings(
+          process.cwd(),
+          config,
+          parsed.plugin,
+          changedFiles,
+        )),
+      );
+      allFindings.sort((a, b) =>
+        a.filePath < b.filePath
+          ? -1
+          : a.filePath > b.filePath
+            ? 1
+            : a.start - b.start ||
+              (a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0),
+      );
+    }
     const findings =
       command === "security"
         ? allFindings.filter((finding) => SECURITY_RULE.test(finding.ruleId))
@@ -1900,7 +2070,11 @@ async function run() {
       ? "json"
       : (parsed.format ??
         (command === "report" || command === "security" ? "markdown" : "text"));
-    if (format === "text") {
+    if (format === "ndjson") {
+      for (const finding of findings)
+        if (!process.stdout.write(JSON.stringify(finding) + "\n"))
+          await once(process.stdout, "drain");
+    } else if (format === "text") {
       for (const finding of findings) {
         console.log(
           `${finding.filePath}:${finding.line}:${finding.column} ${finding.severity} ${finding.ruleId} ${finding.message}`,

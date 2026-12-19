@@ -105,3 +105,7 @@ This option only supports `pull_request` events. Fork pull-request workflows nor
 For a monorepo, set `project-directory` to the package or application directory containing the Cleanser configuration and source files.
 
 The action does not run cleanup writes or cache installed dependencies. For reproducible workflows, replace the moving `@main` reference with a reviewed immutable commit SHA.
+
+## Aggregate issue reporting
+
+The optional `publish-issue` input defaults to `"false"`. Enable it only in a trusted default-branch push workflow with `contents: read` and `issues: write`. Run one such publisher per repository and serialize runs with workflow concurrency. After formatting succeeds, the action counts SARIF errors, warnings and notes, then creates or updates a single marked issue owned by github-actions[bot]. A clean analysis closes that issue. Identical counts cause no update. No finding messages, paths or source snippets are copied into the issue. Pull requests cannot trigger the publisher.

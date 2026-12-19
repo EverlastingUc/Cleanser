@@ -96,7 +96,7 @@ It compares package names only. It does not check version ranges, resolve compat
 
 Call `runPlugin(plugin, { source, filePath })` with source text and a project-relative path. It returns an array of findings and does not change the supplied source string.
 
-Plugins are not automatically loaded by the CLI. A project must import the plugin module and call `runPlugin` itself, or build a trusted integration around the API. There is no plugin marketplace, registry, version manager, or built-in analyzer registration in this release.
+To register a reviewed default-export module for one invocation, use `cleanser analyze --trust-plugin=tools/team.mjs --format=ndjson`. The module path must point to a regular project file. The module executes when imported, before descriptor checks. The CLI validates the exported descriptor and checks dependencies against the project manifest and Node resolution before running rules on included JS/TS sources. Never pass an untrusted module. No modules are loaded automatically.
 
 ## Trust and safety
 

@@ -709,14 +709,14 @@
       "name": "Function relationship mapping",
       "category": "Code Structure Analysis",
       "status": "Partial",
-      "notes": "The metrics API records per-function syntactic call references and exposes an intra-file call graph. Calls are not fully resolved across files or dynamic dispatch."
+      "notes": "The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls."
     },
     {
       "id": 102,
       "name": "Class relationship mapping",
       "category": "Code Structure Analysis",
-      "status": "Partial",
-      "notes": "The metrics API reports class extends/implements clauses and method names from syntax. It does not resolve transitive relationships across modules."
+      "status": "Implemented",
+      "notes": "The symbols command resolves direct JS/TS extends and implements relationships and computes transitive ancestors, including local imported classes. External and dynamic bases may be unresolved."
     },
     {
       "id": 103,
@@ -737,7 +737,7 @@
       "name": "Call graph generation",
       "category": "Code Structure Analysis",
       "status": "Partial",
-      "notes": "graph --format=callgraph emits Mermaid edges for uniquely named intra-file identifier calls; dynamic, ambiguous, and cross-file calls are omitted."
+      "notes": "The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls."
     },
     {
       "id": 106,
@@ -758,14 +758,14 @@
       "name": "Variable scope analysis",
       "category": "Code Structure Analysis",
       "status": "Partial",
-      "notes": "Compiler symbol scopes support duplicate-declaration and unused-binding analysis. Cleanser does not expose a standalone scope tree."
+      "notes": "The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage."
     },
     {
       "id": 109,
       "name": "Variable lifetime analysis",
       "category": "Code Structure Analysis",
       "status": "Partial",
-      "notes": "Metrics report declaration-to-last-reference source spans for parameters and locals; shadowing and runtime closure lifetimes are approximate and clearly described in the report algorithm."
+      "notes": "The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage."
     },
     {
       "id": 110,
@@ -1037,8 +1037,8 @@
       "id": 148,
       "name": "Cleanup history",
       "category": "Git Intelligence",
-      "status": "Partial",
-      "notes": "The default history command retains the first-original backup listing; history --runs lists timestamped per-run snapshots, and run-specific restore verifies hashes before replacement."
+      "status": "Implemented",
+      "notes": "Run-indexed original and formatted snapshots, checksum verification, single-file restore, and guarded whole-run undo and redo are supported."
     },
     {
       "id": 149,
@@ -1227,7 +1227,7 @@
       "name": "Per-rule approval",
       "category": "Advanced Safety System",
       "status": "Partial",
-      "notes": "VS Code exposes low-risk fixes as individually accepted quick-fix actions, and analysis rules support per-rule severity overrides; a persisted approval policy for every rule is not included."
+      "notes": "Optional inherited rule_approvals gates quick-fix plans for CLI, VS Code and LSP. Unlisted rules cannot edit under an active policy. Diagnostics remain available."
     },
     {
       "id": 176,
@@ -1289,15 +1289,15 @@
       "id": 184,
       "name": "File integrity verification",
       "category": "Advanced Safety System",
-      "status": "Partial",
-      "notes": "Partial: Cleanser verifies the source is still a safe regular file and unchanged before replacing it; durable hash manifests are not stored."
+      "status": "Implemented",
+      "notes": "history --verify checks snapshot byte lengths and SHA-256 hashes against durable local manifests. Recovery also checks current target bytes. This detects corruption, not malicious replacement of the whole history."
     },
     {
       "id": 185,
       "name": "Undo and redo",
       "category": "Advanced Safety System",
-      "status": "Partial",
-      "notes": "Partial: undo <file> --yes restores the first original backup; redo and multi-step history are not available."
+      "status": "Implemented",
+      "notes": "Confirmed run-level undo and redo restore verified snapshots in either direction, preflight all targets, reject stale content and roll back failed writes. Individual backup restore remains supported."
     },
     {
       "id": 186,
@@ -1366,92 +1366,92 @@
       "id": 195,
       "name": "Python",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Python has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 196,
       "name": "C",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "C has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 197,
       "name": "C++",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "C++ has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 198,
       "name": "Rust",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Rust has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 199,
       "name": "Java",
       "category": "Multi-Language Support",
       "status": "Partial",
-      "notes": "Java formatting is available through the bundled Prettier Java plugin and is guarded by AST equivalence checks. General-purpose Java static analysis is not included."
+      "notes": "Java has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open."
     },
     {
       "id": 200,
       "name": "C#",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "C# has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 201,
       "name": "Go",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Go has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 202,
       "name": "PHP",
       "category": "Multi-Language Support",
       "status": "Partial",
-      "notes": "PHP formatting is available through the bundled Prettier PHP plugin and is guarded by AST equivalence checks. General-purpose PHP static analysis is not included."
+      "notes": "PHP has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open."
     },
     {
       "id": 203,
       "name": "Ruby",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Ruby has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 204,
       "name": "Swift",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Swift has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 205,
       "name": "Kotlin",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Kotlin has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 206,
       "name": "Dart",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Dart has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 207,
       "name": "Lua",
       "category": "Multi-Language Support",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "Lua has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
     },
     {
       "id": 208,
@@ -2122,8 +2122,8 @@
       "id": 303,
       "name": "Automatic issue reporting",
       "category": "GitHub and CI/CD",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "The consumer action can opt into a bot-managed aggregate issue on default-branch pushes. Lifecycle and redaction are tested against a mock GitHub client. Live publication remains unverified."
     },
     {
       "id": 304,
@@ -2164,8 +2164,8 @@
       "id": 309,
       "name": "AST caching",
       "category": "Performance and Scalability",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Implemented",
+      "notes": "A process-local LRU caches read-only TypeScript syntax trees by path, parser kind and exact source. At most 64 entries and 2 MiB source bytes are retained. Compiler-bound trees remain isolated."
     },
     {
       "id": 310,
@@ -2186,7 +2186,7 @@
       "name": "Streaming output",
       "category": "Performance and Scalability",
       "status": "Partial",
-      "notes": "TTY clean and check operations stream bounded, ordered progress callbacks while files are prepared. Analyzer, metrics, and audit commands still buffer structured findings before rendering."
+      "notes": "The CLI emits analysis as backpressure-aware NDJSON after collecting and sorting findings. Project analysis still buffers results."
     },
     {
       "id": 313,
@@ -2199,8 +2199,8 @@
       "id": 314,
       "name": "Worker-based processing",
       "category": "Performance and Scalability",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Implemented",
+      "notes": "Metrics use a bounded worker_threads pool on large inputs with deterministic aggregation, timeout, worker heap limits, and a sequential fallback for small inputs or one CPU."
     },
     {
       "id": 315,
@@ -2297,43 +2297,43 @@
       "id": 328,
       "name": "Historical comparisons",
       "category": "Reporting, Extensibility and Community",
-      "status": "Partial",
-      "notes": "Git compare/history/blame commands and pr-report --base=REF provide revision-based and changed-file comparisons; persistent historical trend storage is not included."
+      "status": "Implemented",
+      "notes": "trends --record persists up to 200 aggregate samples. Read-only trends compares current score, formatting debt and finding counts to the last sample. Git revision comparisons remain available separately."
     },
     {
       "id": 329,
       "name": "Custom rule API",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The public `cleanser/plugin-api` validates custom rule descriptors and finding offsets, emits stable `custom/<plugin>/<rule>` IDs and deterministic locations, and is documented with a runnable TypeScript-AST example. Automatic registration in the built-in CLI analyzer is not provided."
+      "notes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation."
     },
     {
       "id": 330,
       "name": "Plugin API",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The public plugin API explicitly imports and defines rule bundles and runs them through `runPlugin`; the developer guide and executable `team-style` example demonstrate usage. Automatic discovery, CLI registration, and a marketplace are not provided."
+      "notes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation."
     },
     {
       "id": 331,
       "name": "Plugin dependency management",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "Plugin dependency names can be checked against `dependencies`, `devDependencies`, `peerDependencies`, and `optionalDependencies`. The check verifies name presence only; it does not resolve semver compatibility or install packages."
+      "notes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation."
     },
     {
       "id": 332,
       "name": "Rule marketplace",
       "category": "Reporting, Extensibility and Community",
-      "status": "Planned",
-      "notes": "Not implemented yet."
+      "status": "Partial",
+      "notes": "A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open."
     },
     {
       "id": 333,
       "name": "Custom language adapters",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The public defineLanguageAdapter API validates adapter IDs and lowercase extensions and requires an affirmative semantic verifier. A developer guide and runnable key/value formatter example document the contract; CLI discovery and dependency installation are not included."
+      "notes": "Explicitly trusted custom language modules can preview verified single-file diffs. Project-wide custom writes, automatic registration and dependency discovery remain open."
     },
     {
       "id": 334,
@@ -2347,7 +2347,7 @@
       "name": "Shared rule packs",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "The runnable `team-style` module bundles two custom AST rules in one shareable JavaScript module. A registry, remote distribution, and version manager are not provided."
+      "notes": "A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open."
     },
     {
       "id": 336,
@@ -2382,7 +2382,7 @@
       "name": "Extension developer SDK",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "Typed plugin and language-adapter exports, runtime validation, strict type tests, a custom-plugin guide and example, and a language-adapter guide and example form a small developer SDK. Automatic CLI registration, a marketplace, and sandboxing are not included."
+      "notes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation."
     },
     {
       "id": 341,

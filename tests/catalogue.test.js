@@ -113,3 +113,29 @@ test("feature verification register stays aligned with canonical catalogue statu
     assert.equal(evidence.catalogueStatus, feature.status);
   }
 });
+
+test("focused verification links concrete evidence and matches the catalogue scope", async () => {
+  const catalogue = await readCatalogue();
+  const register = JSON.parse(
+    await fs.readFile(
+      new URL("../FEATURE-VERIFICATION.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const focused = register.canonicalFeatures.filter(
+    (f) => f.runtimeVerification === "focused_tests",
+  );
+  assert.ok(focused.length > 0);
+  for (const item of focused) {
+    assert.equal(
+      item.catalogueScopeNotes,
+      catalogue.features[item.id - 1].notes,
+    );
+    for (const entry of [...item.sourceEvidence, ...item.testEvidence]) {
+      assert.ok(
+        (await fs.stat(new URL("../" + entry, import.meta.url))).isFile(),
+        entry,
+      );
+    }
+  }
+});

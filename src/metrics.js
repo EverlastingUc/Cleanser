@@ -1,7 +1,7 @@
-import fs from "node:fs/promises";
+import { measureFiles } from "./metric-pool.js";
 import path from "node:path";
-import { inspectSourceMetrics } from "./analyzer.js";
-import { collectProjectFiles, isSafeProjectFile } from "./cleaner.js";
+
+import { collectProjectFiles } from "./cleaner.js";
 
 const SOURCE_EXTENSIONS = new Set([
   ".js",
@@ -115,6 +115,7 @@ export async function reportProjectMetrics({
   root = process.cwd(),
   config,
   changedFiles,
+  workers,
 } = {}) {
   if (!config || typeof config !== "object") {
     throw new TypeError("A Cleanser configuration object is required.");
@@ -144,25 +145,7 @@ export async function reportProjectMetrics({
           path.relative(absoluteRoot, filePath).split(path.sep).join("/"),
         )),
   );
-  const files = [];
-
-  for (const filePath of candidates) {
-    if (!(await isSafeProjectFile(absoluteRoot, filePath))) continue;
-    const relativePath = path
-      .relative(absoluteRoot, filePath)
-      .split(path.sep)
-      .join("/");
-    const source = await fs.readFile(filePath, "utf8");
-    try {
-      files.push({
-        filePath: relativePath,
-        metrics: inspectSourceMetrics(source, relativePath),
-      });
-    } catch (error) {
-      files.push({ filePath: relativePath, error: error.message });
-    }
-  }
-
+  const files = await measureFiles(absoluteRoot, candidates, workers);
   files.sort((left, right) => compareText(left.filePath, right.filePath));
 
   // Count exact duplicate function bodies across the complete analyzed project.

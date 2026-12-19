@@ -37,6 +37,9 @@
     "@astrojs/compiler": "^2.13.1",
     "@prettier/plugin-php": "^0.25.0",
     "@prettier/plugin-xml": "^3.4.2",
+    "@repomix/tree-sitter-wasms": "0.1.18",
+    "cleanser-parser": "npm:web-tree-sitter@0.25.10",
+    "luaparse": "0.3.1",
     "node-sql-parser": "^5.4.0",
     "prettier": "^3.6.2",
     "prettier-plugin-astro": "^0.14.1",
@@ -47,6 +50,7 @@
     "prettier-plugin-svelte": "^4.2.0",
     "prettier-plugin-toml": "^4.1.0",
     "svelte": "^5.59.1",
+    "tree-sitter-wasms": "0.1.13",
     "typescript": "^5.9.3",
     "yaml": "^2.9.1"
   },

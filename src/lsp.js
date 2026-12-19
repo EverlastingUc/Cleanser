@@ -357,7 +357,7 @@ export function startLanguageServer({
   async function codeActions(params) {
     const uri = params?.textDocument?.uri;
     const document = documents.get(uri);
-    const target = document && (await resolveTarget(uri));
+    const target = document && (await resolveTarget(uri, true));
     if (!target || !document.findings) return [];
     const start = offsetAt(document.text, params.range?.start);
     const end = offsetAt(document.text, params.range?.end);
@@ -366,7 +366,12 @@ export function startLanguageServer({
     const actions = [];
     for (const finding of document.findings) {
       if (finding.start > end || finding.end < start) continue;
-      const plan = createSafeFixPlan(document.text, target.filePath, [finding]);
+      const plan = createSafeFixPlan(
+        document.text,
+        target.filePath,
+        [finding],
+        target.config,
+      );
       for (const fix of plan.fixes) {
         actions.push({
           title: fix.title,

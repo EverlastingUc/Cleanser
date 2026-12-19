@@ -1,3 +1,4 @@
+import { parseSyntax } from "./ast-cache.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
@@ -168,6 +169,7 @@ function findCycles(nodes, edges) {
 export async function buildDependencyGraph({
   root = process.cwd(),
   config,
+  sourceOverrides,
 } = {}) {
   if (!config || typeof config !== "object") {
     throw new TypeError("A Cleanser configuration object is required.");
@@ -191,14 +193,9 @@ export async function buildDependencyGraph({
   const brokenImports = [];
 
   for (const filePath of files) {
-    const source = await fs.readFile(filePath, "utf8");
-    const sourceFile = ts.createSourceFile(
-      filePath,
-      source,
-      ts.ScriptTarget.Latest,
-      true,
-      scriptKind(filePath),
-    );
+    const source =
+      sourceOverrides?.get(filePath) ?? (await fs.readFile(filePath, "utf8"));
+    const sourceFile = parseSyntax(filePath, source, scriptKind(filePath));
     const sourcePath = path
       .relative(absoluteRoot, filePath)
       .split(path.sep)

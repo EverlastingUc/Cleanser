@@ -15,7 +15,7 @@ test("consumer GitHub Action is a read-only composite check", async () => {
   assert.equal(action.runs.using, "composite");
   assert.equal(action.inputs["node-version"].default, "22");
   assert.equal(action.inputs["project-directory"].default, ".");
-  assert.equal(action.runs.steps.length, 8);
+  assert.equal(action.runs.steps.length, 9);
 
   const setup = action.runs.steps[0];
   assert.equal(setup.uses, "actions/setup-node@v7");
@@ -84,7 +84,62 @@ test("consumer GitHub Action gates SARIF generation and upload behind explicit i
   assert.equal(publish.with["github-token"], "${{ github.token }}");
   assert.match(publish.with.script, /pr-comment\.cjs/);
 
-  const fail = action.runs.steps[7];
+  assert.equal(action.inputs["publish-issue"].default, "false");
+  const issue = action.runs.steps[7];
+  assert.match(issue.if, /publish-issue.*push.*default_branch/);
+  assert.match(issue.with.script, /syncFindingIssue/);
+  const fail = action.runs.steps[8];
   assert.ok(fail.if.includes("fail-on-findings"));
   assert.ok(fail.run.includes("exit 1"));
+});
+
+test("finding issues are opt-in, bot-owned, idempotent and aggregate only", async () => {
+  const { syncFindingIssue } = await import("../scripts/finding-issue.cjs");
+  const entries = [
+    {
+      number: 1,
+      user: { login: "user" },
+      body: "<!-- cleanser-findings-v1 -->\n",
+    },
+  ];
+  const writes = [];
+  const github = {
+    paginate: async () => entries,
+    rest: {
+      issues: {
+        listForRepo() {},
+        async create(request) {
+          writes.push(request);
+          entries.push({
+            ...request,
+            number: 2,
+            user: { login: "github-actions[bot]" },
+          });
+        },
+        async update(request) {
+          writes.push(request);
+          Object.assign(entries[1], request);
+        },
+      },
+    },
+  };
+  const results = [{ level: "warning", message: { text: "private-data" } }];
+  const sync = () =>
+    syncFindingIssue({
+      github,
+      owner: "o",
+      repo: "r",
+      report: { version: "2.1.0", runs: [{ results }] },
+    });
+  assert.equal(await sync(), "created");
+  assert.equal(await sync(), "unchanged");
+  results.push({ level: "error" });
+  assert.equal(await sync(), "updated");
+  results.length = 0;
+  assert.equal(await sync(), "closed");
+  assert.equal(writes[2].issue_number, 2);
+  assert.equal(writes.length, 3);
+  assert.doesNotMatch(JSON.stringify(writes), /private-data/);
+  results.push({ level: "bad" });
+  await assert.rejects(sync(), /severity/);
 });

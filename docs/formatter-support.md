@@ -4,7 +4,7 @@ This document describes the formatter capabilities registered in Cleanser's curr
 
 ## Supported file extensions
 
-Cleanser currently accepts these 33 extensions for formatting:
+The following extensions use Prettier or a bundled Prettier plugin:
 
 | Language or format | Extensions                              | Formatter                                   |
 | ------------------ | --------------------------------------- | ------------------------------------------- |
@@ -32,6 +32,26 @@ Cleanser currently accepts these 33 extensions for formatting:
 | PHP                | `.php`                                  | `@prettier/plugin-php`                      |
 
 The accepted-extension registry is maintained in `src/cleaner.js`. Plugin-backed parsers are registered there explicitly. The other listed extensions are passed to Prettier using the file path so that Prettier can select its built-in parser.
+
+## Grammar-based whitespace cleanup
+
+| Language | Extensions                    |
+| -------- | ----------------------------- |
+| Python   | `.py`                         |
+| C        | `.c`                          |
+| C++      | `.cpp`, `.cc`, `.cxx`, `.hpp` |
+| Rust     | `.rs`                         |
+| C#       | `.cs`                         |
+| Go       | `.go`                         |
+| Ruby     | `.rb`                         |
+| Swift    | `.swift`                      |
+| Kotlin   | `.kt`                         |
+| Dart     | `.dart`                       |
+| Lua 5.3  | `.lua`                        |
+
+These languages use conservative whole-file trailing-space cleanup. Parsed tokens and positions are checked again after cleanup, or the parsed tree is compared for Lua. Invalid inputs are refused. There is no reindentation, range editing, compiler invocation, or general type checking for these languages. They are included in new configurations. Existing explicit include lists must add the desired globs.
+
+The local parser also supplies syntax diagnostics, named declarations and literal-condition findings for the table above plus Java and PHP. It has a 2 MiB input limit per source file. Grammar versions may reject newer syntax. Java and PHP retain their original Prettier formatting paths. The JavaScript and TypeScript engine has broader analysis coverage.
 
 ## Formatting versus semantic analysis
 

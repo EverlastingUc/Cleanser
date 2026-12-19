@@ -1,3 +1,5 @@
+import { allowsRuleFix } from "./approval-policy.js";
+import { loadConfig } from "./config.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -174,7 +176,7 @@ export async function previewProjectSafeFixes({
     throwIfAborted(signal);
     const source = sourceByRelativePath.get(relativePath);
     const absolutePath = resolveProjectPath(absoluteRoot, relativePath);
-    const plan = createSafeFixPlan(source, absolutePath, fileFindings);
+    const plan = createSafeFixPlan(source, absolutePath, fileFindings, config);
     const updatedSource =
       plan.fixes.length > 0 ? applySafeFixPlan(source, plan) : source;
     files.push({
@@ -276,6 +278,18 @@ export async function applyProjectSafeFixes({
 
   return io.withProjectWriteLock(absoluteRoot, async () => {
     throwIfAborted(signal);
+    async function recheckPolicy(file) {
+      const latest = config._root ? await loadConfig(absoluteRoot) : config;
+      if (
+        !latest.enabled ||
+        !isIncludedPath(file.filePath, latest) ||
+        file.plan.fixes.some((fix) => !allowsRuleFix(latest, fix.ruleId))
+      )
+        throw new Error(
+          "Refactoring blocked by current configuration or rule approval policy: " +
+            file.filePath,
+        );
+    }
     const prepared = [];
 
     for (const file of plan.files) {
@@ -303,6 +317,7 @@ export async function applyProjectSafeFixes({
           `Refactoring plan is stale for "${relativePath}". Re-run preview; no files were changed.`,
         );
       }
+      await recheckPolicy(file);
       const updated = applySafeFixPlan(original, file.plan);
       if (sha256(updated) !== file.updatedHash) {
         throw new Error(
@@ -344,7 +359,22 @@ export async function applyProjectSafeFixes({
             `File changed after preview: "${item.relativePath}". The newer content was preserved.`,
           );
         }
-        await io.writeAtomically(item.filePath, item.updated, item.mode);
+        await recheckPolicy(
+          plan.files.find((f) => f.filePath === item.relativePath),
+        );
+        await io.writeAtomically(
+          item.filePath,
+          item.updated,
+          item.mode,
+          async () => {
+            if (
+              !(await io.isSafeProjectFile(absoluteRoot, item.filePath)) ||
+              (await io.readFile(item.filePath)) !== item.original
+            )
+              throw new Error("Source changed before replacement.");
+            return true;
+          },
+        );
         written.push(item);
       }
     } catch (error) {

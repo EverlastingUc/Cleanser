@@ -42,4 +42,4 @@ The included `.kv` example compares parsed ordered key/value entries, rejects ma
 
 Adapters are ordinary JavaScript callbacks running in the host process; they are not sandboxed. Only load adapter code and dependencies that you trust. Keep formatting and verification deterministic and free of side effects.
 
-The current API does not connect custom adapters to the built-in CLI, automatically discover adapter packages, install dependencies, or provide a marketplace or version manager. A project must import and invoke the adapter API explicitly.
+For an explicitly trusted, default-export adapter, use `cleanser adapter example.kv --trust-adapter=tools/kv.mjs`. Include the target glob in your configuration. This command returns a verified diff and does not write the file. It does not automatically discover adapters or install dependencies. The module executes in the CLI process with the user's permissions.

@@ -182,6 +182,20 @@ function isSupported(document) {
     ".psd1",
     ".java",
     ".php",
+    ".py",
+    ".c",
+    ".cpp",
+    ".cc",
+    ".cxx",
+    ".hpp",
+    ".rs",
+    ".cs",
+    ".go",
+    ".rb",
+    ".swift",
+    ".kt",
+    ".dart",
+    ".lua",
   ].includes(path.extname(document.fileName).toLowerCase());
 }
 
@@ -589,6 +603,28 @@ async function activate(context) {
       );
     },
   );
+  async function fixConfig(document) {
+    const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
+    if (!root || !(await modules.isSafeProjectFile(root, document.fileName)))
+      return;
+    const config = await modules.loadConfig(root);
+    if (
+      config.enabled &&
+      modules.isIncludedPath(path.relative(root, document.fileName), config)
+    )
+      return config;
+  }
+  async function stillAllowed(document, plan) {
+    const config = await fixConfig(document);
+    return (
+      config &&
+      plan.fixes.every(
+        (fix) =>
+          config.rule_approvals === undefined ||
+          config.rule_approvals[fix.ruleId] === "APPROVE",
+      )
+    );
+  }
   const applyQuickFixCommand = vscode.commands.registerCommand(
     "cleanser.applyQuickFix",
     async (
@@ -632,9 +668,14 @@ async function activate(context) {
         return;
       }
 
-      const plan = modules.createSafeFixPlan(source, document.fileName, [
-        { ruleId, start, end },
-      ]);
+      const config = await fixConfig(document);
+      if (!config) return;
+      const plan = modules.createSafeFixPlan(
+        source,
+        document.fileName,
+        [{ ruleId, start, end }],
+        config,
+      );
       if (plan.fixes.length !== 1 || plan.conflicts.length > 0) {
         const reason =
           plan.assessments[0]?.reason ??
@@ -682,6 +723,7 @@ async function activate(context) {
         await vscode.workspace.fs.readFile(document.uri),
       );
       if (
+        !(await stillAllowed(document, plan)) ||
         document.version !== expectedVersion ||
         document.isDirty ||
         document.getText() !== source ||
@@ -976,6 +1018,7 @@ async function activate(context) {
           source,
           document.fileName,
           findings.filter((finding) => finding.filePath === normalized),
+          config,
         );
         const manualAssessments = plan.assessments.filter(
           (assessment) => !assessment.fixable,
@@ -1043,7 +1086,9 @@ async function activate(context) {
         if (
           document.version !== version ||
           document.isDirty ||
-          currentDiskSource !== source
+          currentDiskSource !== source ||
+          !(await stillAllowed(document, plan)) ||
+          document.version !== version
         ) {
           void vscode.window.showInformationMessage(
             "Cleanser: the file changed while the preview was open. No fixes were applied; run the command again.",

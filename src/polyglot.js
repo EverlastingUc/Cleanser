@@ -1,0 +1,350 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+
+export const grammars = Object.freeze({
+  ".py": "python",
+  ".c": "c",
+  ".cpp": "cpp",
+  ".cc": "cpp",
+  ".cxx": "cpp",
+  ".hpp": "cpp",
+  ".rs": "rust",
+  ".cs": "c_sharp",
+  ".go": "go",
+  ".rb": "ruby",
+  ".swift": "swift",
+  ".kt": "kotlin",
+  ".dart": "dart",
+  ".lua": "lua",
+  ".java": "java",
+  ".php": "php",
+});
+export const cleanupExtensions = Object.keys(grammars).filter(
+  (ext) => ![".java", ".php"].includes(ext),
+);
+const require = createRequire(import.meta.url);
+const languages = new Map();
+let runtime;
+async function parserFor(name) {
+  runtime ??= import("cleanser-parser").then(async (mod) => {
+    await mod.Parser.init();
+    return mod;
+  });
+  const { Parser, Language } = await runtime;
+  if (!languages.has(name)) {
+    const pkg = ["kotlin"].includes(name)
+      ? "tree-sitter-wasms"
+      : "@repomix/tree-sitter-wasms";
+    const location = require.resolve(
+      pkg + "/out/tree-sitter-" + name + ".wasm",
+    );
+    languages.set(name, Language.load(location));
+  }
+  const language = await languages.get(name);
+  const parser = new Parser();
+  parser.setLanguage(language);
+  return parser;
+}
+
+const declarations = new Set([
+  "function_definition",
+  "function_item",
+  "function_declaration",
+  "function_signature",
+  "method",
+  "method_declaration",
+  "function_definition_statement",
+  "class_declaration",
+  "class_definition",
+  "struct_item",
+  "class",
+  "interface_declaration",
+  "enum_declaration",
+  "struct_specifier",
+]);
+function declarationName(node) {
+  let name = node.childForFieldName("name");
+  if (!name && node.type === "function_definition") {
+    name = node.childForFieldName("declarator");
+    while (name?.childForFieldName("declarator"))
+      name = name.childForFieldName("declarator");
+  }
+  if (!name && node.type === "function_declaration")
+    name = node.namedChildren.find((n) => n.type === "simple_identifier");
+  return name;
+}
+function literalCondition(node, language) {
+  let condition = node.childForFieldName("condition");
+  if (!condition && ["kotlin", "dart"].includes(language))
+    condition = node.firstNamedChild;
+  while (
+    condition &&
+    ["parenthesized_expression", "condition_clause", "condition"].includes(
+      condition.type,
+    ) &&
+    condition.namedChildCount === 1
+  )
+    condition = condition.firstNamedChild;
+  if (!condition) return;
+  if (
+    ["true", "false", "boolean_literal", "boolean"].includes(condition.type) ||
+    (["c", "cpp"].includes(language) &&
+      condition.type === "number_literal" &&
+      /^[01]$/.test(condition.text))
+  )
+    return condition;
+}
+function position(node) {
+  return {
+    start: node.startIndex,
+    end: node.endIndex,
+    line: node.startPosition.row + 1,
+    column: node.startPosition.column + 1,
+  };
+}
+// Use a cursor to avoid recursion on deeply nested user input.
+function inspect(tree, cleanup, filePath, language) {
+  const root = tree.rootNode;
+  const findings = [],
+    symbols = [],
+    tokens = [],
+    protectedLines = new Set();
+  const cursor = tree.walk();
+  try {
+    do {
+      const node = cursor.currentNode;
+      if (node.isError || node.isMissing) {
+        findings.push({
+          filePath,
+          ruleId: "syntax-error",
+          severity: "error",
+          message: "Invalid or incomplete " + language + " syntax.",
+          ...position(node),
+        });
+        break;
+      }
+      if (!root.hasError) {
+        if (declarations.has(node.type)) {
+          const name = declarationName(node);
+          if (name)
+            symbols.push({
+              name: name.text,
+              kind: node.type,
+              ...position(name),
+            });
+        }
+        if (
+          [
+            "if_statement",
+            "if_expression",
+            "if",
+            "while_statement",
+            "while",
+          ].includes(node.type)
+        ) {
+          const condition = literalCondition(node, language);
+          if (condition)
+            findings.push({
+              filePath,
+              ruleId: "constant-condition",
+              severity: "info",
+              message:
+                "A literal condition fixes the branch outcome. Review whether this is intentional.",
+              ...position(condition),
+            });
+        }
+        if (cleanup && node.childCount === 0) {
+          tokens.push([
+            node.type,
+            node.startPosition.row,
+            node.startPosition.column,
+            node.text,
+          ]);
+        }
+        if (
+          cleanup &&
+          /string|comment|heredoc|regex|preproc|interpolation|raw_text|macro|data_section/.test(
+            node.type,
+          )
+        ) {
+          for (
+            let line = node.startPosition.row;
+            line <= node.endPosition.row;
+            line++
+          )
+            protectedLines.add(line);
+        }
+      }
+      if (cursor.gotoFirstChild()) continue;
+      while (!cursor.gotoNextSibling()) {
+        if (!cursor.gotoParent())
+          return { findings, symbols, tokens, protectedLines };
+      }
+    } while (true);
+  } finally {
+    cursor.delete();
+  }
+  return { findings, symbols: [], tokens: [], protectedLines };
+}
+
+export async function inspectLanguage(source, filePath, options = {}) {
+  const language = grammars[path.extname(filePath).toLowerCase()];
+  if (!language) throw new Error("Unsupported grammar: " + filePath);
+  if (Buffer.byteLength(source) > 2 * 1024 * 1024) {
+    const message = "Language parser limit exceeded (2 MiB).";
+    if (options.cleanup) throw new Error(message);
+    return {
+      filePath,
+      language,
+      symbols: [],
+      findings: [
+        {
+          filePath,
+          ruleId: "analysis-limit",
+          message,
+          severity: "warning",
+          start: 0,
+          end: 0,
+          line: 1,
+          column: 1,
+        },
+      ],
+    };
+  }
+  if (language === "lua") return inspectLua(source, filePath, options);
+  const parser = await parserFor(language);
+  function read(text) {
+    const tree = parser.parse(text);
+    if (!tree) throw new Error("Language parsing failed.");
+    try {
+      return inspect(tree, options.cleanup, filePath, language);
+    } finally {
+      tree.delete();
+    }
+  }
+  try {
+    const before = read(source);
+    const result = {
+      language,
+      filePath,
+      findings: before.findings,
+      symbols: before.symbols,
+    };
+    if (!options.cleanup) return result;
+    if (before.findings.some((f) => f.severity === "error"))
+      throw new Error("Cannot format invalid " + language + " syntax.");
+    if (
+      /\r(?!\n)/.test(source) ||
+      (language === "ruby" && /^__END__\r?$/m.test(source))
+    )
+      return { ...result, formatted: source };
+    // Never join lines, change indentation, or touch literal/comment contents.
+    let line = 0;
+    const formatted = source.replace(/[^\r\n]*(?:\r\n|\n|\r|$)/g, (part) => {
+      if (
+        before.protectedLines.has(line++) ||
+        /(?:\\|\?\?\/)[ \t]+(?:\r?\n|\r)?$/.test(part)
+      )
+        return part;
+      const end = part.match(/(?:\r\n|\r|\n)$/)?.[0] ?? "";
+      const lineText = part.slice(0, part.length - end.length);
+      let n = lineText.length;
+      while (n && [" ", "\t"].includes(lineText[n - 1])) n--;
+      return lineText.slice(0, n) + end;
+    });
+    if (source !== formatted) {
+      const after = read(formatted);
+      if (
+        after.findings.some((f) => f.severity === "error") ||
+        JSON.stringify(before.tokens) !== JSON.stringify(after.tokens)
+      )
+        throw new Error("Cleanup changed parsed tokens or positions.");
+    }
+    return { ...result, formatted };
+  } finally {
+    parser.delete();
+  }
+}
+
+function inspectLua(source, filePath, options) {
+  const lua = require("luaparse");
+  const result = { filePath, language: "lua", symbols: [], findings: [] };
+  const ranges = [];
+  function parse(text, collect) {
+    return lua.parse(text, {
+      luaVersion: "5.3",
+      locations: collect,
+      ranges: collect,
+      comments: true,
+      onCreateNode(node) {
+        if (!collect) return;
+        const pos = (n) => ({
+          start: n.range[0],
+          end: n.range[1],
+          line: n.loc.start.line,
+          column: n.loc.start.column + 1,
+        });
+        if (node.type === "FunctionDeclaration" && node.identifier) {
+          const id = node.identifier;
+          result.symbols.push({
+            name: text.slice(...id.range),
+            kind: node.type,
+            ...pos(id),
+          });
+        }
+        if (node.condition?.type === "BooleanLiteral")
+          result.findings.push({
+            filePath,
+            ruleId: "constant-condition",
+            severity: "info",
+            message: "Literal boolean condition.",
+            ...pos(node.condition),
+          });
+        if (["StringLiteral", "Comment"].includes(node.type))
+          ranges.push(node.range);
+      },
+    });
+  }
+  try {
+    parse(source, true);
+  } catch (error) {
+    if (options.cleanup || !(error instanceof SyntaxError)) throw error;
+    return {
+      ...result,
+      symbols: [],
+      findings: [
+        {
+          filePath,
+          ruleId: "syntax-error",
+          severity: "error",
+          message: "Invalid Lua syntax.",
+          line: error.line ?? 1,
+          column: (error.column ?? 0) + 1,
+          start: error.index ?? 0,
+          end: error.index ?? 0,
+        },
+      ],
+    };
+  }
+  if (options.cleanup) {
+    let i = 0;
+    ranges.sort((a, b) => a[0] - b[0]);
+    const formatted = source.replace(/[^\r\n]+/g, (line, start) => {
+      const trimmed = line.trimEnd();
+      if (!/^[ \t]*$/.test(line.slice(trimmed.length))) return line;
+      const offset = start + trimmed.length;
+      while (i < ranges.length && ranges[i][1] <= offset) i++;
+      return i < ranges.length && ranges[i][0] < start + line.length
+        ? line
+        : trimmed;
+    });
+    if (
+      formatted !== source &&
+      JSON.stringify(parse(source, false)) !==
+        JSON.stringify(parse(formatted, false))
+    )
+      throw new Error("Lua syntax tree changed.");
+    result.formatted = formatted;
+  }
+  return result;
+}

@@ -1,6 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { collectProjectFiles, formatSource } from "./cleaner.js";
+import {
+  collectProjectFiles,
+  formatSource,
+  resolveFileConfig,
+} from "./cleaner.js";
 import { compareCompilerOutput } from "./compiler-compare.js";
 
 function compareText(left, right) {
@@ -26,8 +30,16 @@ export async function verifyDeterministicFormatting({
       .join("/");
     try {
       const source = await fs.readFile(absolutePath, "utf8");
-      const first = await formatSource(source, absolutePath, config);
-      const second = await formatSource(source, absolutePath, config);
+      const first = await formatSource(
+        source,
+        absolutePath,
+        resolveFileConfig(config, filePath),
+      );
+      const second = await formatSource(
+        source,
+        absolutePath,
+        resolveFileConfig(config, filePath),
+      );
       const result = {
         filePath,
         status: first === second ? "deterministic" : "nondeterministic",

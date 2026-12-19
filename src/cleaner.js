@@ -1,3 +1,4 @@
+import { cleanupExtensions, inspectLanguage } from "./polyglot.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createCleanupHistoryRun } from "./cleanup-history.js";
 import fs from "node:fs/promises";
@@ -29,6 +30,7 @@ function loadDefaultPlugin(importer) {
 }
 
 const SUPPORTED_EXTENSIONS = new Set([
+  ...cleanupExtensions,
   ".js",
   ".jsx",
   ".ts",
@@ -1182,6 +1184,12 @@ export async function formatSource(source, filePath, config, range) {
       `Unsupported file type "${extension || "(no extension)"}". Supported: ${[...SUPPORTED_EXTENSIONS].join(", ")}.`,
     );
   }
+  if (cleanupExtensions.includes(extension)) {
+    if (range !== undefined)
+      throw new Error("Range formatting is unavailable for " + extension);
+    return (await inspectLanguage(source, filePath, { cleanup: true }))
+      .formatted;
+  }
   const options = await prettierOptions(config, filePath, source);
   if (range !== undefined) {
     if (
@@ -1221,6 +1229,20 @@ export async function compareAstEquivalence(
   }
   assertConfig(config);
 
+  if (cleanupExtensions.includes(path.extname(filePath).toLowerCase())) {
+    const verified = await inspectLanguage(original, filePath, {
+      cleanup: true,
+    });
+    const equivalent =
+      formatted === original || verified.formatted === formatted;
+    return {
+      equivalent,
+      method: "tree-sitter-token-positions",
+      difference: equivalent
+        ? undefined
+        : "Output differs from verified whitespace cleanup.",
+    };
+  }
   if (path.extname(filePath).toLowerCase() === ".sql") {
     const tokenDifference = findSqlTokenDifference(original, formatted);
     if (tokenDifference) {

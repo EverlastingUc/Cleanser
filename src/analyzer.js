@@ -1,3 +1,6 @@
+import { allowsRuleFix } from "./approval-policy.js";
+import { parseSyntax } from "./ast-cache.js";
+import { grammars, inspectLanguage } from "./polyglot.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { builtinModules } from "node:module";
@@ -17,6 +20,11 @@ const BUILTIN_MODULES = new Set(
 );
 
 const RULES = Object.freeze([
+  {
+    id: "analysis-limit",
+    description: "A configured file exceeds a parser resource limit.",
+    severity: "warning",
+  },
   {
     id: "syntax-error",
     severity: "error",
@@ -609,13 +617,7 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   ) {
     return undefined;
   }
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    scriptKind(filePath),
-  );
+  const sourceFile = parseSyntax(filePath, source, scriptKind(filePath));
   if (sourceFile.parseDiagnostics.length > 0) return undefined;
   let candidate;
   function visit(node) {
@@ -1119,7 +1121,7 @@ function quickFixesOverlap(left, right) {
  * later source change invalidates the complete plan rather than risking stale
  * offsets being applied to unrelated text.
  */
-export function createSafeFixPlan(source, filePath, findings) {
+export function createSafeFixPlan(source, filePath, findings, config = {}) {
   if (typeof source !== "string") {
     throw new TypeError("Source code must be a string.");
   }
@@ -1156,6 +1158,17 @@ export function createSafeFixPlan(source, filePath, findings) {
   const candidates = [];
   const seen = new Map();
   for (const [assessmentIndex, finding] of findings.entries()) {
+    if (!allowsRuleFix(config, finding.ruleId)) {
+      plan.assessments.push({
+        ruleId: finding.ruleId,
+        start: finding.start,
+        end: finding.end,
+        fixable: false,
+        confidence: "LOW",
+        reason: "Automatic edit blocked by rule approval policy.",
+      });
+      continue;
+    }
     const assessment = evaluateSafeQuickFix(
       source,
       filePath,
@@ -2271,13 +2284,7 @@ export function inspectSourceMetrics(source, filePath = "source.ts") {
     throw new TypeError("A source file path is required.");
   }
 
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    scriptKind(filePath),
-  );
+  const sourceFile = parseSyntax(filePath, source, scriptKind(filePath));
   if (sourceFile.parseDiagnostics.length > 0) {
     const message = ts.flattenDiagnosticMessageText(
       sourceFile.parseDiagnostics[0].messageText,
@@ -3952,17 +3959,28 @@ export async function analyzeProject({
     changedFiles === undefined
       ? undefined
       : new Set(changedFiles.map((filePath) => filePath.replace(/\\/g, "/")));
-  const candidates = (await collectProjectFiles(absoluteRoot, config)).filter(
+  const selected = (await collectProjectFiles(absoluteRoot, config)).filter(
     (filePath) =>
-      ANALYZABLE_EXTENSIONS.has(path.extname(filePath).toLowerCase()) &&
-      (!changedPathSet ||
-        changedPathSet.has(
-          path.relative(absoluteRoot, filePath).split(path.sep).join("/"),
-        )),
+      !changedPathSet ||
+      changedPathSet.has(
+        path.relative(absoluteRoot, filePath).split(path.sep).join("/"),
+      ),
   );
   const files = [];
-  for (const filePath of candidates) {
-    if (await isSafeProjectFile(absoluteRoot, filePath)) files.push(filePath);
+  const extraFindings = [];
+  for (const filePath of selected) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (!(await isSafeProjectFile(absoluteRoot, filePath))) continue;
+    if (ANALYZABLE_EXTENSIONS.has(ext)) files.push(filePath);
+    else if (grammars[ext]) {
+      const relative = path
+        .relative(absoluteRoot, filePath)
+        .split(path.sep)
+        .join("/");
+      const source =
+        sourceOverrides?.get(filePath) ?? (await readCachedText(filePath));
+      extraFindings.push(...(await inspectLanguage(source, relative)).findings);
+    }
   }
   const sourceByPath = new Map();
   for (const filePath of files) {
@@ -4032,7 +4050,7 @@ export async function analyzeProject({
     ...program.getSyntacticDiagnostics(sourceFile),
     ...program.getSemanticDiagnostics(sourceFile),
   ]);
-  const findings = [];
+  const findings = extraFindings;
 
   for (const sourceFile of sourceFiles) {
     analyzeComments(sourceFile, absoluteRoot, findings);
@@ -4064,6 +4082,7 @@ export async function analyzeProject({
 
   const dependencyGraph = await buildDependencyGraph({
     root: absoluteRoot,
+    sourceOverrides: sourceByPath,
     config,
   });
   for (const brokenImport of dependencyGraph.brokenImports) {

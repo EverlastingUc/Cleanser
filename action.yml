@@ -21,6 +21,10 @@ inputs:
     description: Code-scanning category used to identify Cleanser results.
     required: false
     default: "cleanser"
+  publish-issue:
+    description: Maintain a bot-owned findings summary issue on default-branch pushes.
+    required: false
+    default: "false"
   publish-pr-comment:
     description: Publish or update a Cleanser report comment on pull requests.
     required: false
@@ -48,7 +52,7 @@ runs:
       run: node "$CLEANSER_ACTION_PATH/src/cli.js" check
     - name: Generate Cleanser SARIF report
       id: sarif
-      if: inputs.upload-sarif == 'true' || inputs.fail-on-findings == 'true'
+      if: inputs.upload-sarif == 'true' || inputs.fail-on-findings == 'true' || inputs.publish-issue == 'true'
       shell: bash
       working-directory: ${{ inputs.project-directory }}
       env:
@@ -110,6 +114,19 @@ runs:
           core.info(
             `${result.updated ? "Updated" : "Created"} Cleanser pull request report comment ${result.commentId}.`,
           );
+    - name: Sync aggregate findings issue
+      if: inputs.publish-issue == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/github-script@v8
+      env:
+        CLEANSER_ACTION_PATH: ${{ github.action_path }}
+        REPORT_FILE: ${{ steps.sarif.outputs.file }}
+      with:
+        github-token: ${{ github.token }}
+        script: |
+          const fs = require("node:fs");
+          const { syncFindingIssue } = require(process.env.CLEANSER_ACTION_PATH + "/scripts/finding-issue.cjs");
+          const report = JSON.parse(fs.readFileSync(process.env.REPORT_FILE, "utf8"));
+          core.info(await syncFindingIssue({ github, ...context.repo, report }));
     - name: Fail when analyzer findings exist
       if: inputs.fail-on-findings == 'true' && steps.sarif.outputs.has-findings == 'true'
       shell: bash

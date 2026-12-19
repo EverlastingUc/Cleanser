@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   collectProjectFiles,
+  resolveFileConfig,
   withProjectWriteLock,
   formatSource,
   writeAtomically,
@@ -90,7 +91,11 @@ async function runFormatSnapshotOperation({
       .join("/");
     const source = await fs.readFile(absolutePath, "utf8");
     actualFiles[filePath] = hashSource(
-      await formatSource(source, absolutePath, config),
+      await formatSource(
+        source,
+        absolutePath,
+        resolveFileConfig(config, filePath),
+      ),
     );
   }
   const sortedFiles = Object.fromEntries(

@@ -1,4 +1,17 @@
-# Cleanser Feature Verification — Step 2
+# Cleanser feature verification
+
+## Current catalogue
+
+| Status      | Count |
+| ----------- | ----: |
+| Implemented |   215 |
+| Partial     |   122 |
+| Planned     |     0 |
+| Duplicate   |     4 |
+
+The 337 unique features include 122 incomplete entries. The latest changes add scoped language checks, symbol relationships, recovery controls, rule policy, CLI extensions, issue reporting, metrics workers, syntax caching and trend storage. The [usage guide](docs/analysis-and-recovery.md) describes these limits. Catalogue labels summarize scope and do not establish independent runtime verification of every feature. The historical CI results below refer to earlier revisions.
+
+## Historical Step 2 reconciliation
 
 **Step 2 outcome: COMPLETE (static feature-to-source/test reconciliation).**
 
@@ -10,7 +23,7 @@ This pass reconciles every canonical catalogue entry with the implementation are
 - Catalogue: `feature-catalogue.json`
 - Feature-level evidence register: [`FEATURE-VERIFICATION.json`](./FEATURE-VERIFICATION.json)
 
-## 1. Reconciled catalogue inventory
+## 1. Historical Step 2 inventory
 
 The catalogue contains 341 numbered entries, of which 337 are canonical features and 4 are explicitly marked duplicates.
 

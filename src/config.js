@@ -58,6 +58,20 @@ export const DEFAULT_CONFIG = deepFreeze({
       "**/*.psd1",
       "**/*.java",
       "**/*.php",
+      "**/*.py",
+      "**/*.c",
+      "**/*.cpp",
+      "**/*.cc",
+      "**/*.cxx",
+      "**/*.hpp",
+      "**/*.rs",
+      "**/*.cs",
+      "**/*.go",
+      "**/*.rb",
+      "**/*.swift",
+      "**/*.kt",
+      "**/*.dart",
+      "**/*.lua",
     ],
     exclude: [
       "node_modules/**",
@@ -127,6 +141,7 @@ const KEYS = {
     "extends",
     "overrides",
     "approvals",
+    "rule_approvals",
   ],
   files: ["include", "exclude"],
   analysis: ["preset", "rules"],
@@ -434,6 +449,15 @@ function mergeConfigLayers(parent, child) {
     ...child.analysis,
     rules: { ...parent.analysis?.rules, ...child.analysis?.rules },
   };
+  if (
+    parent.rule_approvals !== undefined ||
+    child.rule_approvals !== undefined
+  ) {
+    merged.rule_approvals = {
+      ...parent.rule_approvals,
+      ...child.rule_approvals,
+    };
+  }
   if (parent.approvals !== undefined || child.approvals !== undefined) {
     merged.approvals = { ...parent.approvals, ...child.approvals };
   }
@@ -521,6 +545,18 @@ async function readConfigLayer(configPath, projectRoot, ancestry = []) {
         KEYS[section],
         `cleanser.${section}`,
       );
+    }
+  }
+  if (supplied.rule_approvals !== undefined) {
+    assertObject(supplied.rule_approvals, "cleanser.rule_approvals");
+    const ids = new Set(listRules().map((rule) => rule.id));
+    for (const [id, decision] of Object.entries(supplied.rule_approvals)) {
+      if (!ids.has(id) || !["APPROVE", "DECLINE"].includes(decision))
+        throw new Error(
+          "Invalid rule approval: " +
+            id +
+            ". Expected a known rule and APPROVE or DECLINE.",
+        );
     }
   }
   if (supplied.approvals !== undefined) {

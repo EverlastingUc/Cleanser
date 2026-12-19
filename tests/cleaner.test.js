@@ -744,7 +744,7 @@ test("preserves CRLF line endings when configured to preserve", async () => {
 
 test("rejects unsupported source extensions", async () => {
   await assert.rejects(
-    formatSource("print('hello')", "script.py", config),
+    formatSource("print('hello')", "script.unknown", config),
     /Unsupported file type/,
   );
 });
