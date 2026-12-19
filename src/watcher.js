@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { CONFIG_FILE, getConfigFile, loadConfig } from "./config.js";
 import { cleanProject, collectProjectFiles } from "./cleaner.js";
@@ -62,6 +63,11 @@ export function startWatcher({
   let disposed = false;
   let initialized = false;
   let configReady = true;
+  let diskConfigRequired = Boolean(config._root);
+  let previousConfigSignature;
+  let previousConfigError;
+  const pending = new Set();
+  const ownWrites = new Map();
   let previousConfigFile;
   let previousConfigStamp;
   let previousEditorConfigStamps = new Map();
@@ -103,17 +109,37 @@ export function startWatcher({
           ([filePath, stamp]) =>
             previousEditorConfigStamps.get(filePath) !== stamp,
         );
-      if (initialized && (mainConfigChanged || editorConfigChanged)) {
+      diskConfigRequired ||= Boolean(currentConfigFile);
+      // Reload inherited settings too, even if the top-level file is unchanged.
+      if (diskConfigRequired) {
         try {
-          activeConfig = await loadConfig(absoluteRoot);
+          const latest = await loadConfig(absoluteRoot);
+          const signature = JSON.stringify(latest);
+          if (
+            initialized &&
+            (mainConfigChanged ||
+              editorConfigChanged ||
+              signature !== previousConfigSignature ||
+              !configReady)
+          ) {
+            emit(onEvent, {
+              type: "config-reloaded",
+              configFile:
+                editorConfigChanged && !mainConfigChanged
+                  ? ".editorconfig"
+                  : currentConfigFile,
+            });
+          }
+          activeConfig = latest;
+          previousConfigSignature = signature;
           configReady = true;
-          emit(onEvent, {
-            type: "config-reloaded",
-            configFile: mainConfigChanged ? currentConfigFile : ".editorconfig",
-          });
+          previousConfigError = undefined;
         } catch (error) {
           configReady = false;
-          emit(onEvent, { type: "error", message: error.message });
+          if (previousConfigError !== error.message) {
+            emit(onEvent, { type: "error", message: error.message });
+          }
+          previousConfigError = error.message;
         }
       }
 
@@ -146,17 +172,56 @@ export function startWatcher({
       initialized = true;
       if (firstPoll) emit(onEvent, { type: "ready" });
 
-      if (configReady && changedFiles.length > 0) {
+      for (const file of changedFiles) {
+        const ownHash = ownWrites.get(file);
+        ownWrites.delete(file);
+        if (ownHash) {
+          const bytes = await fs
+            .readFile(path.join(absoluteRoot, file))
+            .catch((error) => {
+              if (error.code === "ENOENT") return undefined;
+              throw error;
+            });
+          if (
+            bytes &&
+            createHash("sha256").update(bytes).digest("hex") === ownHash
+          )
+            continue;
+        }
+        pending.add(file);
+      }
+      for (const file of ownWrites.keys()) {
+        if (!currentFiles.has(file)) ownWrites.delete(file);
+      }
+      for (const file of pending) {
+        if (!currentFiles.has(file)) pending.delete(file);
+      }
+      if (configReady && pending.size > 0) {
         if (disposed) return;
+        const batch = [...pending];
         const results = await cleanProject({
           root: absoluteRoot,
           config: activeConfig,
           write: !checkOnly,
-          changedFiles,
+          changedFiles: batch,
+          automatic: true,
+          refreshConfig: diskConfigRequired
+            ? () => loadConfig(absoluteRoot)
+            : undefined,
           signal: controller.signal,
         });
+        for (const file of batch) pending.delete(file);
         if (!disposed) {
           for (const result of results) {
+            if (result.formattedHash) {
+              ownWrites.set(
+                path
+                  .relative(absoluteRoot, result.filePath)
+                  .split(path.sep)
+                  .join("/"),
+                result.formattedHash,
+              );
+            }
             if (
               result.status === "cleaned" ||
               result.status === "would-clean"
@@ -182,6 +247,7 @@ export function startWatcher({
         }
       }
     } catch (error) {
+      if (!error.message.includes("holds .cleanser.lock")) pending.clear();
       if (!disposed) emit(onEvent, { type: "error", message: error.message });
     } finally {
       if (!disposed) {

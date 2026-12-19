@@ -1220,7 +1220,7 @@
       "name": "Per-file approval",
       "category": "Advanced Safety System",
       "status": "Implemented",
-      "notes": "Interactive approvals apply independently per file. Declined files are not backed up or written; approved files retain transactional rollback protections."
+      "notes": "Interactive approvals and optional persisted APPROVE/DECLINE decisions apply independently per file. Automatic watcher writes require approval when the policy is enabled; unlisted files are skipped. Explicit manual cleanup retains its existing authorization behavior."
     },
     {
       "id": 175,
@@ -1864,7 +1864,7 @@
       "name": "watch command",
       "category": "CLI Experience",
       "status": "Implemented",
-      "notes": "watch polls included-file metadata, formats only changed files with backups, and supports read-only --check mode."
+      "notes": "watch polls included-file metadata, reloads file approvals and inherited config, formats eligible changed files with backups, and supports read-only --check mode."
     },
     {
       "id": 267,

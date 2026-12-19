@@ -1,0 +1,262 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { loadConfig } from "../src/config.js";
+import { approvalStatus } from "../src/approval-policy.js";
+import { setFileApproval, listFileApprovals } from "../src/approvals.js";
+import { cleanProject } from "../src/cleaner.js";
+import { startWatcher } from "../src/watcher.js";
+
+const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+const exec = promisify(execFile);
+const raw = "const value=1";
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function project(t, config = "cleanser:\n  approvals: {}\n") {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-approval-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, ".cleanser.clns"), config);
+  return root;
+}
+
+async function until(predicate) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await delay(30);
+  }
+  assert.fail("Timed out waiting for approval watcher event.");
+}
+
+test("approval policy is opt-in, validates literal paths and merges inherited settings", async (t) => {
+  const root = await project(
+    t,
+    "cleanser:\n  extends: base.yml\n  approvals:\n    ./src/a.js: DECLINE\n",
+  );
+  await fs.writeFile(
+    path.join(root, "base.yml"),
+    "cleanser:\n  approvals:\n    src/a.js: APPROVE\n    b.js: APPROVE\n",
+  );
+  const config = await loadConfig(root);
+  assert.equal(approvalStatus(config, "src/a.js"), "DECLINE");
+  assert.equal(approvalStatus(config, "b.js"), "APPROVE");
+  assert.equal(approvalStatus(config, "c.js"), "UNDECIDED");
+  for (const invalid of [
+    "    a.js: YES",
+    "    ../a.js: APPROVE",
+    "    /a.js: APPROVE",
+    "    C:/a.js: APPROVE",
+    "    '*.js': APPROVE",
+    "    a.js: APPROVE\n    ./a.js: DECLINE",
+  ]) {
+    await fs.writeFile(
+      path.join(root, ".cleanser.clns"),
+      "cleanser:\n  approvals:\n" + invalid + "\n",
+    );
+    await assert.rejects(loadConfig(root), /approval/i);
+  }
+  await fs.writeFile(
+    path.join(root, ".cleanser.clns"),
+    "cleanser:\n  version: 1\n",
+  );
+  assert.equal(approvalStatus(await loadConfig(root), "a.js"), "LEGACY");
+});
+
+test("commands preserve YAML comments, update decisions, and optionally format only the approved file", async (t) => {
+  const root = await project(
+    t,
+    "# Keep comment\ncleanser:\n  trigger: onSave # Keep inline\n",
+  );
+  await fs.writeFile(path.join(root, "a.js"), raw);
+  await fs.writeFile(path.join(root, "b.js"), raw);
+  await exec(process.execPath, [cli, "decline", "b.js"], { cwd: root });
+  await exec(process.execPath, [cli, "approve", "a.js", "--format"], {
+    cwd: root,
+  });
+  assert.notEqual(await fs.readFile(path.join(root, "a.js"), "utf8"), raw);
+  assert.equal(await fs.readFile(path.join(root, "b.js"), "utf8"), raw);
+  const configText = await fs.readFile(
+    path.join(root, ".cleanser.clns"),
+    "utf8",
+  );
+  assert.match(configText, /# Keep comment/);
+  assert.match(configText, /# Keep inline/);
+  const { stdout } = await exec(process.execPath, [cli, "status"], {
+    cwd: root,
+  });
+  assert.match(stdout, /APPROVE  a.js/);
+  assert.match(stdout, /DECLINE  b.js/);
+  await assert.rejects(exec(process.execPath, [cli, "approve"], { cwd: root }));
+  await assert.rejects(setFileApproval(root, "../outside.js", "APPROVE"));
+  await fs.unlink(path.join(root, "a.js"));
+  assert.equal(
+    (await listFileApprovals(root)).find((entry) => entry.file === "a.js")
+      .available,
+    false,
+  );
+});
+
+test("approval commands support JSON and reject links or excluded files", async (t) => {
+  const root = await project(t);
+  await fs.unlink(path.join(root, ".cleanser.clns"));
+  await fs.writeFile(
+    path.join(root, ".cleanser.json"),
+    JSON.stringify({ cleanser: { trigger: "onSave" } }),
+  );
+  await fs.writeFile(path.join(root, "a.js"), raw);
+  await setFileApproval(root, "a.js", "APPROVE");
+  assert.equal(
+    JSON.parse(await fs.readFile(path.join(root, ".cleanser.json"), "utf8"))
+      .cleanser.approvals["a.js"],
+    "APPROVE",
+  );
+  await fs.mkdir(path.join(root, "node_modules"));
+  await fs.writeFile(path.join(root, "node_modules", "hidden.js"), raw);
+  await assert.rejects(
+    setFileApproval(root, "node_modules/hidden.js", "APPROVE"),
+  );
+  if (process.platform !== "win32") {
+    await fs.symlink(path.join(root, "a.js"), path.join(root, "link.js"));
+    await assert.rejects(setFileApproval(root, "link.js", "APPROVE"));
+  }
+});
+
+test("watcher formats approved saves only and reloads terminal decisions without restarting", async (t) => {
+  const root = await project(
+    t,
+    "cleanser:\n  approvals:\n    a.js: APPROVE\n    b.js: DECLINE\n",
+  );
+  const events = [];
+  const watcher = startWatcher({
+    root,
+    config: await loadConfig(root),
+    pollIntervalMs: 50,
+    onEvent: (event) => events.push(event),
+  });
+  try {
+    await until(() => events.some((e) => e.type === "ready"));
+    for (const file of ["a.js", "b.js", "c.js"])
+      await fs.writeFile(path.join(root, file), raw);
+    await until(
+      () =>
+        events.some((e) => e.type === "formatted" && e.filePath === "a.js") &&
+        events.some((e) => e.type === "skipped" && e.filePath === "b.js") &&
+        events.some((e) => e.type === "skipped" && e.filePath === "c.js"),
+    );
+    assert.equal(await fs.readFile(path.join(root, "b.js"), "utf8"), raw);
+    assert.equal(await fs.readFile(path.join(root, "c.js"), "utf8"), raw);
+    await assert.rejects(
+      fs.access(path.join(root, ".cleanser-backups", "b.js")),
+    );
+    await setFileApproval(root, "b.js", "APPROVE");
+    await until(() => events.some((e) => e.type === "config-reloaded"));
+    assert.equal(await fs.readFile(path.join(root, "b.js"), "utf8"), raw);
+    await fs.writeFile(path.join(root, "b.js"), "const value=2");
+    await until(() =>
+      events.some((e) => e.type === "formatted" && e.filePath === "b.js"),
+    );
+    await setFileApproval(root, "a.js", "DECLINE");
+    await fs.writeFile(path.join(root, "a.js"), "const value=3");
+    await until(() =>
+      events.some((e) => e.type === "skipped" && e.filePath === "a.js"),
+    );
+    assert.equal(
+      await fs.readFile(path.join(root, "a.js"), "utf8"),
+      "const value=3",
+    );
+    await fs.writeFile(
+      path.join(root, ".cleanser.clns"),
+      "cleanser:\n  approvals: invalid\n",
+    );
+    await until(() => events.some((e) => e.type === "error"));
+    await fs.writeFile(path.join(root, "b.js"), "const value=4");
+    await delay(200);
+    assert.equal(
+      await fs.readFile(path.join(root, "b.js"), "utf8"),
+      "const value=4",
+    );
+  } finally {
+    watcher.close();
+    await watcher.closed;
+  }
+});
+
+test("automatic write rechecks approval and newer file content before replacement", async (t) => {
+  const root = await project(t, "cleanser:\n  approvals:\n    a.js: APPROVE\n");
+  const file = path.join(root, "a.js");
+  await fs.writeFile(file, raw);
+  const config = await loadConfig(root);
+  let reads = 0;
+  const results = await cleanProject({
+    root,
+    config,
+    automatic: true,
+    refreshConfig: async () => {
+      if (++reads === 2)
+        await fs.writeFile(
+          path.join(root, ".cleanser.clns"),
+          "cleanser:\n  approvals:\n    a.js: DECLINE\n",
+        );
+      return loadConfig(root);
+    },
+  });
+  assert.equal(results[0].status, "skipped");
+  assert.equal(await fs.readFile(file, "utf8"), raw);
+  await fs.writeFile(
+    path.join(root, ".cleanser.clns"),
+    "cleanser:\n  approvals:\n    a.js: APPROVE\n",
+  );
+  reads = 0;
+  const next = await cleanProject({
+    root,
+    config,
+    automatic: true,
+    refreshConfig: async () => {
+      if (++reads === 2) await fs.writeFile(file, "const newer=2");
+      return loadConfig(root);
+    },
+  });
+  assert.equal(next[0].status, "skipped");
+  assert.equal(await fs.readFile(file, "utf8"), "const newer=2");
+});
+
+test("approval watcher check mode never writes, and renamed files need their own approval", async (t) => {
+  const root = await project(t, "cleanser:\n  approvals:\n    a.js: APPROVE\n");
+  const events = [];
+  const watcher = startWatcher({
+    root,
+    config: await loadConfig(root),
+    checkOnly: true,
+    pollIntervalMs: 50,
+    onEvent: (event) => events.push(event),
+  });
+  try {
+    await until(() => events.some((e) => e.type === "ready"));
+    await fs.writeFile(path.join(root, "a.js"), raw);
+    await until(() =>
+      events.some(
+        (e) => e.type === "needs-formatting" && e.filePath === "a.js",
+      ),
+    );
+    assert.equal(await fs.readFile(path.join(root, "a.js"), "utf8"), raw);
+    await fs.rename(path.join(root, "a.js"), path.join(root, "renamed.js"));
+    await until(() =>
+      events.some(
+        (e) =>
+          e.type === "skipped" &&
+          e.filePath === "renamed.js" &&
+          e.message.includes("UNDECIDED"),
+      ),
+    );
+    assert.equal(await fs.readFile(path.join(root, "renamed.js"), "utf8"), raw);
+    await assert.rejects(fs.access(path.join(root, ".cleanser-backups")));
+  } finally {
+    watcher.close();
+    await watcher.closed;
+  }
+});

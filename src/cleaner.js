@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createCleanupHistoryRun } from "./cleanup-history.js";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -7,6 +7,10 @@ import { resolveEditorConfigs } from "./editorconfig.js";
 import { classifyChange, classifyConfidence } from "./risk.js";
 import { assertCleanWorkingTree } from "./git-tools.js";
 import { readCachedText } from "./file-cache.js";
+import {
+  allowsAutomaticFormatting,
+  approvalStatus,
+} from "./approval-policy.js";
 
 let typescriptPromise;
 
@@ -714,7 +718,12 @@ export function isProtectedProjectPath(relativePath, config) {
     normalized
       .split("/")
       .some((segment) =>
-        ["node_modules", ".git", ".cleanser-backups", ".cleanser-history"].includes(segment),
+        [
+          "node_modules",
+          ".git",
+          ".cleanser-backups",
+          ".cleanser-history",
+        ].includes(segment),
       ) ||
     (config?.safety?.protected_paths ?? []).some((pattern) =>
       matchesPattern(normalized, pattern),
@@ -1245,7 +1254,7 @@ export async function compareAstEquivalence(
   };
 }
 
-export async function writeAtomically(filePath, content, mode) {
+export async function writeAtomically(filePath, content, mode, beforeReplace) {
   const temporaryPath = `${filePath}.cleanser-tmp-${randomUUID()}`;
   const permissions = mode & 0o777;
   let temporaryFile;
@@ -1258,7 +1267,12 @@ export async function writeAtomically(filePath, content, mode) {
     await temporaryFile.close();
     temporaryFile = undefined;
 
+    if (beforeReplace && !(await beforeReplace())) {
+      await fs.rm(temporaryPath, { force: true });
+      return false;
+    }
     await fs.rename(temporaryPath, filePath);
+    return true;
   } catch (error) {
     if (temporaryFile) await temporaryFile.close().catch(() => {});
     await fs.rm(temporaryPath, { force: true }).catch(() => {});
@@ -1317,6 +1331,8 @@ async function cleanProjectOperation({
   approveChange,
   signal,
   allowDirty = false,
+  automatic = false,
+  refreshConfig,
 } = {}) {
   assertConfig(config);
   if (typeof write !== "boolean")
@@ -1421,7 +1437,20 @@ async function cleanProjectOperation({
       let outcome;
       try {
         throwIfAborted();
-        if (!(await isSafeProjectFile(absoluteRoot, filePath))) {
+        const relative = path
+          .relative(absoluteRoot, filePath)
+          .split(path.sep)
+          .join("/");
+        if (automatic && !allowsAutomaticFormatting(config, relative)) {
+          outcome = {
+            result: {
+              filePath,
+              status: "skipped",
+              reason: `Approval: ${approvalStatus(config, relative)}`,
+            },
+            progressStatus: "skipped",
+          };
+        } else if (!(await isSafeProjectFile(absoluteRoot, filePath))) {
           outcome = {
             result: {
               filePath,
@@ -1618,7 +1647,45 @@ async function cleanProjectOperation({
           continue;
         }
         try {
-          await writeAtomically(filePath, formatted, mode);
+          const replaced = await writeAtomically(
+            filePath,
+            formatted,
+            mode,
+            async () => {
+              if (automatic && refreshConfig) {
+                const latest = await refreshConfig();
+                const relative = path
+                  .relative(absoluteRoot, filePath)
+                  .split(path.sep)
+                  .join("/");
+                if (
+                  !allowsAutomaticFormatting(latest, relative) ||
+                  !isIncludedPath(relative, latest) ||
+                  JSON.stringify(latest) !== JSON.stringify(config) ||
+                  JSON.stringify(latest._editorConfigs) !==
+                    JSON.stringify(config._editorConfigs)
+                )
+                  return false;
+              }
+              throwIfAborted();
+              return (
+                (await isSafeProjectFile(absoluteRoot, filePath)) &&
+                (await fs.readFile(filePath, "utf8").catch((error) => {
+                  if (error.code === "ENOENT") return undefined;
+                  throw error;
+                })) === original
+              );
+            },
+          );
+          if (!replaced) {
+            results.push({
+              filePath,
+              status: "skipped",
+              reason:
+                "File or configuration changed before replacement; no changes were made.",
+            });
+            continue;
+          }
           written.push(item);
         } catch (error) {
           throw new Error(
@@ -1634,6 +1701,13 @@ async function cleanProjectOperation({
         risk: item.risk,
         confidence: item.confidence,
         verificationMethod: item.verificationMethod,
+        ...(automatic && write
+          ? {
+              formattedHash: createHash("sha256")
+                .update(formatted)
+                .digest("hex"),
+            }
+          : {}),
       });
     }
     throwIfAborted();
@@ -1748,6 +1822,13 @@ export async function withProjectWriteLock(root = process.cwd(), operation) {
 
 export async function cleanProject(options = {}) {
   const { root = process.cwd(), write = true } = options;
-  if (!write) return cleanProjectOperation(options);
-  return withProjectWriteLock(root, () => cleanProjectOperation(options));
+  const run = async () =>
+    cleanProjectOperation({
+      ...options,
+      config: options.refreshConfig
+        ? await options.refreshConfig()
+        : options.config,
+    });
+  if (!write) return run();
+  return withProjectWriteLock(root, run);
 }

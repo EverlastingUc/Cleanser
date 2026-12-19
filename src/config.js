@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
+import { normalizeApprovals } from "./approval-policy.js";
 import { listRules } from "./analyzer.js";
 import { loadEditorConfigs } from "./editorconfig.js";
 
@@ -125,6 +126,7 @@ const KEYS = {
     "safety",
     "extends",
     "overrides",
+    "approvals",
   ],
   files: ["include", "exclude"],
   analysis: ["preset", "rules"],
@@ -432,6 +434,9 @@ function mergeConfigLayers(parent, child) {
     ...child.analysis,
     rules: { ...parent.analysis?.rules, ...child.analysis?.rules },
   };
+  if (parent.approvals !== undefined || child.approvals !== undefined) {
+    merged.approvals = { ...parent.approvals, ...child.approvals };
+  }
   merged.overrides = [...(parent.overrides ?? []), ...(child.overrides ?? [])];
   delete merged.extends;
   return merged;
@@ -517,6 +522,9 @@ async function readConfigLayer(configPath, projectRoot, ancestry = []) {
         `cleanser.${section}`,
       );
     }
+  }
+  if (supplied.approvals !== undefined) {
+    supplied.approvals = normalizeApprovals(supplied.approvals);
   }
   if (supplied.analysis?.rules !== undefined) {
     assertObject(supplied.analysis.rules, "cleanser.analysis.rules");

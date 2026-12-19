@@ -56,6 +56,13 @@ node ./src/cli.js clean
 
 Run `check` first to inspect formatting without writing changes. Review the generated project configuration before running `clean`.
 
+## Automatic formatting with file approvals
+
+Run `cleanser watch` in a terminal to format approved files when they are saved.
+Manage decisions with `cleanser approve <file>`, `cleanser decline <file>` and
+`cleanser status`. See [file approvals](docs/file-approvals.md) for configuration,
+editor behavior and safety details.
+
 ## Development
 
 Run the test suite:

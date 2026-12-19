@@ -28,9 +28,15 @@ import {
   inspectGit,
   listChangedFiles,
 } from "./git-tools.js";
-import { listBackups, restoreBackup, restoreHistorySnapshot } from "./history.js";
+import {
+  listBackups,
+  restoreBackup,
+  restoreHistorySnapshot,
+} from "./history.js";
 import { listCleanupHistory } from "./cleanup-history.js";
 import { startWatcher } from "./watcher.js";
+import { setFileApproval, listFileApprovals } from "./approvals.js";
+import { approvalStatus, normalizeApprovalPath } from "./approval-policy.js";
 import { typecheckProject } from "./typecheck.js";
 import {
   reportProjectMetrics,
@@ -78,6 +84,12 @@ function printVerboseResult(result) {
 }
 
 function printHelp(command) {
+  if (["approve", "decline", "status"].includes(command)) {
+    console.log(
+      "Usage: cleanser approve <file> [--format] | cleanser decline <file> | cleanser status",
+    );
+    return;
+  }
   if (command === "init") {
     console.log(`
 Cleanser ${VERSION} — initialize a project.
@@ -511,6 +523,9 @@ Usage:
   cleanser check      Find files that need formatting (read-only)
   cleanser preview    Show formatting diffs without writing files
   cleanser watch      Format or check files when they change
+  cleanser approve    Enable automatic formatting for a file
+  cleanser decline    Disable automatic formatting for a file
+  cleanser status     List file approval decisions
   cleanser analyze    Report deterministic JS/TS code findings
   cleanser refactor   Preview or explicitly apply safe analyzer refactorings
   cleanser metrics    Report complexity, duplication, and maintainability metrics
@@ -553,6 +568,26 @@ function parseArguments(args) {
         ? "restore"
         : inputCommand;
   const help = options.length === 1 && ["--help", "-h"].includes(options[0]);
+  if (["approve", "decline", "status"].includes(command)) {
+    if (help) return { command, help };
+    const valid =
+      command === "status"
+        ? options.length === 0
+        : Boolean(options[0] && !options[0].startsWith("--")) &&
+          (options.length === 1 ||
+            (command === "approve" &&
+              options.length === 2 &&
+              options[1] === "--format"));
+    if (!valid)
+      throw new Error(
+        `Invalid arguments for cleanser ${command}. Run "cleanser ${command} --help".`,
+      );
+    return {
+      command,
+      approvalFile: options[0],
+      formatApproved: options[1] === "--format",
+    };
+  }
   const supportedOptions =
     command === "clean" || command === "check"
       ? [
@@ -568,7 +603,7 @@ function parseArguments(args) {
         : command === "preview"
           ? ["--changed", "--verbose"]
           : command === "watch"
-            ? ["--check", "--quiet"]
+            ? ["--check", "--quiet", "--verbose"]
             : command === "verify"
               ? ["--format=json", "--compiler"]
               : command === "snapshot"
@@ -656,7 +691,9 @@ function parseArguments(args) {
         (option, index) =>
           (index === 0 && !option.startsWith("--")) ||
           option === "--yes" ||
-          /^--run=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(option) ||
+          /^--run=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+            option,
+          ) ||
           /^--version=(?:original|formatted)$/u.test(option),
       ) &&
       restoreRunOptions.length <= 1 &&
@@ -881,7 +918,7 @@ function parseArguments(args) {
           }
         : {}),
     },
-    watchCheckOnly: command === "watch" && options[0] === "--check",
+    watchCheckOnly: command === "watch" && options.includes("--check"),
     quiet: options.includes("--quiet"),
     ruleId: explainRule ? options[0] : undefined,
     filePath: astFile ? options[0] : undefined,
@@ -889,12 +926,16 @@ function parseArguments(args) {
     gitValue,
     restoreFile: command === "restore" ? options[0] : undefined,
     restoreConfirmed: command === "restore" && options.includes("--yes"),
-    restoreRunId: command === "restore"
-      ? options.find((option) => option.startsWith("--run="))?.slice(6)
-      : undefined,
-    restoreVersion: command === "restore"
-      ? options.find((option) => option.startsWith("--version="))?.slice(10) ?? "original"
-      : "original",
+    restoreRunId:
+      command === "restore"
+        ? options.find((option) => option.startsWith("--run="))?.slice(6)
+        : undefined,
+    restoreVersion:
+      command === "restore"
+        ? (options
+            .find((option) => option.startsWith("--version="))
+            ?.slice(10) ?? "original")
+        : "original",
     historyRuns: command === "history" && options[0] === "--runs",
   };
 }
@@ -1203,6 +1244,46 @@ async function run() {
   }
   if (command === "--version" || command === "-v") {
     console.log(VERSION);
+    return;
+  }
+  if (command === "approve" || command === "decline") {
+    const root = process.cwd();
+    const result = await setFileApproval(
+      root,
+      parsed.approvalFile,
+      command === "approve" ? "APPROVE" : "DECLINE",
+    );
+    console.log(`${result.status}  ${result.file}`);
+    if (parsed.formatApproved) {
+      const config = await loadConfig(root);
+      const files = await collectProjectFiles(root, config);
+      const changedFiles = files
+        .map((file) => path.relative(root, file).split(path.sep).join("/"))
+        .filter(
+          (file) =>
+            approvalStatus(config, file) === "APPROVE" &&
+            normalizeApprovalPath(file) === result.file,
+        );
+      const results = await cleanProject({
+        root,
+        config,
+        changedFiles,
+        automatic: true,
+        refreshConfig: () => loadConfig(root),
+      });
+      for (const item of results)
+        console.log(
+          `${item.status}  ${path.relative(root, item.filePath)}${item.reason ? " - " + item.reason : ""}`,
+        );
+    }
+    return;
+  }
+  if (command === "status") {
+    const entries = await listFileApprovals(process.cwd());
+    for (const entry of entries)
+      console.log(
+        `${entry.status}  ${entry.file}${entry.available ? "" : " (missing or excluded)"}`,
+      );
     return;
   }
   if (command === "init") {
@@ -1679,7 +1760,13 @@ async function run() {
       checkOnly: parsed.watchCheckOnly,
       onEvent(event) {
         if (parsed.quiet && !["error", "skipped"].includes(event.type)) return;
-        if (event.type === "config-reloaded") {
+        if (event.type === "ready") {
+          console.log(
+            parsed.watchCheckOnly
+              ? "Watching configured files; changes will be checked without writing. Press Ctrl+C to stop."
+              : "Watching configured files; changes will be formatted safely. Press Ctrl+C to stop.",
+          );
+        } else if (event.type === "config-reloaded") {
           printStatus(
             "CONFIG",
             `${event.configFile ?? CONFIG_FILE} reloaded`,
@@ -1711,13 +1798,6 @@ async function run() {
         }
       },
     });
-    if (!parsed.quiet) {
-      console.log(
-        parsed.watchCheckOnly
-          ? "Watching configured files; changes will be checked without writing. Press Ctrl+C to stop."
-          : "Watching configured files; changes will be formatted safely. Press Ctrl+C to stop.",
-      );
-    }
     const stop = () => watcher.close();
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);

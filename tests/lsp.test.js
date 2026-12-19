@@ -140,8 +140,37 @@ test("LSP initializes and returns AST-verified formatting edits", async () => {
     assert.equal(rangeFormatted.result[0].range.start.line, 1);
     assert.equal(await fs.readFile(filePath, "utf8"), source);
 
+    // The persisted approval policy is refreshed without restarting the server.
+    for (const [id, decision] of [
+      [5, "DECLINE"],
+      [6, "APPROVE"],
+    ]) {
+      await fs.writeFile(
+        path.join(root, ".cleanser.clns"),
+        `cleanser:\n  approvals:\n    sample.js: ${decision}\n`,
+      );
+      writeMessage({
+        jsonrpc: "2.0",
+        id,
+        method: "textDocument/formatting",
+        params: {
+          textDocument: { uri },
+          options: { tabSize: 2, insertSpaces: true },
+        },
+      });
+      let response;
+      do {
+        response = await readMessage();
+      } while (response.id !== id);
+      assert.equal(response.result.length, decision === "DECLINE" ? 0 : 1);
+    }
+
     writeMessage({ jsonrpc: "2.0", id: 3, method: "shutdown" });
-    assert.equal((await readMessage()).result, null);
+    let shutdown;
+    do {
+      shutdown = await readMessage();
+    } while (shutdown.id !== 3);
+    assert.equal(shutdown.result, null);
     child.stdin.end(encodeMessage({ jsonrpc: "2.0", method: "exit" }));
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {

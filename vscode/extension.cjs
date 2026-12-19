@@ -13,13 +13,20 @@ async function loadCleanserModules(context) {
   const configUrl = pathToFileURL(path.join(root, "src", "config.js")).href;
   const cleanerUrl = pathToFileURL(path.join(root, "src", "cleaner.js")).href;
   const analyzerUrl = pathToFileURL(path.join(root, "src", "analyzer.js")).href;
-  const [configModule, cleanerModule, analyzerModule] = await Promise.all([
-    import(configUrl),
-    import(cleanerUrl),
-    import(analyzerUrl),
-  ]);
+  const approvalUrl = pathToFileURL(
+    path.join(root, "src", "approval-policy.js"),
+  ).href;
+  const [configModule, cleanerModule, analyzerModule, approvalModule] =
+    await Promise.all([
+      import(configUrl),
+      import(cleanerUrl),
+      import(analyzerUrl),
+      import(approvalUrl),
+    ]);
   return {
     loadConfig: configModule.loadConfig,
+    approvalStatus: approvalModule.approvalStatus,
+    allowsAutomaticFormatting: approvalModule.allowsAutomaticFormatting,
     cleanProject: cleanerModule.cleanProject,
     formatSource: cleanerModule.formatSource,
     compareAstEquivalence: cleanerModule.compareAstEquivalence,
@@ -80,9 +87,15 @@ async function formatRange(document, range, modules) {
   }
   const normalized = relative.split(path.sep).join("/");
   const config = await modules.loadConfig(workspace.uri.fsPath);
-  if (!config.enabled || !modules.isIncludedPath(normalized, config)) return [];
+  if (
+    !config.enabled ||
+    !modules.isIncludedPath(normalized, config) ||
+    !modules.allowsAutomaticFormatting(config, normalized)
+  )
+    return [];
   const fileConfig = modules.resolveFileConfig(config, normalized);
   const original = document.getText();
+  const version = document.version;
   const formatted = await modules.formatSource(
     original,
     document.fileName,
@@ -105,6 +118,15 @@ async function formatRange(document, range, modules) {
     );
     return [];
   }
+  const latest = await modules.loadConfig(workspace.uri.fsPath);
+  if (
+    !modules.allowsAutomaticFormatting(latest, normalized) ||
+    !modules.isIncludedPath(normalized, latest) ||
+    JSON.stringify(latest) !== JSON.stringify(config) ||
+    document.version !== version ||
+    document.getText() !== original
+  )
+    return [];
   const change = changedSpan(original, formatted);
   if (change.start === change.end && change.newText === "") return [];
   return [
@@ -175,7 +197,12 @@ async function formatDocument(document, modules, manual = false) {
       }
       return;
     }
-    if (!manual && config.trigger !== "onSave") return;
+    if (
+      !manual &&
+      (config.trigger !== "onSave" || config.approvals !== undefined)
+    )
+      return;
+    // With explicit approvals the terminal watcher owns automatic disk writes.
 
     const relative = path.relative(workspace.uri.fsPath, document.fileName);
     if (
@@ -198,6 +225,7 @@ async function formatDocument(document, modules, manual = false) {
     const fileConfig = modules.resolveFileConfig(config, relative);
 
     const original = document.getText();
+    const originalVersion = document.version;
     let formatted;
     try {
       formatted = await modules.formatSource(
@@ -237,6 +265,12 @@ async function formatDocument(document, modules, manual = false) {
       return;
     }
 
+    if (
+      document.version !== originalVersion ||
+      document.getText() !== original ||
+      document.isClosed
+    )
+      return;
     if (config.safety.create_backup) {
       await modules.createBackup(
         workspace.uri.fsPath,
@@ -245,6 +279,16 @@ async function formatDocument(document, modules, manual = false) {
       );
     }
 
+    if (!manual) {
+      const latest = await modules.loadConfig(workspace.uri.fsPath);
+      if (latest.approvals !== undefined || latest.trigger !== "onSave") return;
+    }
+    if (
+      document.version !== originalVersion ||
+      document.getText() !== original ||
+      document.isClosed
+    )
+      return;
     const edit = new vscode.WorkspaceEdit();
     const fullRange = new vscode.Range(
       document.positionAt(0),
@@ -397,6 +441,13 @@ async function activate(context) {
       if (!config.enabled || !modules.isIncludedPath(relative, config)) {
         statusItem.text = "$(circle-slash) Cleanser";
         statusItem.tooltip = "Cleanser is disabled for this file or workspace.";
+      } else if (config.approvals !== undefined) {
+        const approval = modules.approvalStatus(config, relative);
+        statusItem.text = "Cleanser: " + approval;
+        statusItem.tooltip =
+          approval === "APPROVE"
+            ? "Automatic formatting via cleanser watch. Click to format manually."
+            : "Automatic formatting skipped. Change approval in the terminal.";
       } else {
         statusItem.text = "$(sparkle) Cleanser";
         statusItem.tooltip =
@@ -460,6 +511,17 @@ async function activate(context) {
   const configurationListener = vscode.workspace.onDidChangeConfiguration(
     () => void updateStatus(vscode.window.activeTextEditor),
   );
+  const approvalConfigWatcher = vscode.workspace.createFileSystemWatcher(
+    "**/{.cleanser.clns,.cleanser.json}",
+  );
+  for (const event of ["onDidChange", "onDidCreate", "onDidDelete"]) {
+    context.subscriptions.push(
+      approvalConfigWatcher[event](
+        () => void updateStatus(vscode.window.activeTextEditor),
+      ),
+    );
+  }
+  context.subscriptions.push(approvalConfigWatcher);
   const closeListener = vscode.workspace.onDidCloseTextDocument((document) => {
     if (document.uri.scheme === "cleanser-preview") {
       previewContent.delete(document.uri.toString());

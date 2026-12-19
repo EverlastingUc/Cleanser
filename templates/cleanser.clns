@@ -8,6 +8,11 @@ cleanser:
   mode: safe
   trigger: onSave
 
+  # Optional: uncomment to require explicit approval for automatic formatting.
+  # approvals:
+  #   index.html: APPROVE
+  #   style.css: DECLINE
+
   files:
     include:
       - "**/*.js"

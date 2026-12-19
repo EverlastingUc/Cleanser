@@ -28,13 +28,22 @@ function safeProjectPath(root, value) {
   return relative.split(path.sep).join("/");
 }
 
-function parsePorcelainPaths(output) {
+function parsePorcelainPaths(
+  output,
+  { ignoreUntrackedCleanupHistory = false } = {},
+) {
   const records = output.split("\0").filter(Boolean);
   const paths = [];
   for (let index = 0; index < records.length; index++) {
     const record = records[index];
     const status = record.slice(0, 2);
     const filePath = record.slice(3).replaceAll("\\", "/");
+    if (
+      ignoreUntrackedCleanupHistory &&
+      status === "??" &&
+      filePath.startsWith(".cleanser-history/")
+    )
+      continue;
     if (filePath) paths.push(filePath);
     if (/[RC]/.test(status) && records[index + 1]) {
       paths.push(records[++index].replaceAll("\\", "/"));
@@ -127,7 +136,9 @@ export async function commitCleanFiles({
     "-z",
     "--untracked-files=all",
   ]);
-  const dirtyPaths = parsePorcelainPaths(status);
+  const dirtyPaths = parsePorcelainPaths(status, {
+    ignoreUntrackedCleanupHistory: true,
+  });
   const unexpected = dirtyPaths.filter(
     (filePath) =>
       !filePaths.includes(filePath) &&

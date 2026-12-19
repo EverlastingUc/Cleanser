@@ -9,6 +9,7 @@ import {
 } from "./cleaner.js";
 import { analyzeProject, createSafeFixPlan } from "./analyzer.js";
 import { loadConfig } from "./config.js";
+import { allowsAutomaticFormatting } from "./approval-policy.js";
 
 const HEADER_END = Buffer.from("\r\n\r\n");
 const MAX_HEADER_BYTES = 8 * 1024;
@@ -397,7 +398,14 @@ export function startLanguageServer({
     const uri = params?.textDocument?.uri;
     const target = await resolveTarget(uri);
     if (!target) return [];
-    const { config, filePath, relative: normalized } = target;
+    const { root, filePath, relative: normalized } = target;
+    const config = await loadConfig(root);
+    if (
+      !isIncludedPath(normalized, config) ||
+      !allowsAutomaticFormatting(config, normalized)
+    )
+      return [];
+    const version = documents.get(uri)?.version;
     const source = documents.has(uri)
       ? documents.get(uri).text
       : await fs.readFile(filePath, "utf8");
@@ -424,6 +432,14 @@ export function startLanguageServer({
       );
       return [];
     }
+    const latest = await loadConfig(root);
+    if (
+      !allowsAutomaticFormatting(latest, normalized) ||
+      !isIncludedPath(normalized, latest) ||
+      JSON.stringify(latest) !== JSON.stringify(config) ||
+      documents.get(uri)?.version !== version
+    )
+      return [];
     return range
       ? [minimalTextEdit(source, formatted)]
       : [
