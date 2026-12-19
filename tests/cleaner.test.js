@@ -1172,3 +1172,67 @@ test("cleanup history storage is reserved and excluded from source processing", 
     false,
   );
 });
+
+test("Windows replacement retries transient sharing failures and rechecks the guard", async () => {
+  const { replaceWithRetry } = await import("../src/cleaner.js");
+  let attempts = 0;
+  let guards = 0;
+  const waits = [];
+  const options = {
+    platform: "win32",
+    rename: async () => {
+      attempts++;
+      if (attempts < 3)
+        throw Object.assign(new Error("busy"), { code: "EPERM" });
+    },
+    delay: async (ms) => waits.push(ms),
+  };
+  assert.equal(
+    await replaceWithRetry("tmp", "target", async () => ++guards > 0, options),
+    true,
+  );
+  assert.equal(attempts, 3);
+  assert.equal(guards, 3);
+  assert.deepEqual(waits, [10, 25]);
+
+  attempts = 0;
+  guards = 0;
+  assert.equal(
+    await replaceWithRetry(
+      "tmp",
+      "target",
+      async () => ++guards === 1,
+      options,
+    ),
+    false,
+  );
+  assert.equal(attempts, 1);
+});
+
+test("replacement propagates permanent errors and bounds Windows retries", async () => {
+  const { replaceWithRetry } = await import("../src/cleaner.js");
+  let attempts = 0;
+  const rename = async () => {
+    attempts++;
+    throw Object.assign(new Error("denied"), { code: "EPERM" });
+  };
+  await assert.rejects(
+    replaceWithRetry("tmp", "target", undefined, {
+      platform: "win32",
+      rename,
+      delay: async () => {},
+    }),
+    /denied/,
+  );
+  assert.equal(attempts, 7);
+  attempts = 0;
+  await assert.rejects(
+    replaceWithRetry("tmp", "target", undefined, {
+      platform: "linux",
+      rename,
+      delay: async () => {},
+    }),
+    /denied/,
+  );
+  assert.equal(attempts, 1);
+});

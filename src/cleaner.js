@@ -1362,6 +1362,35 @@ export async function compareAstEquivalence(
   };
 }
 
+// Windows can briefly deny replacement while another process reads the file.
+export async function replaceWithRetry(
+  temporaryPath,
+  filePath,
+  beforeReplace,
+  {
+    rename = fs.rename,
+    platform = process.platform,
+    delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = {},
+) {
+  const waits = [10, 25, 50, 100, 200, 400];
+  for (let attempt = 0; ; attempt++) {
+    if (beforeReplace && !(await beforeReplace())) return false;
+    try {
+      await rename(temporaryPath, filePath);
+      return true;
+    } catch (error) {
+      if (
+        platform !== "win32" ||
+        !["EPERM", "EACCES", "EBUSY"].includes(error.code) ||
+        attempt >= waits.length
+      )
+        throw error;
+      await delay(waits[attempt]);
+    }
+  }
+}
+
 export async function writeAtomically(filePath, content, mode, beforeReplace) {
   const temporaryPath = `${filePath}.cleanser-tmp-${randomUUID()}`;
   const permissions = mode & 0o777;
@@ -1375,12 +1404,13 @@ export async function writeAtomically(filePath, content, mode, beforeReplace) {
     await temporaryFile.close();
     temporaryFile = undefined;
 
-    if (beforeReplace && !(await beforeReplace())) {
-      await fs.rm(temporaryPath, { force: true });
-      return false;
-    }
-    await fs.rename(temporaryPath, filePath);
-    return true;
+    const replaced = await replaceWithRetry(
+      temporaryPath,
+      filePath,
+      beforeReplace,
+    );
+    if (!replaced) await fs.rm(temporaryPath, { force: true });
+    return replaced;
   } catch (error) {
     if (temporaryFile) await temporaryFile.close().catch(() => {});
     await fs.rm(temporaryPath, { force: true }).catch(() => {});
