@@ -21,6 +21,12 @@ const BUILTIN_MODULES = new Set(
 
 const RULES = Object.freeze([
   {
+    id: "near-duplicate-code",
+    severity: "info",
+    description:
+      "Function bodies share most of their statements. This heuristic is opt-in.",
+  },
+  {
     id: "analysis-limit",
     description: "A configured file exceeds a parser resource limit.",
     severity: "warning",
@@ -2539,7 +2545,6 @@ function analyzeTree(sourceFile, root, checker, findings) {
   };
   const seenImports = new Map();
   const dependencies = new Set();
-  const duplicateBodies = new Map();
   const printer = ts.createPrinter({ removeComments: true });
   let fileComplexity = 0;
   const childProcessBindings = getChildProcessBindings(sourceFile);
@@ -3172,24 +3177,6 @@ function analyzeTree(sourceFile, root, checker, findings) {
           `Function declares ${metrics.parameterCount} parameters; the threshold is 5.`,
         );
       }
-
-      if (ts.isBlock(node.body) && node.body.statements.length >= 4) {
-        const bodyText = printer.printNode(
-          ts.EmitHint.Unspecified,
-          node.body,
-          sourceFile,
-        );
-        const previous = duplicateBodies.get(bodyText);
-        if (previous) {
-          push(
-            "duplicate-code",
-            functionNode,
-            "Function body duplicates an earlier function in this file.",
-          );
-        } else {
-          duplicateBodies.set(bodyText, functionNode);
-        }
-      }
     }
 
     if (
@@ -3749,7 +3736,13 @@ function getExternalSymbolIdentity(symbol, identifier, root) {
   return ["unresolved", symbol?.getName?.() ?? identifier.text];
 }
 
-function getFunctionBodyFingerprint(functionNode, sourceFile, checker, root) {
+function getFunctionBodyFingerprint(
+  functionNode,
+  sourceFile,
+  checker,
+  root,
+  includeStatements = false,
+) {
   const localSymbols = new Set();
 
   if (
@@ -3864,14 +3857,71 @@ function getFunctionBodyFingerprint(functionNode, sourceFile, checker, root) {
     return JSON.stringify([node.kind, children]);
   }
 
-  return createHash("sha256")
+  const fingerprint = createHash("sha256")
     .update(serialize(functionNode.body))
     .digest("hex");
+  if (!includeStatements) return { fingerprint };
+  const statements = functionNode.body.statements.map((statement) =>
+    createHash("sha256").update(serialize(statement)).digest("hex"),
+  );
+  return { fingerprint, statements };
 }
 
-function analyzeDuplicateCode(sourceFiles, root, checker) {
+function analyzeDuplicateCode(
+  sourceFiles,
+  root,
+  checker,
+  detectNearDuplicates = false,
+) {
   const firstByFingerprint = new Map();
   const findings = [];
+  const statementIndex = new Map();
+  const candidates = [];
+  const maxCandidates = 2000;
+
+  function findSimilar(statements, fingerprint) {
+    const possible = new Set();
+    for (const statement of new Set(statements)) {
+      for (const index of statementIndex.get(statement) ?? []) {
+        possible.add(index);
+        if (possible.size >= 64) break;
+      }
+      if (possible.size >= 64) break;
+    }
+    let best;
+    for (const index of possible) {
+      const candidate = candidates[index];
+      if (candidate.fingerprint === fingerprint) continue;
+      const maxLength = Math.max(
+        statements.length,
+        candidate.statements.length,
+      );
+      if (
+        Math.min(statements.length, candidate.statements.length) / maxLength <
+        0.8
+      )
+        continue;
+      const counts = new Map();
+      for (const statement of candidate.statements)
+        counts.set(statement, (counts.get(statement) ?? 0) + 1);
+      let shared = 0;
+      for (const statement of statements) {
+        const count = counts.get(statement) ?? 0;
+        if (count > 0) {
+          shared++;
+          counts.set(statement, count - 1);
+        }
+      }
+      const similarity = shared / maxLength;
+      if (
+        shared >= 4 &&
+        similarity >= 0.8 &&
+        (!best || similarity > best.similarity)
+      )
+        best = { ...candidate, similarity };
+    }
+    return best;
+  }
 
   for (const sourceFile of sourceFiles) {
     if (sourceFile.parseDiagnostics.length > 0) continue;
@@ -3883,13 +3933,48 @@ function analyzeDuplicateCode(sourceFiles, root, checker) {
         ts.isBlock(node.body) &&
         node.body.statements.length >= 4
       ) {
-        const fingerprint = getFunctionBodyFingerprint(
+        const indexNear =
+          detectNearDuplicates &&
+          candidates.length < maxCandidates &&
+          node.body.statements.length >= 5 &&
+          node.body.statements.length <= 64;
+        const { fingerprint, statements } = getFunctionBodyFingerprint(
           node,
           sourceFile,
           checker,
           root,
+          indexNear,
         );
         const previous = firstByFingerprint.get(fingerprint);
+        if (!previous && indexNear) {
+          const similar = findSimilar(statements, fingerprint);
+          if (similar) {
+            const otherPath = path
+              .relative(root, similar.filePath)
+              .split(path.sep)
+              .join("/");
+            findings.push(
+              createFinding(
+                sourceFile,
+                root,
+                "near-duplicate-code",
+                node.name ?? node,
+                `Function body shares ${Math.round(similar.similarity * 100)}% of statements with a function in ${otherPath}. Review for possible duplication.`,
+              ),
+            );
+          }
+          const index = candidates.length;
+          candidates.push({
+            fingerprint,
+            statements,
+            filePath: sourceFile.fileName,
+          });
+          for (const statement of new Set(statements)) {
+            const entries = statementIndex.get(statement) ?? [];
+            if (entries.length < 32) entries.push(index);
+            statementIndex.set(statement, entries);
+          }
+        }
 
         if (previous) {
           const previousFilePath = path
@@ -4078,7 +4163,23 @@ export async function analyzeProject({
     );
   }
 
-  findings.push(...analyzeDuplicateCode(sourceFiles, absoluteRoot, checker));
+  const nearDuplicateEnabled = Boolean(
+    (config.analysis?.rules?.["near-duplicate-code"] &&
+      config.analysis.rules["near-duplicate-code"] !== "off") ||
+    config.overrides?.some(
+      (override) =>
+        override.rules?.["near-duplicate-code"] &&
+        override.rules["near-duplicate-code"] !== "off",
+    ),
+  );
+  findings.push(
+    ...analyzeDuplicateCode(
+      sourceFiles,
+      absoluteRoot,
+      checker,
+      nearDuplicateEnabled,
+    ),
+  );
 
   const dependencyGraph = await buildDependencyGraph({
     root: absoluteRoot,
@@ -4128,7 +4229,11 @@ export async function analyzeProject({
     if (changedPathSet && !changedPathSet.has(finding.filePath)) continue;
     const fileConfig = resolveFileConfig(config, finding.filePath);
     const configuredSeverity = fileConfig.analysis?.rules?.[finding.ruleId];
-    if (configuredSeverity === "off") continue;
+    if (
+      configuredSeverity === "off" ||
+      (finding.ruleId === "near-duplicate-code" && !configuredSeverity)
+    )
+      continue;
     const effectiveFinding = configuredSeverity
       ? { ...finding, severity: configuredSeverity }
       : finding;

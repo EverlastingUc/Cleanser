@@ -51,3 +51,18 @@ cleanser packs install imports@1.0.0
 ```
 
 Installation creates a versioned configuration file exclusively and never enables it automatically. Review it, then set `cleanser.extends` to the returned filename if appropriate. If you already extend a team config, merge the desired rules into that config instead. The bundled catalogue operates offline. It has no third-party upload or remote update service.
+
+## Find similar function bodies
+
+Near-duplicate detection is disabled by default. Enable it in `.cleanser.clns` when reviewing a project for repeated code.
+
+```yaml
+cleanser:
+  analysis:
+    rules:
+      near-duplicate-code: info
+```
+
+Run `cleanser analyze` to see candidates. The rule compares normalized statements in JavaScript and TypeScript function bodies. It reports at least 80% shared statements, with at least four shared statements and five statements per body. Exact duplicates remain under `duplicate-code`. Statement order is not considered by the similarity score, so review the actual code before deciding to refactor. No automatic fix is offered.
+
+To bound work, the search indexes at most 2,000 eligible functions, considers bodies of 5–64 statements and checks at most 64 indexed candidates per function. The index also caps each statement's candidate list at 32. These limits can omit matches. Similarity does not establish semantic equivalence.

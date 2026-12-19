@@ -53,6 +53,14 @@ The [analysis and recovery guide](docs/analysis-and-recovery.md) and [language m
 
 **Implementation update:** Duplicate-code fingerprints now identify imported references by module specifier and imported binding rather than local alias spelling. Other declared external references use declaration identity where available. Regression coverage checks cross-file alpha-renamed duplicates, confirms aliases of the same imported binding match, and prevents same-named imports from different modules being treated as equivalent. Near-duplicate similarity and broader whole-program dead-code analysis remain outside the current implementation.
 
+**Additional Phase 03 update:** An opt-in near-duplicate rule compares normalized
+function statements with bounded candidate search. It keeps exact duplicates
+separate, respects per-file rule settings, and offers no automatic fix.
+The [analysis guide](docs/analysis-and-recovery.md) records the limits and
+review requirements. Regression tests cover matching, non-matching, exact
+duplicates, deterministic results and file overrides. The full Phase 03 gate
+still requires per-rule positive and negative evidence.
+
 ## Phase 04 — Intermediate: Safe Fixes & Refactoring
 
 **Goal:** Turn selected analysis findings into controlled, reviewable changes.

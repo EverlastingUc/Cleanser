@@ -1722,7 +1722,9 @@ async function run() {
   if (command === "rules") {
     const config = await loadOptionalConfig();
     for (const rule of listRules()) {
-      const severity = config?.analysis.rules[rule.id] ?? rule.severity;
+      const severity =
+        config?.analysis.rules[rule.id] ??
+        (rule.id === "near-duplicate-code" ? "off" : rule.severity);
       console.log(`${rule.id}\t${severity}\t${rule.description}`);
     }
     return;
@@ -1741,9 +1743,11 @@ async function run() {
       return;
     }
     const config = await loadOptionalConfig();
-    const severity = config?.analysis.rules[rule.id] ?? rule.severity;
+    const severity =
+      config?.analysis.rules[rule.id] ??
+      (rule.id === "near-duplicate-code" ? "off" : rule.severity);
     console.log(
-      `${rule.id} (${severity})\n${rule.description}\nReview the reported location before changing code.\nConfigure severity under cleanser.analysis.rules.`,
+      `${rule.id} (${severity})\n${rule.description}\n${rule.id === "near-duplicate-code" ? "Disabled by default. Enable with cleanser.analysis.rules.near-duplicate-code: info. Similarity is a heuristic, not proof of equivalent behavior." : "Review the reported location before changing code."}\nConfigure severity under cleanser.analysis.rules.`,
     );
     return;
   }

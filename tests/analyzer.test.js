@@ -1650,3 +1650,91 @@ test("matches alpha-renamed duplicate bodies across files only when imported sym
     );
   });
 });
+
+test("near duplicate detection is opt-in, deterministic and keeps exact duplicates separate", async () => {
+  await withProject(async (root) => {
+    const body = (value) =>
+      [
+        "  const first = input + 1;",
+        "  const second = first * 2;",
+        "  const third = second + 3;",
+        "  const fourth = third * 4;",
+        `  return fourth + ${value};`,
+      ].join("\n");
+    await fs.writeFile(
+      path.join(root, "a.ts"),
+      `export function alpha(input: number) {\n${body(5)}\n}\n`,
+    );
+    await fs.writeFile(
+      path.join(root, "b.ts"),
+      `export function beta(input: number) {\n${body(6)}\n}\n`,
+    );
+    const base = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.ok(
+      !base.some((finding) => finding.ruleId === "near-duplicate-code"),
+    );
+    const config = {
+      ...DEFAULT_CONFIG,
+      analysis: {
+        ...DEFAULT_CONFIG.analysis,
+        rules: { "near-duplicate-code": "info" },
+      },
+    };
+    const findings = await analyzeProject({ root, config });
+    assert.deepEqual(findings, await analyzeProject({ root, config }));
+    const near = findings.filter(
+      (finding) => finding.ruleId === "near-duplicate-code",
+    );
+    assert.equal(near.length, 1);
+    assert.equal(near[0].filePath, "b.ts");
+    assert.match(near[0].message, /80%/);
+    assert.ok(!findings.some((finding) => finding.ruleId === "duplicate-code"));
+    await fs.writeFile(
+      path.join(root, "b.ts"),
+      `export function beta(input: number) {\n${body(5)}\n}\n`,
+    );
+    const exact = await analyzeProject({ root, config });
+    assert.ok(exact.some((finding) => finding.ruleId === "duplicate-code"));
+    assert.ok(
+      !exact.some((finding) => finding.ruleId === "near-duplicate-code"),
+    );
+  });
+});
+
+test("near duplicate rule respects per-file overrides and ignores unrelated functions", async () => {
+  await withProject(async (root) => {
+    const source = (n) =>
+      `export function f(x: number) { const a=x+1; const b=a*2; const c=b+3; const d=c*4; return d+${n}; }`;
+    await fs.writeFile(path.join(root, "a.ts"), source(5));
+    await fs.writeFile(path.join(root, "b.ts"), source(6));
+    await fs.writeFile(
+      path.join(root, "c.ts"),
+      "export function other(x: number) { const a = String(x); const b = a.trim(); const c = b.length; const d = c > 0; return d; }",
+    );
+    const config = {
+      ...DEFAULT_CONFIG,
+      overrides: [
+        { files: ["b.ts"], rules: { "near-duplicate-code": "warning" } },
+      ],
+    };
+    const findings = await analyzeProject({ root, config });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "near-duplicate-code")
+        .map((finding) => [finding.filePath, finding.severity]),
+      [["b.ts", "warning"]],
+    );
+  });
+});
+
+test("does not report identical text that captures different lexical bindings as duplicate code", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "export function one() { const value = 1; return function a() { const x = value; const y = x + 1; const z = y * 2; return z; }; }",
+      "export function two() { const value = 2; return function b() { const x = value; const y = x + 1; const z = y * 2; return z; }; }",
+    ].join("\n");
+    await fs.writeFile(path.join(root, "scopes.ts"), source);
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.ok(!findings.some((finding) => finding.ruleId === "duplicate-code"));
+  });
+});
