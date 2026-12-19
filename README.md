@@ -2,9 +2,9 @@
 
 **Deterministic formatting and static analysis, with safety-first project cleanup.**
 
-Cleanser is a Node.js tool for formatting supported project files and inspecting code without intentionally changing program logic. Its safe-mode configuration preserves identifiers, comments, strings, public APIs, and program behavior. Write operations create backups and include safeguards against unsafe or interrupted changes.
+Cleanser is a Node.js tool for formatting supported project files and inspecting code without intentionally changing program logic. Safe mode uses syntax and source checks to reduce the risk of changes to identifiers, comments, strings, public APIs, and program behavior. Write operations create backups and include safeguards against unsafe or interrupted changes.
 
-> **Project status:** Active development. The current version is (0.1.0); APIs and behavior may change before the first stable release.
+> **Project status:** Active development. The current version is 0.1.0; APIs and behavior may change before the first stable release.
 
 ## Development phases
 

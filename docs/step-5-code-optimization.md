@@ -23,4 +23,4 @@ Quick fixes are opt-in editor actions. Analysis itself never modifies source fil
 
 ## Verification
 
-Feature-level fixtures are linked from `FEATURE-VERIFICATION.json`. Runtime verification for this step remains pending until the complete cross-platform CI, coverage, dependency audit, and VSIX packaging workflow passes on the final commit.
+Feature-level fixtures are linked from `FEATURE-VERIFICATION.json`. The analyzer and CLI test suites exercise supported suggestions and guarded fixes. Consult the repository Actions history for results on a specific revision.

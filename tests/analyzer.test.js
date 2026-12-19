@@ -1738,3 +1738,48 @@ test("does not report identical text that captures different lexical bindings as
     assert.ok(!findings.some((finding) => finding.ruleId === "duplicate-code"));
   });
 });
+
+test("comment analysis ignores literal text and still finds actual comments", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "const text = `hello ${name} // FIXME in template`; // FIXME actual",
+      "const pattern = /[//] FIXME/; /* FIXME actual block */",
+      "const jsx = <div>// FIXME in JSX text</div>; // FIXME actual JSX",
+      "const nested = `a ${1 /* FIXME inside expression */} b`;",
+    ].join("\n");
+    await fs.writeFile(path.join(root, "comments.tsx"), source);
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((finding) => finding.ruleId === "fixme-comment");
+    assert.deepEqual(
+      findings.map((finding) => finding.line),
+      [1, 2, 3, 4],
+    );
+    assert.ok(
+      findings.every(
+        (finding) =>
+          !source.slice(finding.start, finding.end).includes("in template"),
+      ),
+    );
+  });
+});
+
+test("reports constant ternary conditions without treating dynamic conditions as constant", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "export const a = (2 > 1) ? 'yes' : 'no';",
+      "export const b = false ? 1 : 2;",
+      "export const c = input ? 1 : 2;",
+    ].join("\n");
+    await fs.writeFile(path.join(root, "ternary.ts"), source);
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((finding) => finding.ruleId === "constant-condition");
+    assert.deepEqual(
+      findings.map((finding) => finding.line),
+      [1, 2],
+    );
+    assert.match(findings[0].message, /true/);
+    assert.match(findings[1].message, /false/);
+  });
+});

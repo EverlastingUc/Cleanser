@@ -29,4 +29,4 @@ The project audit treats a local JavaScript or TypeScript file as an additional 
 
 ## Verification
 
-Dedicated regression assertions cover a valid named-import merge, binding-collision rejection, and comment-preservation rejection. Runtime status remains pending until the Step 6 CI workflow completes.
+Dedicated regression assertions cover a valid named-import merge, binding-collision rejection, and comment-preservation rejection. Consult the repository Actions history for results on a specific revision.

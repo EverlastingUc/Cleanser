@@ -1382,13 +1382,50 @@ function analyzeComments(sourceFile, root, findings) {
   const commentKinds = new Set([
     ts.SyntaxKind.SingleLineCommentTrivia,
     ts.SyntaxKind.MultiLineCommentTrivia,
-    ts.SyntaxKind.JSDocCommentTrivia,
   ]);
+  // The scanner cannot infer regex or template continuation context on its own.
+  // Skip parser-confirmed literal ranges before scanning their contents as trivia.
+  const literalRanges = [];
+  function collectLiteralRanges(node) {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isRegularExpressionLiteral(node) ||
+      node.kind === ts.SyntaxKind.TemplateHead ||
+      node.kind === ts.SyntaxKind.TemplateMiddle ||
+      node.kind === ts.SyntaxKind.TemplateTail ||
+      node.kind === ts.SyntaxKind.JsxText ||
+      node.kind === ts.SyntaxKind.JsxTextAllWhiteSpaces
+    ) {
+      const start =
+        node.kind === ts.SyntaxKind.JsxText ||
+        node.kind === ts.SyntaxKind.JsxTextAllWhiteSpaces
+          ? node.pos
+          : node.getStart(sourceFile);
+      literalRanges.push([start, node.end]);
+      return;
+    }
+    ts.forEachChild(node, collectLiteralRanges);
+  }
+  collectLiteralRanges(sourceFile);
+  literalRanges.sort((left, right) => left[0] - right[0]);
+  let literalIndex = 0;
   const seenComments = new Set();
   const today = new Date().toISOString().slice(0, 10);
 
-  while (scanner.scan() !== ts.SyntaxKind.EndOfFileToken) {
-    const kind = scanner.getToken();
+  while (scanner.getTextPos() < sourceFile.text.length) {
+    const position = scanner.getTextPos();
+    while (
+      literalIndex < literalRanges.length &&
+      literalRanges[literalIndex][1] <= position
+    )
+      literalIndex++;
+    const range = literalRanges[literalIndex];
+    if (range && position >= range[0] && position < range[1]) {
+      scanner.setTextPos(range[1]);
+      continue;
+    }
+    const kind = scanner.scan();
+    if (kind === ts.SyntaxKind.EndOfFileToken) break;
     if (!commentKinds.has(kind)) continue;
 
     const raw = scanner.getTokenText();
@@ -3312,9 +3349,10 @@ function analyzeTree(sourceFile, root, checker, findings) {
       ts.isConditionalExpression(node) ||
       (ts.isForStatement(node) && node.condition !== undefined)
     ) {
-      const condition = ts.isForStatement(node)
-        ? node.condition
-        : node.expression;
+      const condition =
+        ts.isForStatement(node) || ts.isConditionalExpression(node)
+          ? node.condition
+          : node.expression;
       if (condition && evaluateConstant(condition) !== undefined) {
         push(
           "constant-condition",

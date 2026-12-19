@@ -53,4 +53,4 @@ The project API accepts an internal `operations` override for deterministic fail
 
 ## Current limitations
 
-This work strengthens analyzer quick-fix planning and the VS Code review workflow. It does not yet provide a general multi-file refactoring engine, transactional rollback for cross-file refactorings, or semantic-preservation proofs for arbitrary transformations. Those remain Phase 4 work.
+Project-wide plans support guarded application and best-effort rollback as described above. Arbitrary refactorings and formal proofs of semantic preservation are outside the supported scope.
