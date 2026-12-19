@@ -3135,7 +3135,7 @@
       "category": "Advanced Safety System",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; category-tests-linked",
-      "catalogueScopeNotes": "Interactive approvals and optional persisted APPROVE/DECLINE decisions apply independently per file. Automatic watcher writes require approval when the policy is enabled; unlisted files are skipped. Explicit manual cleanup retains its existing authorization behavior.",
+      "catalogueScopeNotes": "Interactive approvals and optional persisted APPROVE/DECLINE decisions apply independently per file. Automatic watcher writes and editor range/LSP formatting respect the opt-in policy; unlisted files are skipped. Explicit manual cleanup retains its existing authorization behavior.",
       "sourceEvidence": [
         "src/cleaner.js",
         "src/risk.js",
@@ -3143,7 +3143,9 @@
         "src/hooks.js",
         "src/approval-policy.js",
         "src/approvals.js",
-        "src/watcher.js"
+        "src/watcher.js",
+        "src/lsp.js",
+        "vscode/extension.cjs"
       ],
       "testEvidence": [
         "tests/cleaner.test.js",
@@ -3151,7 +3153,9 @@
         "tests/history.test.js",
         "tests/hooks.test.js",
         "tests/watcher.test.js",
-        "tests/approvals.test.js"
+        "tests/approvals.test.js",
+        "tests/extension-diagnostics.test.js",
+        "tests/lsp.test.js"
       ],
       "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
       "runtimeVerification": "not_individually_verified"
@@ -4650,7 +4654,7 @@
       "category": "CLI Experience",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; category-tests-linked",
-      "catalogueScopeNotes": "watch polls included-file metadata, reloads file approvals and inherited config, formats eligible changed files with backups, and supports read-only --check mode.",
+      "catalogueScopeNotes": "watch polls included-file metadata, reloads file approvals and inherited config, pauses and resumes pending saves after configuration conflicts, retries lock contention, formats eligible changed files with backups, and supports read-only --check mode.",
       "sourceEvidence": [
         "src/cli.js",
         "src/approval-policy.js",

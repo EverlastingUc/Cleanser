@@ -8,7 +8,11 @@ import {
   withProjectWriteLock,
   writeAtomically,
 } from "./cleaner.js";
-import { approvalStatus, normalizeApprovalPath } from "./approval-policy.js";
+import {
+  approvalKeyForFile,
+  approvalStatus,
+  normalizeApprovalPath,
+} from "./approval-policy.js";
 
 export async function setFileApproval(root, file, status) {
   const key = normalizeApprovalPath(file);
@@ -18,14 +22,17 @@ export async function setFileApproval(root, file, status) {
     const config = await loadConfig(root);
     // Only eligible regular files can be approved; stale entries can be declined.
     const files = await collectProjectFiles(root, config);
-    const target = files.find((candidate) => {
+    const matching = files.filter((candidate) => {
       const relative = path.relative(root, candidate);
       return (
         approvalStatus({ approvals: { [key]: status } }, relative) === status
       );
     });
+    if (matching.length > 1) {
+      throw new Error(`Ambiguous approval path: ${file}`);
+    }
     if (
-      !target &&
+      matching.length === 0 &&
       (status === "APPROVE" || !Object.hasOwn(config.approvals ?? {}, key))
     ) {
       throw new Error(
@@ -37,6 +44,12 @@ export async function setFileApproval(root, file, status) {
     const configPath = path.join(root, name);
     const original = await fs.readFile(configPath, "utf8");
     const mode = (await fs.stat(configPath)).mode;
+    const latest = await loadConfig(root);
+    if (JSON.stringify(latest) !== JSON.stringify(config)) {
+      throw new Error(
+        "Configuration changed during approval update; retry the command.",
+      );
+    }
     const document = YAML.parseDocument(original, { uniqueKeys: true });
     if (document.errors.length) throw document.errors[0];
     const raw = document.toJS();
@@ -78,7 +91,9 @@ export async function listFileApprovals(root) {
     };
   });
   const available = new Set(
-    entries.map(({ file }) => normalizeApprovalPath(file)),
+    entries
+      .map(({ file }) => approvalKeyForFile(file))
+      .filter((key) => key !== undefined),
   );
   for (const [file, status] of Object.entries(config.approvals ?? {})) {
     if (!available.has(file)) entries.push({ file, status, available: false });

@@ -938,9 +938,13 @@ async function mapConcurrentOrdered(items, concurrency, mapper) {
   return results;
 }
 
-function selectChangedFiles(files, root, changedFiles) {
+function selectChangedFiles(files, root, changedFiles, exact = false) {
   if (changedFiles === undefined) return files;
-  const changedPathSet = new Set(changedFiles.map(normalizeGlobPath));
+  // Automatic callers supply actual disk-relative paths, not user-entered globs.
+  // On POSIX a literal backslash must never select a different changed file.
+  const changedPathSet = new Set(
+    exact ? changedFiles : changedFiles.map(normalizeGlobPath),
+  );
   return files.filter((filePath) =>
     changedPathSet.has(path.relative(root, filePath).split(path.sep).join("/")),
   );
@@ -1485,6 +1489,7 @@ async function cleanProjectOperation({
     await collectProjectFiles(absoluteRoot, config, { signal }),
     absoluteRoot,
     changedFiles,
+    automatic,
   );
   const results = [];
   const prepared = [];

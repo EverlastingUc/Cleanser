@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
   isIncludedPath,
   isSafeProjectFile,
+  resolveFileConfig,
   formatSource,
   compareAstEquivalence,
 } from "./cleaner.js";
@@ -285,11 +286,11 @@ export function startLanguageServer({
     workspaces.set(root, await loadConfig(root));
   }
 
-  async function resolveTarget(uri) {
+  async function resolveTarget(uri, refresh = false) {
     const filePath = toFilePath(uri);
     const root = filePath && workspaceFor(filePath);
     if (!root) return undefined;
-    const config = workspaces.get(root);
+    const config = refresh ? await loadConfig(root) : workspaces.get(root);
     const relative = path.relative(root, filePath).split(path.sep).join("/");
     if (
       !config.enabled ||
@@ -396,10 +397,9 @@ export function startLanguageServer({
     if (workspaces.size === 0)
       throw new Error("Initialize the Cleanser LSP first.");
     const uri = params?.textDocument?.uri;
-    const target = await resolveTarget(uri);
+    const target = await resolveTarget(uri, true);
     if (!target) return [];
-    const { root, filePath, relative: normalized } = target;
-    const config = await loadConfig(root);
+    const { root, filePath, relative: normalized, config } = target;
     if (
       !isIncludedPath(normalized, config) ||
       !allowsAutomaticFormatting(config, normalized)
@@ -418,13 +418,14 @@ export function startLanguageServer({
       }
       range = { start, end };
     }
-    const formatted = await formatSource(source, filePath, config, range);
+    const fileConfig = resolveFileConfig(config, normalized);
+    const formatted = await formatSource(source, filePath, fileConfig, range);
     if (formatted === source) return [];
     const verification = await compareAstEquivalence(
       source,
       formatted,
       filePath,
-      config,
+      fileConfig,
     );
     if (!verification.equivalent) {
       logError(
@@ -437,7 +438,14 @@ export function startLanguageServer({
       !allowsAutomaticFormatting(latest, normalized) ||
       !isIncludedPath(normalized, latest) ||
       JSON.stringify(latest) !== JSON.stringify(config) ||
-      documents.get(uri)?.version !== version
+      JSON.stringify(latest._editorConfigs) !==
+        JSON.stringify(config._editorConfigs) ||
+      !(await isSafeProjectFile(root, filePath)) ||
+      documents.get(uri)?.version !== version ||
+      (documents.has(uri)
+        ? documents.get(uri).text !== source
+        : (await fs.readFile(filePath, "utf8").catch(() => undefined)) !==
+          source)
     )
       return [];
     return range

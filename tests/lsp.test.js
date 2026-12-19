@@ -141,29 +141,56 @@ test("LSP initializes and returns AST-verified formatting edits", async () => {
     assert.equal(await fs.readFile(filePath, "utf8"), source);
 
     // The persisted approval policy is refreshed without restarting the server.
-    for (const [id, decision] of [
-      [5, "DECLINE"],
-      [6, "APPROVE"],
-    ]) {
+    let id = 5;
+    for (const decision of ["DECLINE", "UNDECIDED", "APPROVE"]) {
       await fs.writeFile(
         path.join(root, ".cleanser.clns"),
-        `cleanser:\n  approvals:\n    sample.js: ${decision}\n`,
+        `cleanser:\n  approvals:\n    ${decision === "UNDECIDED" ? "other.js: APPROVE" : "sample.js: " + decision}\n`,
       );
-      writeMessage({
-        jsonrpc: "2.0",
-        id,
-        method: "textDocument/formatting",
-        params: {
-          textDocument: { uri },
-          options: { tabSize: 2, insertSpaces: true },
-        },
-      });
-      let response;
-      do {
-        response = await readMessage();
-      } while (response.id !== id);
-      assert.equal(response.result.length, decision === "DECLINE" ? 0 : 1);
+      for (const method of [
+        "textDocument/formatting",
+        "textDocument/rangeFormatting",
+      ]) {
+        writeMessage({
+          jsonrpc: "2.0",
+          id,
+          method,
+          params: {
+            textDocument: { uri },
+            range: {
+              start: { line: 1, character: 0 },
+              end: { line: 1, character: 13 },
+            },
+            options: { tabSize: 2, insertSpaces: true },
+          },
+        });
+        let response;
+        do {
+          response = await readMessage();
+        } while (response.id !== id);
+        assert.equal(response.result.length, decision === "APPROVE" ? 1 : 0);
+        id++;
+      }
     }
+    await fs.writeFile(
+      path.join(root, ".cleanser.clns"),
+      "cleanser:\n  approvals:\n    sample.js: APPROVE\n  overrides:\n    - files: [sample.js]\n      formatting:\n        semicolons: never\n",
+    );
+    writeMessage({
+      jsonrpc: "2.0",
+      id,
+      method: "textDocument/formatting",
+      params: {
+        textDocument: { uri },
+        options: { tabSize: 2, insertSpaces: true },
+      },
+    });
+    let overrideResponse;
+    do {
+      overrideResponse = await readMessage();
+    } while (overrideResponse.id !== id);
+    assert.match(overrideResponse.result[0].newText, /const value = 2\r?\n/);
+    assert.equal(await fs.readFile(filePath, "utf8"), source);
 
     writeMessage({ jsonrpc: "2.0", id: 3, method: "shutdown" });
     let shutdown;

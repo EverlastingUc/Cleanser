@@ -51,19 +51,25 @@ export function normalizeApprovals(value) {
   return Object.fromEntries(entries);
 }
 
-export function approvalStatus(config, relativePath) {
-  if (config.approvals === undefined) return "LEGACY";
+// Files discovered on disk may have names which cannot be represented as
+// portable approval keys. They must remain undecided, even during status scans.
+export function approvalKeyForFile(relativePath) {
   try {
     // A literal backslash in a POSIX filename must never match another path.
     if (process.platform !== "win32" && relativePath.includes("\\"))
-      return "UNDECIDED";
-    const key = normalizeApprovalPath(relativePath);
-    return Object.hasOwn(config.approvals, key)
-      ? config.approvals[key]
-      : "UNDECIDED";
+      return undefined;
+    return normalizeApprovalPath(relativePath);
   } catch {
-    return "UNDECIDED";
+    return undefined;
   }
+}
+
+export function approvalStatus(config, relativePath) {
+  if (config.approvals === undefined) return "LEGACY";
+  const key = approvalKeyForFile(relativePath);
+  return key !== undefined && Object.hasOwn(config.approvals, key)
+    ? config.approvals[key]
+    : "UNDECIDED";
 }
 
 export function allowsAutomaticFormatting(config, relativePath) {

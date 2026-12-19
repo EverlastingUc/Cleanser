@@ -33,7 +33,10 @@ The presence of the approvals mapping enables this policy; an empty mapping skip
 all automatic formatting. A configuration without the mapping keeps the previous
 watch and extension behavior. File paths are exact project-relative paths, with
 forward slashes recommended. Duplicate normalized paths, traversal, absolute
-paths and unknown decisions are rejected. Existing includes, excludes, supported
+paths and unknown decisions are rejected. On Windows, matching is case-insensitive
+and paths are normalized to lowercase; on other platforms case is preserved.
+A POSIX filename that cannot be represented by a portable key remains undecided.
+Existing includes, excludes, supported
 formats, protected paths and safety settings still apply. An approval does not
 authorize analyzer fixes or refactoring. Inherited approval mappings are merged
 by path; the child overrides its parent's decision for the same path.
@@ -53,14 +56,18 @@ Approving or declining changes the persisted configuration while retaining
 unrelated YAML settings and comments. JSON configurations are supported too.
 The first approval command enables approval mode. Plain approve does not format
 immediately; save the file again, or use approve with --format for immediate
-safe formatting of that file. Status lists included files and flags entries for
+safe formatting of that file. If safety checks prevent the immediate format, the
+command exits unsuccessfully but the approval remains saved. Status lists
+included files and flags entries for
 missing or excluded files. A rename does not transfer the previous approval.
 If a concurrent Cleanser operation holds the project lock, retry the command
 when the operation finishes.
 
 The watcher polls at one-second intervals by default, coalescing changes between
 polls. It reloads inherited and local configuration, pauses writes for invalid
-or missing configuration, and ignores its own formatted output. It can also
+missing or conflicting configuration, resumes pending eligible saves after
+configuration recovery, and ignores its own formatted output. It retries a
+pending save when another Cleanser operation releases the project lock. It can also
 run with `cleanser watch --check` for read-only checks.
 
 ## Editor behavior and safety

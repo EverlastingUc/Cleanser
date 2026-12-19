@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.js";
 import { approvalStatus } from "../src/approval-policy.js";
 import { setFileApproval, listFileApprovals } from "../src/approvals.js";
-import { cleanProject } from "../src/cleaner.js";
+import { cleanProject, withProjectWriteLock } from "../src/cleaner.js";
 import { startWatcher } from "../src/watcher.js";
 
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
@@ -317,4 +317,145 @@ test("web AST verification still detects changes to HTML text, CSS values and co
         .equivalent,
       false,
     );
+});
+
+test("status lists portable nested paths and never aliases unrepresentable POSIX filenames", async (t) => {
+  const root = await project(
+    t,
+    "cleanser:\n  approvals:\n    src/a.js: APPROVE\n",
+  );
+  await fs.mkdir(path.join(root, "src"));
+  await fs.writeFile(path.join(root, "src", "a.js"), raw);
+  await setFileApproval(root, "src\\a.js", "DECLINE");
+  if (process.platform === "win32") {
+    assert.equal(approvalStatus(await loadConfig(root), "SRC/A.JS"), "DECLINE");
+    await assert.rejects(
+      setFileApproval(root, "src/a.js.", "APPROVE"),
+      /aliases/,
+    );
+  } else {
+    await fs.writeFile(path.join(root, "src\\a.js"), raw);
+    await fs.writeFile(path.join(root, "odd?.js"), raw);
+  }
+  const entries = await listFileApprovals(root);
+  assert.deepEqual(
+    entries.find((e) => e.file === "src/a.js"),
+    { file: "src/a.js", status: "DECLINE", available: true },
+  );
+  if (process.platform !== "win32") {
+    for (const file of ["src\\a.js", "odd?.js"])
+      assert.deepEqual(
+        entries.find((e) => e.file === file),
+        { file, status: "UNDECIDED", available: true },
+      );
+  }
+});
+
+test(
+  "automatic changed-file selection does not alias literal POSIX backslashes",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const root = await project(
+      t,
+      "cleanser:\n  approvals:\n    src/a.js: APPROVE\n",
+    );
+    await fs.mkdir(path.join(root, "src"));
+    const approved = path.join(root, "src", "a.js");
+    const literal = "src\\a.js";
+    await fs.writeFile(approved, raw);
+    await fs.writeFile(path.join(root, literal), raw);
+    const results = await cleanProject({
+      root,
+      config: await loadConfig(root),
+      automatic: true,
+      changedFiles: [literal],
+    });
+    assert.equal(results.length, 1);
+    assert.equal(results[0].status, "skipped");
+    assert.equal(await fs.readFile(approved, "utf8"), raw);
+  },
+);
+test("CLI rejects extra approval options and reports an unverified immediate format as failed", async (t) => {
+  const root = await project(t);
+  await fs.writeFile(path.join(root, "unsafe.html"), "<div>Hello</div>");
+  for (const args of [
+    ["status", "extra"],
+    ["decline", "unsafe.html", "--format"],
+    ["approve", "unsafe.html", "--format", "--format"],
+    ["approve", "--unknown"],
+  ]) {
+    await assert.rejects(
+      exec(process.execPath, [cli, ...args], { cwd: root }),
+      /Invalid arguments/,
+    );
+  }
+  await assert.rejects(
+    exec(process.execPath, [cli, "approve", "unsafe.html", "--format"], {
+      cwd: root,
+    }),
+    (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stdout, /skipped/);
+      return true;
+    },
+  );
+  assert.equal(
+    approvalStatus(await loadConfig(root), "unsafe.html"),
+    "APPROVE",
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "unsafe.html"), "utf8"),
+    "<div>Hello</div>",
+  );
+});
+
+test("watcher recovers pending saves after config conflicts and project locks", async (t) => {
+  const root = await project(t, "cleanser:\n  extends: base.yml\n");
+  const base = path.join(root, "base.yml");
+  const file = path.join(root, "a.js");
+  const events = [];
+  await fs.writeFile(base, "cleanser:\n  approvals:\n    a.js: APPROVE\n");
+  const watcher = startWatcher({
+    root,
+    config: await loadConfig(root),
+    pollIntervalMs: 50,
+    onEvent: (e) => events.push(e),
+  });
+  const count = (type) =>
+    events.filter((e) => e.type === type && e.filePath === "a.js").length;
+  try {
+    await until(() => events.some((e) => e.type === "ready"));
+    const conflicting = path.join(root, ".cleanser.json");
+    await fs.writeFile(conflicting, '{"cleanser":{}}');
+    await until(() => events.some((e) => e.type === "error"));
+    await fs.writeFile(file, raw);
+    await delay(200);
+    assert.equal(await fs.readFile(file, "utf8"), raw);
+    await fs.unlink(conflicting);
+    await until(() => count("formatted") === 1);
+    await delay(150);
+    assert.equal(count("formatted"), 1);
+    await withProjectWriteLock(root, async () => {
+      await fs.writeFile(file, "const value=2");
+      await until(() =>
+        events.some(
+          (e) =>
+            e.type === "error" && e.message.includes("holds .cleanser.lock"),
+        ),
+      );
+      assert.equal(await fs.readFile(file, "utf8"), "const value=2");
+    });
+    await until(() => count("formatted") === 2);
+    const reloads = events.filter((e) => e.type === "config-reloaded").length;
+    await fs.writeFile(base, "cleanser:\n  approvals:\n    a.js: DECLINE\n");
+    await until(
+      () => events.filter((e) => e.type === "config-reloaded").length > reloads,
+    );
+    await fs.writeFile(file, "const value=3");
+    await until(() => count("skipped") === 1);
+    assert.equal(await fs.readFile(file, "utf8"), "const value=3");
+  } finally {
+    watcher.close();
+    await watcher.closed;
+  }
 });

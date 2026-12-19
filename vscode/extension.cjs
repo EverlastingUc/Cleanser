@@ -123,6 +123,13 @@ async function formatRange(document, range, modules) {
     !modules.allowsAutomaticFormatting(latest, normalized) ||
     !modules.isIncludedPath(normalized, latest) ||
     JSON.stringify(latest) !== JSON.stringify(config) ||
+    JSON.stringify(latest._editorConfigs) !==
+      JSON.stringify(config._editorConfigs) ||
+    !(await modules.isSafeProjectFile(
+      workspace.uri.fsPath,
+      document.fileName,
+    )) ||
+    document.isClosed ||
     document.version !== version ||
     document.getText() !== original
   )
@@ -424,7 +431,9 @@ async function activate(context) {
     20,
   );
   statusItem.command = "cleanser.formatCurrentFile";
+  let statusGeneration = 0;
   async function updateStatus(editor) {
+    const generation = ++statusGeneration;
     const document = editor?.document;
     if (!document || document.uri.scheme !== "file" || !isSupported(document)) {
       statusItem.hide();
@@ -438,7 +447,16 @@ async function activate(context) {
     try {
       const config = await modules.loadConfig(workspace.uri.fsPath);
       const relative = path.relative(workspace.uri.fsPath, document.fileName);
-      if (!config.enabled || !modules.isIncludedPath(relative, config)) {
+      const safe = await modules.isSafeProjectFile(
+        workspace.uri.fsPath,
+        document.fileName,
+      );
+      if (generation !== statusGeneration) return;
+      if (
+        !safe ||
+        !config.enabled ||
+        !modules.isIncludedPath(relative, config)
+      ) {
         statusItem.text = "$(circle-slash) Cleanser";
         statusItem.tooltip = "Cleanser is disabled for this file or workspace.";
       } else if (config.approvals !== undefined) {
@@ -456,6 +474,7 @@ async function activate(context) {
             : "Click to format this file with Cleanser.";
       }
     } catch (error) {
+      if (generation !== statusGeneration) return;
       statusItem.text = "$(warning) Cleanser";
       statusItem.tooltip = error.message;
     }

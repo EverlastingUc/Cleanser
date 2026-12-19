@@ -11,6 +11,7 @@ const extensionPath = fileURLToPath(new URL("..", import.meta.url));
 // Just enough of the VS Code API to activate the extension and edit a file.
 function fakeVscode(root, document, published) {
   const listeners = {};
+  const statusItem = { show() {}, hide() {}, dispose() {} };
   const disposable = { dispose() {} };
   const anything = () =>
     new Proxy(function () {}, {
@@ -26,7 +27,10 @@ function fakeVscode(root, document, published) {
   const workspace = namespace({
     textDocuments: [document],
     createFileSystemWatcher: () => ({
-      onDidChange: () => disposable,
+      onDidChange: (listener) => {
+        listeners.configChange = listener;
+        return disposable;
+      },
       onDidCreate: () => disposable,
       onDidDelete: () => disposable,
       dispose() {},
@@ -46,6 +50,10 @@ function fakeVscode(root, document, published) {
     },
   });
   const languages = namespace({
+    registerDocumentRangeFormattingEditProvider(selector, provider) {
+      listeners.range = provider.provideDocumentRangeFormattingEdits;
+      return disposable;
+    },
     createDiagnosticCollection: () => ({
       set: (uri, items) => published.push(items),
       delete() {},
@@ -53,14 +61,15 @@ function fakeVscode(root, document, published) {
     }),
   });
   const window = namespace({
-    activeTextEditor: undefined,
+    activeTextEditor: { document },
     createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
-    createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+    createStatusBarItem: () => statusItem,
   });
   const api = namespace({
     workspace,
     languages,
     window,
+    TextEdit: { replace: (range, newText) => ({ range, newText }) },
     Range: class {
       constructor(start, end) {
         Object.assign(this, { start, end });
@@ -73,7 +82,7 @@ function fakeVscode(root, document, published) {
     },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 },
   });
-  return { api, listeners };
+  return { api, listeners, statusItem };
 }
 
 async function waitFor(check) {
@@ -102,9 +111,10 @@ test("extension reports diagnostics for unsaved edits", async (t) => {
     isClosed: false,
     getText: () => text,
     positionAt: (offset) => offset,
+    offsetAt: (position) => position,
   };
   const published = [];
-  const { api, listeners } = fakeVscode(root, document, published);
+  const { api, listeners, statusItem } = fakeVscode(root, document, published);
   const load = Module._load;
   Module._load = (request, ...rest) =>
     request === "vscode" ? api : load.call(Module, request, ...rest);
@@ -129,14 +139,21 @@ test("extension reports diagnostics for unsaved edits", async (t) => {
   assert.equal(await fs.readFile(filePath, "utf8"), "const ok = 1;\n");
 
   // Opt-in approval mode leaves automatic file writes to the terminal watcher.
-  for (const decision of ["APPROVE", "DECLINE"]) {
+  for (const decision of ["APPROVE", "DECLINE", "UNDECIDED"]) {
     await fs.writeFile(
       path.join(root, ".cleanser.clns"),
-      `cleanser:\n  trigger: onSave\n  approvals:\n    a.js: ${decision}\n`,
+      `cleanser:\n  trigger: onSave\n  approvals:\n    ${decision === "UNDECIDED" ? "other.js: APPROVE" : "a.js: " + decision}\n`,
     );
     text = "const ok=1";
     document.version++;
     await fs.writeFile(filePath, text);
+    listeners.configChange();
+    await waitFor(() => statusItem.text === "Cleanser: " + decision);
+    const edits = await listeners.range(document, {
+      start: 0,
+      end: text.length,
+    });
+    assert.equal(edits.length, decision === "APPROVE" ? 1 : 0);
     listeners.save(document);
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.equal(listeners.applied, undefined);

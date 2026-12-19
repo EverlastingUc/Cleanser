@@ -112,3 +112,18 @@ These are recorded, not fixed in Step 2; bug fixing and full test re-validation 
 - [x] Preserved catalogue status labels where evidence did not justify reclassification.
 
 **Step 2 is complete as a static source/test reconciliation.** Individual runtime proof is explicitly not claimed; the observed CI failures are carried forward to Step 3.
+
+## 7. Approval-policy follow-up
+
+The later [CI run 50530085596](https://github.com/EverlastingUc/Cleanser/actions/runs/50530085596)
+passed the Node test suites on all six Ubuntu, macOS and Windows combinations
+(Node 20 and 22). The repository formatting check failed on all six because
+four tracked files needed formatting. The follow-up separates those
+formatting-only corrections from the approval-policy changes.
+
+Targeted regression coverage now includes portable path decisions, POSIX
+backslash alias prevention, rejected immediate formatting, configuration
+conflicts and inherited decisions, watcher lock recovery, VS Code save and
+range behavior, and full/range LSP requests. Extension behavior is exercised
+through a mocked VS Code API, not through an interactive editor session.
+These checks do not reclassify the remaining Partial or Planned features.

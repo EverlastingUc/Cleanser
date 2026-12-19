@@ -1264,6 +1264,11 @@ async function run() {
             approvalStatus(config, file) === "APPROVE" &&
             normalizeApprovalPath(file) === result.file,
         );
+      if (changedFiles.length !== 1) {
+        throw new Error(
+          "Approval was saved, but the file is unavailable or its decision changed. No formatting was performed.",
+        );
+      }
       const results = await cleanProject({
         root,
         config,
@@ -1275,6 +1280,16 @@ async function run() {
         console.log(
           `${item.status}  ${path.relative(root, item.filePath)}${item.reason ? " - " + item.reason : ""}`,
         );
+      if (
+        results.length !== 1 ||
+        results.some((item) => !["cleaned", "unchanged"].includes(item.status))
+      ) {
+        process.exitCode = 1;
+        if (results.length === 0)
+          console.error(
+            "Approval was saved, but the file is no longer eligible for formatting.",
+          );
+      }
     }
     return;
   }

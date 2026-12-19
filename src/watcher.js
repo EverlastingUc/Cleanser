@@ -2,7 +2,11 @@ import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { CONFIG_FILE, getConfigFile, loadConfig } from "./config.js";
-import { cleanProject, collectProjectFiles } from "./cleaner.js";
+import {
+  cleanProject,
+  collectProjectFiles,
+  isSafeProjectFile,
+} from "./cleaner.js";
 
 function emit(onEvent, event) {
   try {
@@ -88,7 +92,10 @@ export function startWatcher({
       try {
         currentConfigFile = await getConfigFile(absoluteRoot);
       } catch (error) {
-        if (!error.message.startsWith(`Missing ${CONFIG_FILE}`)) throw error;
+        // Conflicting or linked configuration files also require fail-closed
+        // disk loading. Keep tracking source changes until the config is fixed.
+        if (!error.message.startsWith(`Missing ${CONFIG_FILE}`))
+          diskConfigRequired = true;
       }
       const currentConfigStamp = currentConfigFile
         ? await fileStamp(path.join(absoluteRoot, currentConfigFile))
@@ -176,12 +183,13 @@ export function startWatcher({
         const ownHash = ownWrites.get(file);
         ownWrites.delete(file);
         if (ownHash) {
-          const bytes = await fs
-            .readFile(path.join(absoluteRoot, file))
-            .catch((error) => {
-              if (error.code === "ENOENT") return undefined;
-              throw error;
-            });
+          const absoluteFile = path.join(absoluteRoot, file);
+          const bytes = (await isSafeProjectFile(absoluteRoot, absoluteFile))
+            ? await fs.readFile(absoluteFile).catch((error) => {
+                if (error.code === "ENOENT") return undefined;
+                throw error;
+              })
+            : undefined;
           if (
             bytes &&
             createHash("sha256").update(bytes).digest("hex") === ownHash
