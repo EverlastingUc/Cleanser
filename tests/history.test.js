@@ -5,7 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { listBackups, listCleanupHistory, restoreBackup, restoreHistorySnapshot } from "../src/history.js";
+import {
+  listBackups,
+  listCleanupHistory,
+  restoreBackup,
+  restoreHistorySnapshot,
+} from "../src/history.js";
 import { cleanProject } from "../src/cleaner.js";
 import { loadConfig } from "../src/config.js";
 

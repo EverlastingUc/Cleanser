@@ -10,7 +10,11 @@ import { auditMarkdownDocuments } from "./documentation-audit.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { detectProjectFrameworks } from "./framework-detection.js";
 
-const SKIPPED_DIRECTORIES = new Set([".git", "node_modules", ".cleanser-history"]);
+const SKIPPED_DIRECTORIES = new Set([
+  ".git",
+  "node_modules",
+  ".cleanser-history",
+]);
 const BUILD_DIRECTORIES = new Set([
   "build",
   "coverage",
