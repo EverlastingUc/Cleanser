@@ -260,3 +260,61 @@ test("approval watcher check mode never writes, and renamed files need their own
     await watcher.closed;
   }
 });
+
+test("terminal approval mode formats simple HTML and CSS while preserving unverified HTML", async (t) => {
+  const root = await project(
+    t,
+    "cleanser:\n  approvals:\n    index.html: APPROVE\n    style.css: APPROVE\n    unsafe.html: APPROVE\n    script.js: APPROVE\n",
+  );
+  const files = {
+    "index.html": '<div   id="a">Hello</div>\n',
+    "style.css": "body{color:blue}",
+    "unsafe.html": "<div>Hello</div>",
+    "script.js": raw,
+  };
+  for (const [file, source] of Object.entries(files))
+    await fs.writeFile(path.join(root, file), source);
+  const results = await cleanProject({
+    root,
+    config: await loadConfig(root),
+    automatic: true,
+  });
+  for (const file of ["index.html", "style.css", "script.js"]) {
+    assert.equal(
+      results.find((r) => r.filePath === path.join(root, file)).status,
+      "cleaned",
+    );
+    assert.notEqual(
+      await fs.readFile(path.join(root, file), "utf8"),
+      files[file],
+    );
+  }
+  assert.equal(
+    results.find((r) => r.filePath === path.join(root, "unsafe.html")).status,
+    "skipped",
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "unsafe.html"), "utf8"),
+    files["unsafe.html"],
+  );
+});
+
+test("web AST verification still detects changes to HTML text, CSS values and comments", async () => {
+  const { compareAstEquivalence } = await import("../src/cleaner.js");
+  const { DEFAULT_CONFIG } = await import("../src/config.js");
+  for (const [file, before, after] of [
+    ["index.html", "<div>a</div>\n", "<div>b</div>\n"],
+    [
+      "index.html",
+      "<span>a</span><span>b</span>\n",
+      "<span>a</span> <span>b</span>\n",
+    ],
+    ["style.css", "a{color:red}", "a{color:blue}"],
+    ["style.css", "a{/* original */color:red}", "a{/* changed */color:red}"],
+  ])
+    assert.equal(
+      (await compareAstEquivalence(before, after, file, DEFAULT_CONFIG))
+        .equivalent,
+      false,
+    );
+});

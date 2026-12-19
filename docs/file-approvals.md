@@ -73,6 +73,11 @@ the approval policy. Explicit manual CLI cleanup and the extension's manual
 format command retain their existing behavior, so their use is an independent
 authorization to format. Other editor formatters are outside Cleanser's control.
 
+The watcher skips a file whose formatted output fails source-equivalence
+verification and continues with other eligible files. In HTML, text-node
+whitespace remains significant to that check, so some otherwise valid
+formatting changes are deliberately skipped.
+
 The watcher operates on saved files, not unsaved editor buffers. Existing backups
 and atomic replacement are used. Approval, configuration, path and content are
 rechecked before replacement. Cleanser cannot lock external editors or guarantee

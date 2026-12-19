@@ -179,6 +179,81 @@ function normalizeAst(value) {
   return normalized;
 }
 
+// Keep HTML text nodes and attributes intact; parser source spans are locations,
+// including a copy of the entire input, and are not part of the program.
+function normalizeHtmlAst(value) {
+  if (Array.isArray(value)) return value.map(normalizeHtmlAst);
+  if (!value || typeof value !== "object") return value;
+  const normalized = {};
+  for (const [key, nested] of Object.entries(value)) {
+    if (
+      AST_FORMATTING_METADATA.has(key) ||
+      key.startsWith("__") ||
+      [
+        "sourceSpan",
+        "startSourceSpan",
+        "endSourceSpan",
+        "keySpan",
+        "nameSpan",
+        "valueSpan",
+      ].includes(key)
+    )
+      continue;
+    normalized[key] = normalizeHtmlAst(nested);
+  }
+  return normalized;
+}
+
+// CSS parser layout metadata is separable from selectors, values and comments.
+// Retain raw semantic tokens, value whitespace and all unknown fields.
+function normalizeCssAst(value) {
+  if (Array.isArray(value)) return value.map(normalizeCssAst);
+  if (!value || typeof value !== "object") return value;
+  const normalized = {};
+  for (const [key, nested] of Object.entries(value)) {
+    if (
+      AST_FORMATTING_METADATA.has(key) ||
+      key.startsWith("__") ||
+      key === "source"
+    )
+      continue;
+    if (key === "inputs" && value.type === "css-root") {
+      normalized[key] = nested.map(({ css, id, ...input }) => input);
+      continue;
+    }
+    if (
+      key === "raws" &&
+      ["css-root", "css-rule", "css-decl", "css-atrule"].includes(value.type)
+    ) {
+      const entries = Object.entries(nested).filter(([name, raw]) => {
+        if (
+          name === "semicolon" &&
+          ["css-root", "css-rule", "css-atrule"].includes(value.type)
+        )
+          return false;
+        if (
+          ["before", "after"].includes(name) &&
+          typeof raw === "string" &&
+          /^\s*$/u.test(raw)
+        )
+          return false;
+        if (
+          name === "between" &&
+          typeof raw === "string" &&
+          (value.type === "css-decl" ? /^\s*:\s*$/u : /^\s*$/u).test(raw)
+        )
+          return false;
+        return true;
+      });
+      if (entries.length)
+        normalized[key] = normalizeCssAst(Object.fromEntries(entries));
+      continue;
+    }
+    normalized[key] = normalizeCssAst(nested);
+  }
+  return normalized;
+}
+
 function normalizeJavaAst(value) {
   if (Array.isArray(value)) return value.map(normalizeJavaAst);
   if (!value || typeof value !== "object") return value;
@@ -1243,9 +1318,16 @@ export async function compareAstEquivalence(
     throw new Error("The formatter parser did not return an AST.");
   }
 
+  const extension = path.extname(filePath).toLowerCase();
+  const normalize =
+    extension === ".html"
+      ? normalizeHtmlAst
+      : extension === ".css"
+        ? normalizeCssAst
+        : normalizeAst;
   const difference = findAstDifference(
-    normalizeAst(before.ast),
-    normalizeAst(after.ast),
+    normalize(before.ast),
+    normalize(after.ast),
   );
   return {
     equivalent: difference === null,
@@ -1527,8 +1609,25 @@ async function cleanProjectOperation({
           }
         }
       } catch (error) {
-        firstErrorIndex = Math.min(firstErrorIndex, index);
-        outcome = { error };
+        if (
+          automatic &&
+          !signal?.aborted &&
+          /^(?:Could not verify AST equivalence|Source equivalence check failed)/.test(
+            error.message,
+          )
+        ) {
+          outcome = {
+            result: {
+              filePath,
+              status: "skipped",
+              reason: error.message.replace(/ No files were changed\.$/, ""),
+            },
+            progressStatus: "skipped",
+          };
+        } else {
+          firstErrorIndex = Math.min(firstErrorIndex, index);
+          outcome = { error };
+        }
       }
 
       queueProgress(index, filePath, outcome.progressStatus ?? "error");
