@@ -38,3 +38,19 @@ test("project symbols resolve imported aliases, inheritance and shadowed binding
   assert.equal(report.languages[0].symbols[0].name, "echo");
   assert.deepEqual(await projectSymbols({ root, config }), report);
 });
+
+test("destructured var bindings use their function scope and let bindings remain block scoped", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cl-symbol-binding-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(root, "bindings.ts"),
+    "export function run({ input }: { input: number }) { if (input) { var { nested: { value } } = { nested: { value: input } }; let [local] = [value]; console.log(local); } return value; }",
+  );
+  const report = await projectSymbols({ root, config });
+  const symbol = (name) => report.symbols.find((entry) => entry.name === name);
+  const scope = (name) =>
+    report.scopes.find((entry) => entry.id === symbol(name).scope);
+  assert.equal(scope("input").kind, "function");
+  assert.equal(scope("value").kind, "function");
+  assert.equal(scope("local").kind, "block");
+});

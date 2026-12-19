@@ -1,5 +1,7 @@
 # Cleanser Development Phases
 
+For the current release plan and remaining feature gates, see [ROADMAP.md](ROADMAP.md). This document preserves historical phase notes.
+
 Cleanser is organized into ten development phases, ordered from the easiest work to the most technically demanding. Each phase groups related deliverables and has a completion gate.
 
 The phases are a roadmap, not a claim that every listed capability is missing. Cleanser already contains substantial implementations across these areas; existing work must be verified, completed where partial, and extended only where a clear gap remains. The feature catalogue and verification register remain the source of truth for individual feature status.

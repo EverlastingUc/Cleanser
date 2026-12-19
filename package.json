@@ -25,6 +25,8 @@
     "test": "node --test && node --check src/cli.js && node --check vscode/extension.cjs && node ./node_modules/typescript/bin/tsc --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext tests/plugin-api.types.ts",
     "test:types": "node ./node_modules/typescript/bin/tsc --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext tests/plugin-api.types.ts",
     "test:coverage": "node --test --experimental-test-coverage",
+    "roadmap:check": "node ./scripts/check-roadmap.js",
+    "roadmap:release": "node ./scripts/check-roadmap.js --release",
     "benchmark": "node ./scripts/benchmark.js",
     "profile": "node ./scripts/profile.js",
     "vscode:package": "vsce package"

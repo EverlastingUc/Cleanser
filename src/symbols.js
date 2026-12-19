@@ -137,10 +137,21 @@ export async function projectSymbols({ root = process.cwd(), config } = {}) {
         ts.isFunctionExpression(node) || ts.isClassExpression(node)
           ? scope
           : parent;
+      let variable = ts.isVariableDeclaration(node) ? node : undefined;
+      if (ts.isBindingElement(node)) {
+        let ancestor = node.parent;
+        while (
+          ancestor &&
+          (ts.isBindingPattern(ancestor) || ts.isBindingElement(ancestor))
+        ) {
+          ancestor = ancestor.parent;
+        }
+        if (ancestor && ts.isVariableDeclaration(ancestor)) variable = ancestor;
+      }
       if (
-        ts.isVariableDeclaration(node) &&
-        ts.isVariableDeclarationList(node.parent) &&
-        !(node.parent.flags & ts.NodeFlags.BlockScoped)
+        variable &&
+        ts.isVariableDeclarationList(variable.parent) &&
+        !(variable.parent.flags & ts.NodeFlags.BlockScoped)
       ) {
         while (owner && owner.kind !== "function" && owner.kind !== "file")
           owner = scopes[owner.parent];

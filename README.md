@@ -8,7 +8,7 @@ Cleanser is a Node.js tool for formatting supported project files and inspecting
 
 ## Development phases
 
-Cleanser uses a ten-level difficulty scale, from Beginner to Extreme. See [PHASES.md](PHASES.md).
+Cleanser uses a ten-level difficulty scale, from Beginner to Extreme. See the [release roadmap](ROADMAP.md) for the current completion gates and [PHASES.md](PHASES.md) for historical development notes.
 
 ## Analysis and recovery
 

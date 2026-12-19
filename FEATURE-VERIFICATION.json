@@ -675,7 +675,7 @@
       "category": "Code Quality Detection",
       "catalogueStatus": "Partial",
       "reviewOutcome": "feature-tested; remains Partial",
-      "catalogueScopeNotes": "AST fingerprints detect exact and alpha-renamed function-body duplicates within and across project files while preserving literal values and property names; broader near-duplicate similarity remains out of scope.",
+      "catalogueScopeNotes": "AST fingerprints detect exact and alpha-renamed function-body duplicates within and across project files. An opt-in, bounded statement-similarity heuristic also reports near duplicates; it can omit matches and does not prove equivalence.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
