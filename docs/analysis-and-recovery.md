@@ -66,3 +66,10 @@ cleanser:
 Run `cleanser analyze` to see candidates. The rule compares normalized statements in JavaScript and TypeScript function bodies. It reports at least 80% shared statements, with at least four shared statements and five statements per body. Exact duplicates remain under `duplicate-code`. Statement order is not considered by the similarity score, so review the actual code before deciding to refactor. No automatic fix is offered.
 
 To bound work, the search indexes at most 2,000 eligible functions, considers bodies of 5–64 statements and checks at most 64 indexed candidates per function. The index also caps each statement's candidate list at 32. These limits can omit matches. Similarity does not establish semantic equivalence.
+
+## Documentation coverage
+
+The project audit reports Markdown document and heading counts, local link
+counts, and the number of documents linked from another scanned document.
+Unlinked documents include entry points such as the README. These counts
+describe the scanned link structure and do not measure content quality.

@@ -37,6 +37,8 @@ test("validates local Markdown links, heading references, and heading levels", a
       documentCount: 2,
       headingCount: 4,
       localLinkCount: 3,
+      linkedDocumentCount: 1,
+      unlinkedDocumentCount: 1,
     });
     assert.ok(result.findings.every((finding) => finding.line > 0));
   } finally {
@@ -93,4 +95,23 @@ test("ignores examples in code and validates reference definitions and CRLF loca
     report.findings.map((f) => [f.ruleId, f.line]),
     [["broken-document-link", 6]],
   );
+});
+
+test("documentation coverage counts distinct cross-document links and excludes self links", async (t) => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser-doc-coverage-"),
+  );
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(root, "a.md"),
+    "# A\n[Self](#a) [B](b.md) [Again](b.md) [Missing](missing.md)",
+  );
+  await fs.writeFile(path.join(root, "b.md"), "# B");
+  await fs.writeFile(path.join(root, "c.md"), "# C");
+  const { summary } = await auditMarkdownDocuments({
+    root,
+    files: ["a.md", "b.md", "c.md"],
+  });
+  assert.equal(summary.linkedDocumentCount, 1);
+  assert.equal(summary.unlinkedDocumentCount, 2);
 });

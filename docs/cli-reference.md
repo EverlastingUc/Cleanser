@@ -39,3 +39,19 @@ cleanser api-docs > cleanser-api.md
 ```
 
 The command prints the exported declarations for the plugin and language adapter APIs. Review the trust limitations in [the plugin guide](plugin-api.md) before executing custom modules.
+
+## Read and edit configuration
+
+```sh
+cleanser config get formatting.indentation
+cleanser config set formatting.indentation 4
+cleanser config set formatting.quote_style single
+cleanser config set analysis.rules.unused-import warning
+```
+
+The supported keys are `formatting.indentation`, `formatting.quote_style`,
+`formatting.semicolons`, `formatting.normalize_line_endings`,
+`analysis.preset`, and `analysis.rules.<rule-id>`. Values are validated before
+the root configuration is replaced. YAML comments are retained. Setting an
+inherited value writes an override in the root configuration. File-specific
+overrides and EditorConfig settings can still affect individual files.

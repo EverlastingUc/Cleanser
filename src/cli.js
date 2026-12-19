@@ -54,6 +54,7 @@ import { runEslint } from "./eslint.js";
 import { startLanguageServer } from "./lsp.js";
 import { startPlaygroundServer } from "./playground.js";
 import { migrateConfigFormat } from "./config-migration.js";
+import { getConfigValue, setConfigValue } from "./config-edit.js";
 import { createPullRequestReport } from "./pull-request-report.js";
 
 const SECURITY_RULE =
@@ -446,6 +447,8 @@ Prints each rule ID, severity, and description.
         "Usage:",
         "  cleanser config",
         "  cleanser config migrate --to=<clns|json>",
+        "  cleanser config get <key>",
+        "  cleanser config set <key> <value>",
         "",
         "Prints the validated configuration and safe defaults as JSON. Migration converts between .cleanser.clns and .cleanser.json without discarding settings.",
       ].join("\n"),
@@ -920,6 +923,15 @@ function parseArguments(args) {
     options.every((option) => /^--port=\d+$/.test(option)) &&
     new Set(options).size === options.length &&
     (!options[0] || Number(options[0].slice("--port=".length)) <= 65535);
+  const configEditValid =
+    command === "config" &&
+    ((options[0] === "get" &&
+      options.length === 2 &&
+      !options[1].startsWith("-")) ||
+      (options[0] === "set" &&
+        options.length === 3 &&
+        !options[1].startsWith("-") &&
+        !options[2].startsWith("-")));
   const configMigrationValid =
     command === "config" &&
     options.length === 2 &&
@@ -950,7 +962,9 @@ function parseArguments(args) {
                         : command === "playground"
                           ? playgroundOptionsValid
                           : command === "config"
-                            ? options.length === 0 || configMigrationValid
+                            ? options.length === 0 ||
+                              configMigrationValid ||
+                              configEditValid
                             : command === "clean" || command === "check"
                               ? basicOptionsValid
                               : command === "watch"
@@ -998,6 +1012,7 @@ function parseArguments(args) {
     hookAction: command === "hooks" ? options[0] : undefined,
     hookName: command === "hooks" ? options[1] : undefined,
     ciProvider: command === "ci" ? options[1] : undefined,
+    configEdit: configEditValid ? options : undefined,
     configMigrationTo:
       command === "config" && options[0] === "migrate"
         ? options[1]?.slice("--to=".length)
@@ -1410,6 +1425,16 @@ async function run() {
     return;
   }
   if (command === "config") {
+    if (parsed.configEdit) {
+      const [action, key, value] = parsed.configEdit;
+      if (action === "get")
+        console.log(JSON.stringify(await getConfigValue(process.cwd(), key)));
+      else {
+        const result = await setConfigValue(process.cwd(), key, value);
+        console.log(`Updated ${result.key} in ${result.file}.`);
+      }
+      return;
+    }
     if (parsed.configMigrationTo) {
       const result = await migrateConfigFormat({
         root: process.cwd(),

@@ -982,7 +982,7 @@
       "name": "Documentation coverage reporting",
       "category": "Documentation and Comment Analysis",
       "status": "Partial",
-      "notes": "Partial: project audit reports Markdown document, heading, and local-link counts."
+      "notes": "Project audit reports Markdown document, heading and local-link counts, plus distinct linked and unlinked documents. These counts describe link structure rather than content quality."
     },
     {
       "id": 141,
@@ -1878,7 +1878,7 @@
       "name": "config command",
       "category": "CLI Experience",
       "status": "Partial",
-      "notes": "config prints the validated effective configuration as JSON; editing and migrations are not included."
+      "notes": "config prints effective settings, reads supported scalar keys, and writes validated root overrides for formatting, analysis presets and rule severities. Format migration is available separately; arbitrary configuration editing is unsupported."
     },
     {
       "id": 269,

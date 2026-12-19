@@ -203,7 +203,7 @@ function mergeSection(defaults, supplied) {
   return merged;
 }
 
-function validateConfig(config) {
+export function validateConfig(config) {
   if (config.version !== CONFIG_VERSION) {
     throw new Error(
       `Unsupported config version "${config.version}". ` +

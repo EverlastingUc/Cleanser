@@ -166,6 +166,7 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
   const findings = [];
   let headingCount = 0;
   let linkCount = 0;
+  const linkedDocuments = new Set();
   for (const [absolutePath, document] of documents) {
     headingCount += document.headings.length;
     let previousLevel = 0;
@@ -228,6 +229,9 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
         continue;
       }
 
+      if (targetPath !== absolutePath && documents.has(targetPath)) {
+        linkedDocuments.add(targetPath);
+      }
       if (fragment) {
         const linkedDocument = documents.get(targetPath);
         if (
@@ -256,6 +260,8 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
       documentCount: documents.size,
       headingCount,
       localLinkCount: linkCount,
+      linkedDocumentCount: linkedDocuments.size,
+      unlinkedDocumentCount: documents.size - linkedDocuments.size,
     },
   };
 }

@@ -73,7 +73,7 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #135 **Commented-out code detection**. Conservative syntax-shaped comment patterns flag likely disabled code; this heuristic can miss or misclassify prose.
 - #136 **Documentation link validation**. Partial: local Markdown links are checked offline; remote URLs are not requested or validated.
 - #139 **Markdown heading consistency**. ATX and Setext headings are checked for level jumps; generated heading semantics are not fully modeled.
-- #140 **Documentation coverage reporting**. Partial: project audit reports Markdown document, heading, and local-link counts.
+- #140 **Documentation coverage reporting**. Project audit reports Markdown document, heading and local-link counts, plus distinct linked and unlinked documents. These counts describe link structure rather than content quality.
 
 ### D. Recovery, policy and testing
 
@@ -141,7 +141,7 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #251 **Configuration diagnostics**. Config loading gives actionable schema, inheritance, path and EditorConfig errors; doctor reports the selected config, override count, supported file count and discovered EditorConfig files. Editor integration and automatic repair suggestions remain.
 - #253 **EditorConfig integration**. Cleanser reads cascading .editorconfig files and honors root, common glob sections, indentation, line endings, print width and final-newline settings. It does not trim whitespace inside string data; charset conversion and numeric brace ranges are not supported.
 - #255 **Shared team configuration**. Projects can safely extend a relative configuration file within the project root and layer local overrides. Remote shared packages and team-wide distribution are not implemented.
-- #268 **config command**. config prints the validated effective configuration as JSON; editing and migrations are not included.
+- #268 **config command**. config prints effective settings, reads supported scalar keys, and writes validated root overrides for formatting, analysis presets and rule severities. Format migration is available separately; arbitrary configuration editing is unsupported.
 - #273 **Interactive terminal UI**. The clean command provides per-file interactive approval and safely declines when input closes. A richer full-screen terminal interface is not included.
 
 ### H. Editor and CI integrations
