@@ -427,3 +427,16 @@ test("reports missing config clearly", async () => {
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("configuration typos suggest nearby keys and rule IDs", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-typo-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, ".cleanser.clns");
+  await fs.writeFile(file, "cleanser:\n  formating: {}\n");
+  await assert.rejects(loadConfig(root), /Did you mean "formatting"/);
+  await fs.writeFile(
+    file,
+    "cleanser:\n  analysis:\n    rules:\n      unused-imports: warning\n",
+  );
+  await assert.rejects(loadConfig(root), /Did you mean "unused-import"/);
+});

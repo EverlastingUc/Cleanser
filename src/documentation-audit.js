@@ -72,6 +72,45 @@ function parseHeadings(source) {
   return headings;
 }
 
+// Extract inline links and reference definitions outside fenced and inline code.
+function markdownTargets(source) {
+  const targets = [];
+  let fence;
+  let offset = 0;
+  for (const raw of source.match(/[^\r\n]*(?:\r\n|\r|\n|$)/gu) ?? []) {
+    const line = raw.replace(/(?:\r\n|\r|\n)$/u, "");
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
+    if (fence) {
+      if (
+        marker &&
+        marker[0] === fence[0] &&
+        marker.length >= fence.length &&
+        line.trim() === marker
+      )
+        fence = undefined;
+    } else if (marker) {
+      fence = marker;
+    } else {
+      const visible = line.replace(/(`+).*?\1/gu, (match) =>
+        " ".repeat(match.length),
+      );
+      const inline =
+        /!?\[[^\]\n]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+["'][^"']*["'])?\s*\)/gu;
+      const definition = /^ {0,3}\[[^\]]+\]:\s*(<[^>]+>|[^\s]+)/gu;
+      for (const pattern of [inline, definition]) {
+        for (const match of visible.matchAll(pattern)) {
+          targets.push({
+            target: match[1].replace(/^<|>$/gu, ""),
+            index: offset + match.index,
+          });
+        }
+      }
+    }
+    offset += raw.length;
+  }
+  return targets;
+}
+
 async function hasSafeTarget(root, targetPath) {
   const relative = path.relative(root, targetPath);
   if (
@@ -145,14 +184,8 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
       previousLevel = heading.level;
     }
 
-    const markdownLinks = [
-      ...document.source.matchAll(/\[[^\]]*\]\(([^)]+)\)/g),
-    ];
-    for (const match of markdownLinks) {
-      const rawTarget = match[1].trim();
-      const targetMatch = rawTarget.match(/^<([^>]+)>|^([^\s]+)/);
-      if (!targetMatch) continue;
-      const target = targetMatch[1] ?? targetMatch[2];
+    for (const match of markdownTargets(document.source)) {
+      const target = match.target;
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) continue;
       linkCount++;
 

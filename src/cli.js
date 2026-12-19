@@ -537,6 +537,7 @@ Usage:
   cleanser refactor   Preview or explicitly apply safe analyzer refactorings
   cleanser packs      List, inspect or install local rule packs
   cleanser adapter    Preview FILE --trust-adapter=MODULE
+  cleanser api-docs   Print the public TypeScript API reference in Markdown
   cleanser symbols    Export scopes, symbols, calls and class relationships as JSON
   cleanser metrics    Report complexity, duplication, and maintainability metrics
   cleanser trends     Compare latest scores or save a sample with --record
@@ -628,6 +629,14 @@ function parseArguments(args) {
       record: options[0] === "--record",
       help: ["--help", "-h"].includes(options[0]),
     };
+  }
+  if (inputCommand === "api-docs") {
+    if (
+      options.length > 1 ||
+      (options.length === 1 && !["--help", "-h"].includes(options[0]))
+    )
+      throw new Error("Expected cleanser api-docs");
+    return { command: "api-docs", help: !!options.length };
   }
   if (inputCommand === "symbols") {
     if (
@@ -1470,6 +1479,11 @@ async function run() {
     );
     return;
   }
+  if (command === "api-docs") {
+    const { renderApiReference } = await import("./api-reference.js");
+    console.log(await renderApiReference());
+    return;
+  }
   if (command === "symbols") {
     const { projectSymbols } = await import("./symbols.js");
     console.log(
@@ -1728,7 +1742,9 @@ async function run() {
     }
     const config = await loadOptionalConfig();
     const severity = config?.analysis.rules[rule.id] ?? rule.severity;
-    console.log(`${rule.id} (${severity})\n${rule.description}`);
+    console.log(
+      `${rule.id} (${severity})\n${rule.description}\nReview the reported location before changing code.\nConfigure severity under cleanser.analysis.rules.`,
+    );
     return;
   }
   if (command === "graph") {

@@ -106,6 +106,6 @@ Only import plugins whose source and dependencies you trust. Keep rule callbacks
 
 ## TypeScript and compatibility
 
-The package exports declarations for `cleanser/plugin-api`. The repository's `tests/plugin-api.types.ts` is compiled with strict TypeScript checks, and `examples/plugin-api/team-style.mjs` demonstrates the runtime API.
+Run `cleanser api-docs` to generate a Markdown reference from the exported declarations. The package exports declarations for `cleanser/plugin-api`. The repository's `tests/plugin-api.types.ts` is compiled with strict TypeScript checks, and `examples/plugin-api/team-style.mjs` demonstrates the runtime API.
 
 Plugin authors should declare their own Cleanser compatibility range in their package metadata and test against the versions they support. The current API does not perform runtime API-version negotiation.

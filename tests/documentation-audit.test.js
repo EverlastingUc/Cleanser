@@ -71,3 +71,26 @@ test("recognizes Setext headings and ignores headings inside fenced code", async
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("ignores examples in code and validates reference definitions and CRLF locations", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-links-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(root, "README.md"),
+    [
+      "# Guide",
+      "`[example](missing.md)`",
+      "```md",
+      "[example](missing.md)",
+      "```",
+      "[reference]: ./absent.md",
+      "[valid](#guide)",
+    ].join("\r\n"),
+  );
+  const report = await auditMarkdownDocuments({ root, files: ["README.md"] });
+  assert.equal(report.summary.localLinkCount, 2);
+  assert.deepEqual(
+    report.findings.map((f) => [f.ruleId, f.line]),
+    [["broken-document-link", 6]],
+  );
+});

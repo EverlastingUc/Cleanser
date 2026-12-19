@@ -27,6 +27,8 @@ See [analysis and recovery](docs/analysis-and-recovery.md) for the symbol graph,
 - **Extensibility** through a [custom plugin API](docs/plugin-api.md) and [custom language adapters](docs/language-adapters.md).
 - **Reports and diagnostics** in formats including JSON, Markdown, CSV, HTML, and SARIF where supported by the relevant command.
 
+See the [CLI quick reference](docs/cli-reference.md) for commands and configuration examples.
+
 ## Requirements
 
 - Node.js **20.11.0 or newer**

@@ -162,11 +162,34 @@ function assertObject(value, label) {
   }
 }
 
+function suggestOption(input, options) {
+  if (input.length > 80) return "";
+  function distance(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 0; i < a.length; i++) {
+      const next = [i + 1];
+      for (let j = 0; j < b.length; j++)
+        next.push(
+          Math.min(next[j] + 1, row[j + 1] + 1, row[j] + Number(a[i] !== b[j])),
+        );
+      row = next;
+    }
+    return row[b.length];
+  }
+  const ranked = options
+    .map((option) => ({ option, score: distance(input, option) }))
+    .filter((item) => item.score <= 2)
+    .sort(
+      (a, b) => a.score - b.score || a.option.localeCompare(b.option, "en"),
+    );
+  return ranked.length ? ' Did you mean "' + ranked[0].option + '"?' : "";
+}
+
 function rejectUnknownKeys(value, allowed, label) {
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key)) {
       throw new Error(
-        `Unknown option "${label}.${key}". Check the spelling or Cleanser config version.`,
+        `Unknown option "${label}.${key}". Check the spelling or Cleanser config version.${suggestOption(key, allowed)}`,
       );
     }
   }
@@ -268,7 +291,9 @@ function validateConfig(config) {
   const ruleIds = new Set(listRules().map((rule) => rule.id));
   for (const [ruleId, severity] of Object.entries(config.analysis.rules)) {
     if (!ruleIds.has(ruleId)) {
-      throw new Error(`Unknown analysis rule "${ruleId}".`);
+      throw new Error(
+        `Unknown analysis rule "${ruleId}".${suggestOption(ruleId, [...ruleIds])}`,
+      );
     }
     if (!["off", "info", "warning", "error"].includes(severity)) {
       throw new Error(

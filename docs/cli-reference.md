@@ -1,0 +1,41 @@
+# CLI quick reference
+
+Run commands from the project root after `cleanser init`.
+
+| Command                          | Effect                                                 |
+| -------------------------------- | ------------------------------------------------------ |
+| `cleanser check`                 | Check formatting without writing                       |
+| `cleanser preview`               | Show proposed formatting changes                       |
+| `cleanser clean`                 | Format eligible files using configured safety controls |
+| `cleanser analyze --format=json` | Report findings as JSON                                |
+| `cleanser explain unused-import` | Explain a rule and its configured severity             |
+| `cleanser doctor`                | Inspect configuration and project setup                |
+| `cleanser api-docs`              | Print Markdown for the public TypeScript declarations  |
+| `cleanser ci init gitlab`        | Create a GitLab starter file                           |
+| `cleanser ci init bitbucket`     | Create a Bitbucket starter file                        |
+
+Use `cleanser COMMAND --help` for command options. Checks can return a nonzero exit code when formatting is needed or an error occurs. CI starters refuse to replace an existing file.
+
+## Configuration example
+
+```yaml
+cleanser:
+  version: 1
+  trigger: onSave
+  analysis:
+    preset: recommended
+    rules:
+      unused-import: warning
+  rule_approvals:
+    object-shorthand: APPROVE
+```
+
+Keep the configuration in `.cleanser.clns`. Use `cleanser config` to inspect effective settings. A rule approval mapping restricts automatic rule fixes to explicitly approved rules. File approvals for the watcher are configured separately.
+
+## Generate API reference
+
+```sh
+cleanser api-docs > cleanser-api.md
+```
+
+The command prints the exported declarations for the plugin and language adapter APIs. Review the trust limitations in [the plugin guide](plugin-api.md) before executing custom modules.
