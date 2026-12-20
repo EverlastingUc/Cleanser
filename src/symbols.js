@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
+import { analyzeDataFlow } from "./data-flow.js";
 import { collectProjectFiles, isSafeProjectFile } from "./cleaner.js";
 import { inspectLanguage, grammars } from "./polyglot.js";
 
@@ -411,7 +412,15 @@ export async function projectSymbols({
       symbol.line,
     );
   }
-  return { scopes, symbols, calls, heritage, errors, languages };
+  return {
+    scopes,
+    symbols,
+    calls,
+    heritage,
+    errors,
+    languages,
+    dataFlow: analyzeDataFlow(program, { rootDir: root }),
+  };
 }
 
 // Use numeric IDs for graph syntax. Source-controlled labels are plain text.

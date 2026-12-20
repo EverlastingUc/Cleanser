@@ -751,7 +751,7 @@
       "name": "Data flow analysis",
       "category": "Code Structure Analysis",
       "status": "Partial",
-      "notes": "The TypeScript checker tracks local symbol reads and writes for unused-binding and prefer-const findings. Full interprocedural data-flow graphs are not generated."
+      "notes": "The symbols workflow exposes bounded JS/TS intraprocedural may-reaching definitions, ordered reads and writes, branches, loops, lexical bindings, CFG nodes, syntactic alias candidates, property writes and static call candidates. Unsupported control flow (including try/finally, switch and conditional writes) and limits are reported explicitly. Precise interprocedural argument/return propagation, closure and heap/property flow remain unimplemented."
     },
     {
       "id": 108,

@@ -28,6 +28,35 @@ Metrics use up to two worker threads for 32 or more candidates on multi-core sys
 
 The default trends command reads the latest baseline without writing. The record option saves up to 200 time-stamped samples in `.cleanser-history/quality-v1.json`. Deltas are current minus previous. Samples include counts and scores only. Compare runs with matching configuration and project scope.
 
+## Data-flow inspection
+
+`cleanser symbols` includes a versioned `dataFlow` JSON object with
+function and top-level regions, control-flow node IDs and successors,
+definitions, references, may-reaching-definition edges, syntactic alias
+candidates, property writes, static call candidates, unresolved relationships
+and limitations. Locations are project-relative. IDs refer to one report.
+
+The analysis models explicit intraprocedural writes and merges across branches
+and supported loops with a bounded fixed-point solver. It distinguishes
+compiler symbols, replays ordered events within statements, and excludes
+disconnected control-flow nodes from reaching edges. Alias entries are
+syntactic candidates, not proof of shared heap identity. Call targets are
+static candidates, not proof of runtime dispatch or purity. Unknown calls and
+captured or external references are reported separately. There is no
+interprocedural argument/return, precise heap, or closure propagation.
+
+Unsupported regions (including try/catch/finally, switch, labeled transfers,
+classes and conditional expression writes) are skipped with a limitation.
+Malformed files are skipped. Limits include 500 regions, 4,000 CFG nodes and
+5,000 definitions or references per region, 64 solver iterations, 50,000
+total nodes, definitions or references, 100,000 reaching edges, 1,000 alias
+candidates, 10,000 calls, 250,000 intermediate state entries per region and
+2,000,000 counted work units. Incomplete or non-converged analyses are marked;
+non-converged regions emit no reaching edges. These are deterministic analysis
+limits, not a process-wide memory or time guarantee. The programmatic
+`analyzeDataFlow(program, { rootDir, limits })` helper accepts lower limits.
+No project code is run and no automatic edits are offered.
+
 ## Authorize fixes by rule
 
 ```yaml

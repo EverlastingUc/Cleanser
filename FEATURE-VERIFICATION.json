@@ -1845,21 +1845,16 @@
       "name": "Data flow analysis",
       "category": "Code Structure Analysis",
       "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The TypeScript checker tracks local symbol reads and writes for unused-binding and prefer-const findings. Full interprocedural data-flow graphs are not generated.",
+      "reviewOutcome": "feature-tested; remains Partial",
+      "catalogueScopeNotes": "The symbols workflow exposes bounded JS/TS intraprocedural may-reaching definitions, ordered reads and writes, branches, loops, lexical bindings, CFG nodes, syntactic alias candidates, property writes and static call candidates. Unsupported control flow (including try/finally, switch and conditional writes) and limits are reported explicitly. Precise interprocedural argument/return propagation, closure and heap/property flow remain unimplemented.",
       "sourceEvidence": [
-        "src/analyzer.js",
-        "src/control-flow.js",
-        "src/dependency-graph.js",
-        "src/metrics.js"
+        "src/data-flow.js",
+        "src/symbols.js",
+        "src/analyzer.js"
       ],
-      "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/metrics.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": ["tests/data-flow.test.js", "tests/symbols.test.js"],
+      "evidenceGranularity": "Focused tests cover ordered reaching definitions, branches, loops and transfers, lexical shadowing, call candidates, invalid syntax, deterministic output, limits and unresolved cases. Full interprocedural propagation is not verified.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 108,

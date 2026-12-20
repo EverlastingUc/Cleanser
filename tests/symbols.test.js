@@ -162,3 +162,16 @@ test("symbol lifetimes distinguish module and global environments, catch and loo
   assert.equal(shadow.lastReference.line, 6);
   assert.equal(shadow.possibleEscape, false);
 });
+
+test("symbols workflow exposes bounded data flow with relative locations and resolved call candidates", async (t) => {
+  const options = await symbolsFixture(t, {
+    "a.ts": "export function read(x:number){ let y=x; return y; }",
+    "b.ts": 'import {read} from "./a.js"; const out=read(2);',
+  });
+  const report = await projectSymbols(options);
+  const flow = report.dataFlow;
+  assert.ok(flow.flow.length >= 2);
+  assert.ok(flow.calls.some((c) => c.resolved && c.location.file === "b.ts"));
+  assert.ok(flow.definitions.every((d) => !path.isAbsolute(d.location.file)));
+  assert.deepEqual(await projectSymbols(options), report);
+});
