@@ -24,6 +24,10 @@ export const cleanupExtensions = Object.keys(grammars).filter(
 );
 const require = createRequire(import.meta.url);
 const languages = new Map();
+// Grammar linking mutates one shared WebAssembly runtime. Concurrent cold
+// loads can bind a scanner from a different grammar on Node 20. Serialize
+// only linking, and share a pending request between files of the same kind.
+let grammarQueue = Promise.resolve();
 let runtime;
 async function parserFor(name) {
   runtime ??= import("cleanser-parser").then(async (mod) => {
@@ -38,7 +42,14 @@ async function parserFor(name) {
     const location = require.resolve(
       pkg + "/out/tree-sitter-" + name + ".wasm",
     );
-    languages.set(name, Language.load(location));
+    const loading = grammarQueue.then(() => Language.load(location));
+    languages.set(name, loading);
+    grammarQueue = loading.then(
+      () => undefined,
+      () => {
+        languages.delete(name);
+      },
+    );
   }
   const language = await languages.get(name);
   const parser = new Parser();

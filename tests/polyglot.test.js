@@ -30,6 +30,29 @@ export const samples = {
   java: "class A {void a(){if(true){return;}}}",
   php: "<?php function a(){if(true){return;}}",
 };
+test("concurrent cold grammar requests keep the right language for each source", async () => {
+  const entries = Object.entries(samples);
+  const results = await Promise.all(
+    [...entries, ...entries].map(async ([name, source]) => {
+      const ext = Object.keys(grammars).find((key) => grammars[key] === name);
+      const result = await inspectLanguage(source, "sample" + ext, {
+        cleanup: true,
+      });
+      assert.equal(result.language, name);
+      assert.equal(result.formatted, source);
+      assert.deepEqual(
+        result.findings.map((f) => f.ruleId),
+        ["constant-condition"],
+      );
+      return result;
+    }),
+  );
+  assert.deepEqual(
+    results.slice(0, entries.length),
+    results.slice(entries.length),
+  );
+});
+
 for (const [name, source] of Object.entries(samples)) {
   test(
     name + " grammar recognizes declarations and literal branches",

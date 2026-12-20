@@ -41,7 +41,16 @@ test("example projects have valid configurations and run without writes", async 
     assert.ok(results.length > 0, name);
     assert.ok(
       results.every((result) => result.status === "unchanged"),
-      name,
+      JSON.stringify({
+        name,
+        unexpected: results
+          .filter((result) => result.status !== "unchanged")
+          .map(({ filePath, status, reason }) => ({
+            filePath,
+            status,
+            reason,
+          })),
+      }),
     );
     if (name === "toml" || name === "xml") {
       assert.deepEqual(await analyzeProject({ root, config }), []);
