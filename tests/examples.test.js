@@ -33,6 +33,7 @@ test("example projects have valid configurations and run without writes", async 
     "toml",
     "xml",
     "formatters",
+    "workspace",
   ]) {
     const root = path.join(examplesRoot, name);
     const config = await loadConfig(root);
@@ -65,4 +66,19 @@ test("local example commands run without credentials or publishing", () => {
     assert.equal(result.status, 0, result.stderr || result.error?.message);
     assert.ok(result.stdout.length > 0);
   }
+});
+
+test("the workspace demonstrates rule and file approvals, recovery and local pipeline validation", async () => {
+  const script = path.join(examplesRoot, "workflows/run.mjs");
+  const result = spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  assert.match(result.stdout, /Rule approvals verified/);
+  assert.match(result.stdout, /File approvals and backup restore verified/);
+  assert.match(
+    result.stdout,
+    /GitHub, GitLab and Bitbucket configurations verified locally/,
+  );
 });

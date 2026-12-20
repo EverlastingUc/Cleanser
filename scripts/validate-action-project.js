@@ -14,7 +14,9 @@ export function validateActionProject(workspace, project) {
     throw new Error(
       "Expected a project directory relative to the GitHub workspace.",
     );
-  let current = fs.realpathSync(workspace);
+  // Match the native path used by fs.promises.realpath, including Windows
+  // short names in runner temporary directories. Still lstat every child.
+  let current = fs.realpathSync.native(workspace);
   for (const part of project.split("/")) {
     if (!part || part === ".") continue;
     current = path.join(current, part);

@@ -1,0 +1,13 @@
+name: Receipt formatting
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          project-directory: examples/workspace
+          verify-formatting: "true"

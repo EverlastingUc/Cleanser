@@ -1,0 +1,7 @@
+{
+  "name": "receipt-demo",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ]
+}

@@ -6215,12 +6215,17 @@
       "category": "Reporting, Extensibility and Community",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
-      "catalogueScopeNotes": "Runnable local examples cover formatter families, JavaScript, TypeScript, TOML, XML, custom plugins, language adapters and read-only local CI. Example configurations and commands are tested without credentials.",
+      "catalogueScopeNotes": "Runnable local examples cover bundled formatter and cleanup families, JavaScript, TypeScript, TOML, XML, custom rules, plugins, adapters and a Vue workspace. Temporary copies exercise file and rule approvals, backup restoration and local pipeline validation for GitHub Actions, GitLab CI and Bitbucket. No provider jobs run.",
       "sourceEvidence": [
         "examples/README.md",
         "examples/local-ci/run.mjs",
         "examples/plugin-api/run.mjs",
-        "examples/language-adapter/run.mjs"
+        "examples/language-adapter/run.mjs",
+        "examples/workflows/run.mjs",
+        "examples/workflows/github.yml",
+        "examples/workspace/.cleanser.clns",
+        "examples/workspace/packages/web/Receipt.vue",
+        "examples/workspace/packages/orders/total.ts"
       ],
       "testEvidence": [
         "tests/examples.test.js",

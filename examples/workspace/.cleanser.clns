@@ -1,0 +1,12 @@
+cleanser:
+  version: 1
+  approvals:
+    packages/orders/total.ts: APPROVE
+    packages/web/Receipt.vue: DECLINE
+  rule_approvals:
+    object-shorthand: APPROVE
+    duplicate-import: DECLINE
+  overrides:
+    - files: ["packages/orders/**/*.ts"]
+      rules:
+        unused-variable: error

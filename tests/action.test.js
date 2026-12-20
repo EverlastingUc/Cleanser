@@ -169,6 +169,7 @@ test("action validates package roots and only enables caching and verification o
   const project = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-action-"));
   t.after(() => fs.rm(project, { recursive: true, force: true }));
   await fs.mkdir(path.join(project, "packages", "ui"), { recursive: true });
+  assert.equal(validateActionProject(project, "."), await fs.realpath(project));
   assert.equal(
     validateActionProject(project, "packages/ui"),
     path.join(await fs.realpath(project), "packages", "ui"),

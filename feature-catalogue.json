@@ -2368,7 +2368,7 @@
       "name": "Example projects",
       "category": "Reporting, Extensibility and Community",
       "status": "Implemented",
-      "notes": "Runnable local examples cover formatter families, JavaScript, TypeScript, TOML, XML, custom plugins, language adapters and read-only local CI. Example configurations and commands are tested without credentials."
+      "notes": "Runnable local examples cover bundled formatter and cleanup families, JavaScript, TypeScript, TOML, XML, custom rules, plugins, adapters and a Vue workspace. Temporary copies exercise file and rule approvals, backup restoration and local pipeline validation for GitHub Actions, GitLab CI and Bitbucket. No provider jobs run."
     },
     {
       "id": 339,
