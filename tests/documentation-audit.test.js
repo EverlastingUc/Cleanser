@@ -295,3 +295,30 @@ test("does not follow symbolic links to targets outside the project", async (t) 
     [["broken-document-link", 1]],
   );
 });
+
+test("duplicate heading slugs avoid collisions with explicitly numbered headings", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-slugs-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(root, "README.md"),
+    "# A\n# A-1\n# A\n[Third](#a-2) [Second](#a-1)\n",
+  );
+  const result = await auditMarkdownDocuments({ root, files: ["README.md"] });
+  assert.equal(result.summary.headingCount, 3);
+  assert.deepEqual(result.findings, []);
+});
+
+test("empty documentation set has zero coverage counts", async () => {
+  const result = await auditMarkdownDocuments({
+    root: process.cwd(),
+    files: [],
+  });
+  assert.deepEqual(result.summary, {
+    documentCount: 0,
+    headingCount: 0,
+    localLinkCount: 0,
+    linkedDocumentCount: 0,
+    unlinkedDocumentCount: 0,
+  });
+  assert.deepEqual(result.findings, []);
+});

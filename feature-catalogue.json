@@ -974,14 +974,14 @@
       "id": 139,
       "name": "Markdown heading consistency",
       "category": "Documentation and Comment Analysis",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "ATX and Setext headings are checked for level jumps; generated heading semantics are not fully modeled."
     },
     {
       "id": 140,
       "name": "Documentation coverage reporting",
       "category": "Documentation and Comment Analysis",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "Project audit reports Markdown document, heading and local-link counts, plus distinct linked and unlinked documents. These counts describe link structure rather than content quality."
     },
     {
@@ -1773,7 +1773,7 @@
       "name": "EditorConfig integration",
       "category": "Configuration System",
       "status": "Partial",
-      "notes": "Cleanser reads cascading .editorconfig files and honors root, common glob sections, indentation, line endings, print width and final-newline settings. It does not trim whitespace inside string data; charset conversion and numeric brace ranges are not supported."
+      "notes": "Cleanser reads cascading EditorConfig files, honoring root, glob sections including bounded numeric brace ranges, indentation, line endings, print width and final-newline settings. Charset conversion is not supported."
     },
     {
       "id": 254,
@@ -1982,7 +1982,7 @@
       "id": 283,
       "name": "Rule explanations",
       "category": "IDE Integrations",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "The CLI and VS Code diagnostic action share built-in rule descriptions; VS Code uses the current document's effective per-file severity, including for unsaved buffers."
     },
     {
@@ -2066,14 +2066,14 @@
       "id": 295,
       "name": "GitLab CI integration",
       "category": "GitHub and CI/CD",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "The `cleanser ci init gitlab` starter is documented and tested against the generated `.gitlab-ci.yml`: Node.js 22, a test stage, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a GitLab account or publish reports remotely."
     },
     {
       "id": 296,
       "name": "Bitbucket pipeline integration",
       "category": "GitHub and CI/CD",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "The `cleanser ci init bitbucket` starter is documented and tested against the generated `bitbucket-pipelines.yml`: Node.js 22, a default step, the Node cache, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a Bitbucket account or upload reports remotely."
     },
     {
@@ -2368,14 +2368,14 @@
       "name": "Example projects",
       "category": "Reporting, Extensibility and Community",
       "status": "Partial",
-      "notes": "examples/javascript and examples/typescript provide minimal runnable source projects with Cleanser config; examples for all supported formatters and integration scenarios remain to be added."
+      "notes": "Example projects cover JavaScript, TypeScript, TOML, XML, bundled formatter parsers, custom plugins and language adapters. Provider-specific live integration examples remain outside the local examples."
     },
     {
       "id": 339,
       "name": "API documentation",
       "category": "Reporting, Extensibility and Community",
-      "status": "Partial",
-      "notes": "The plugin API guide documents the public JavaScript/TypeScript signatures, findings, offsets, dependencies, and trust limitations; JSDoc declarations remain the source reference. A generated standalone API reference site is not included."
+      "status": "Implemented",
+      "notes": "The plugin API guide and generated offline HTML and Markdown references document public plugin and language adapter declarations. The docs:api:check command detects stale generated output."
     },
     {
       "id": 340,

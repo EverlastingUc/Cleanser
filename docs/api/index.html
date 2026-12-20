@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cleanser API reference</title>
+    <style>
+      body {
+        font: 16px system-ui;
+        max-width: 70rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      pre {
+        overflow: auto;
+        background: #eee;
+        padding: 1rem;
+      }
+      nav ul {
+        columns: 2;
+      }
+      a {
+        color: #24579a;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Cleanser API reference</h1>
+    <nav aria-label="API index">
+      <ul>
+        <li><a href="#api-1">RuleSeverity</a></li>
+        <li><a href="#api-2">CustomFindingInput</a></li>
+        <li><a href="#api-3">RuleContext</a></li>
+        <li><a href="#api-4">CustomRuleDefinition</a></li>
+        <li><a href="#api-5">CustomRule</a></li>
+        <li><a href="#api-6">CustomPluginDefinition</a></li>
+        <li><a href="#api-7">CustomPlugin</a></li>
+        <li><a href="#api-8">CustomFinding</a></li>
+        <li><a href="#api-9">defineRule</a></li>
+        <li><a href="#api-10">definePlugin</a></li>
+        <li><a href="#api-11">getMissingPluginDependencies</a></li>
+        <li><a href="#api-12">runPlugin</a></li>
+        <li><a href="#api-13">LanguageAdapterContext</a></li>
+        <li><a href="#api-14">LanguageAdapterDefinition</a></li>
+        <li><a href="#api-15">LanguageAdapter</a></li>
+        <li><a href="#api-16">createLanguageAdapterRegistry</a></li>
+        <li><a href="#api-17">defineLanguageAdapter</a></li>
+        <li><a href="#api-18">formatWithLanguageAdapter</a></li>
+      </ul>
+    </nav>
+    <main>
+      <p>Generated from the public TypeScript declarations.</p>
+      <h2>Plugin API</h2>
+      <h3 id="api-1">RuleSeverity</h3>
+      <p>Severity assigned to findings returned by a custom rule.</p>
+      <pre><code>
+export type RuleSeverity = &quot;error&quot; | &quot;warning&quot; | &quot;info&quot;;
+</code></pre>
+      <h3 id="api-2">CustomFindingInput</h3>
+      <p>
+        A rule finding before Cleanser attaches its file and location details.
+      </p>
+      <pre><code>
+export interface CustomFindingInput {
+  /** Short explanation shown to the user. */
+  message: string;
+  /** Zero-based start offset in the source string. Defaults to the start of the file. */
+  start?: number;
+  /** Zero-based exclusive end offset in the source string. Defaults to `start`. */
+  end?: number;
+}
+</code></pre>
+      <h3 id="api-3">RuleContext</h3>
+      <p>Read-only project information passed to a custom rule.</p>
+      <pre><code>
+export interface RuleContext {
+  /** Project-relative path of the analyzed file, using forward slashes. */
+  readonly filePath: string;
+}
+</code></pre>
+      <h3 id="api-4">CustomRuleDefinition</h3>
+      <p>Input definition for one deterministic, read-only source rule.</p>
+      <pre><code>
+export interface CustomRuleDefinition {
+  /** Stable lowercase rule identifier using letters, digits, and hyphens. */
+  id: string;
+  /** Human-readable explanation of what the rule checks. */
+  description: string;
+  /** Finding severity. Defaults to `warning`. */
+  severity?: RuleSeverity;
+  /** Inspect source text and return findings without modifying it. */
+  check(source: string, context: RuleContext): readonly CustomFindingInput[];
+}
+</code></pre>
+      <h3 id="api-5">CustomRule</h3>
+      <p>Validated immutable form of a custom rule definition.</p>
+      <pre><code>
+export interface CustomRule extends Required&lt;CustomRuleDefinition&gt; {}
+</code></pre>
+      <h3 id="api-6">CustomPluginDefinition</h3>
+      <p>Input definition for a named collection of custom rules.</p>
+      <pre><code>
+export interface CustomPluginDefinition {
+  /** Stable lowercase plugin identifier. */
+  name: string;
+  /** npm packages required by this plugin; Cleanser never installs them. */
+  dependencies?: readonly string[];
+  /** One or more rules exported by this plugin. */
+  rules: readonly CustomRuleDefinition[];
+}
+</code></pre>
+      <h3 id="api-7">CustomPlugin</h3>
+      <p>Validated immutable form of a custom plugin definition.</p>
+      <pre><code>
+export interface CustomPlugin {
+  readonly name: string;
+  readonly dependencies: readonly string[];
+  readonly rules: readonly CustomRule[];
+}
+</code></pre>
+      <h3 id="api-8">CustomFinding</h3>
+      <p>A validated finding with a project-relative location.</p>
+      <pre><code>
+export interface CustomFinding {
+  readonly filePath: string;
+  readonly ruleId: string;
+  readonly severity: RuleSeverity;
+  readonly message: string;
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
+  readonly column: number;
+}
+</code></pre>
+      <h3 id="api-9">defineRule</h3>
+      <p>Validate and freeze a custom rule definition.</p>
+      <pre><code>
+export function defineRule(rule: CustomRuleDefinition): CustomRule;
+</code></pre>
+      <h3 id="api-10">definePlugin</h3>
+      <p>Validate and freeze a named collection of unique custom rules.</p>
+      <pre><code>
+export function definePlugin(plugin: CustomPluginDefinition): CustomPlugin;
+</code></pre>
+      <h3 id="api-11">getMissingPluginDependencies</h3>
+      <p>
+        Return dependencies missing from all dependency sections of a package
+        manifest.
+      </p>
+      <pre><code>
+export function getMissingPluginDependencies(
+  plugin: CustomPlugin,
+  packageJson: Record&lt;string, unknown&gt;,
+): string[];
+</code></pre>
+      <h3 id="api-12">runPlugin</h3>
+      <p>
+        Run a plugin against source text and return deterministic read-only
+        findings.
+      </p>
+      <pre><code>
+export function runPlugin(
+  plugin: CustomPlugin,
+  input: { source: string; filePath: string },
+): CustomFinding[];
+</code></pre>
+      <h2>Language adapters</h2>
+      <h3 id="api-13">LanguageAdapterContext</h3>
+      <p>Immutable context provided to a custom language adapter.</p>
+      <pre><code>
+export interface LanguageAdapterContext {
+  /** Project-relative file path. */
+  readonly filePath: string;
+}
+</code></pre>
+      <h3 id="api-14">LanguageAdapterDefinition</h3>
+      <p>A custom formatter and mandatory semantic verification function.</p>
+      <pre><code>
+export interface LanguageAdapterDefinition {
+  /** Stable lowercase adapter identifier. */
+  id: string;
+  /** Unique lowercase file extensions, including the leading dot. */
+  extensions: readonly string[];
+  /** Optional short explanation of the adapter. */
+  description?: string;
+  /** Return formatted source without writing project files. */
+  format(
+    source: string,
+    context: LanguageAdapterContext,
+  ): string | Promise&lt;string&gt;;
+  /** Return true only when formatting preserved the program's meaning. */
+  verify(
+    original: string,
+    formatted: string,
+    context: LanguageAdapterContext,
+  ): boolean | Promise&lt;boolean&gt;;
+}
+</code></pre>
+      <h3 id="api-15">LanguageAdapter</h3>
+      <p>Validated immutable language adapter.</p>
+      <pre><code>
+export interface LanguageAdapter extends Required&lt;LanguageAdapterDefinition&gt; {
+  readonly extensions: readonly string[];
+}
+</code></pre>
+      <h3 id="api-16">createLanguageAdapterRegistry</h3>
+      <p>Create a registry that rejects duplicate IDs and file extensions.</p>
+      <pre><code>
+export function createLanguageAdapterRegistry(
+  adapters?: readonly LanguageAdapter[],
+): {
+  readonly adapters: readonly LanguageAdapter[];
+  resolve(filePath: string): LanguageAdapter | undefined;
+};
+</code></pre>
+      <h3 id="api-17">defineLanguageAdapter</h3>
+      <p>Validate and freeze a custom language adapter.</p>
+      <pre><code>
+export function defineLanguageAdapter(
+  adapter: LanguageAdapterDefinition,
+): LanguageAdapter;
+</code></pre>
+      <h3 id="api-18">formatWithLanguageAdapter</h3>
+      <p>
+        Format source and refuse output unless the adapter confirms equivalence.
+      </p>
+      <pre><code>
+export function formatWithLanguageAdapter(
+  adapter: LanguageAdapter,
+  source: string,
+  filePath: string,
+): Promise&lt;string&gt;;
+</code></pre>
+    </main>
+  </body>
+</html>

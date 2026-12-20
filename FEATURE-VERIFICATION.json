@@ -2459,31 +2459,31 @@
       "id": 139,
       "name": "Markdown heading consistency",
       "category": "Documentation and Comment Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "ATX and Setext headings are checked for level jumps; generated heading semantics are not fully modeled.",
       "sourceEvidence": ["src/documentation-audit.js", "src/project-audit.js"],
       "testEvidence": [
         "tests/documentation-audit.test.js",
         "tests/project-audit.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual scoped behavior; local automated tests",
+      "runtimeVerification": "local automated tests passed; live provider and editor sessions not verified"
     },
     {
       "id": 140,
       "name": "Documentation coverage reporting",
       "category": "Documentation and Comment Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "Project audit reports Markdown document, heading and local-link counts, plus distinct linked and unlinked documents. These counts describe link structure rather than content quality.",
       "sourceEvidence": ["src/documentation-audit.js", "src/project-audit.js"],
       "testEvidence": [
         "tests/documentation-audit.test.js",
         "tests/project-audit.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual scoped behavior; local automated tests",
+      "runtimeVerification": "local automated tests passed; live provider and editor sessions not verified"
     },
     {
       "id": 141,
@@ -4606,7 +4606,7 @@
       "category": "Configuration System",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Cleanser reads cascading .editorconfig files and honors root, common glob sections, indentation, line endings, print width and final-newline settings. It does not trim whitespace inside string data; charset conversion and numeric brace ranges are not supported.",
+      "catalogueScopeNotes": "Cleanser reads cascading EditorConfig files, honoring root, glob sections including bounded numeric brace ranges, indentation, line endings, print width and final-newline settings. Charset conversion is not supported.",
       "sourceEvidence": [
         "src/config.js",
         "src/config-migration.js",
@@ -5035,22 +5035,24 @@
       "id": 283,
       "name": "Rule explanations",
       "category": "IDE Integrations",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "The CLI and VS Code diagnostic action share built-in rule descriptions; VS Code uses the current document's effective per-file severity, including for unsaved buffers.",
       "sourceEvidence": [
         "src/lsp.js",
         "vscode/extension.cjs",
+        "src/rule-explanation.js",
         "src/analyzer.js",
         "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/rule-explanation.test.js",
         "tests/lsp.test.js",
         "tests/analyzer.test.js",
         "tests/cleaner.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual scoped behavior; local automated tests",
+      "runtimeVerification": "local automated tests passed; live provider and editor sessions not verified"
     },
     {
       "id": 284,
@@ -5263,8 +5265,8 @@
       "id": 295,
       "name": "GitLab CI integration",
       "category": "GitHub and CI/CD",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "cleanser ci init gitlab creates a non-overwriting starter pipeline that installs dependencies, runs npm test, and runs npm run check; it does not operate a GitLab account or publish reports remotely.",
       "sourceEvidence": [
         "src/ci.js",
@@ -5273,18 +5275,19 @@
       ],
       "testEvidence": [
         "tests/ci.test.js",
+        "tests/ci-docs.test.js",
         "tests/git-tools.test.js",
         "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual scoped behavior; local automated tests",
+      "runtimeVerification": "local automated tests passed; live provider and editor sessions not verified"
     },
     {
       "id": 296,
       "name": "Bitbucket pipeline integration",
       "category": "GitHub and CI/CD",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "cleanser ci init bitbucket creates a non-overwriting pipeline starter that installs dependencies, runs npm test, and runs npm run check; it does not configure a Bitbucket account or upload reports remotely.",
       "sourceEvidence": [
         "src/ci.js",
@@ -5293,11 +5296,12 @@
       ],
       "testEvidence": [
         "tests/ci.test.js",
+        "tests/ci-docs.test.js",
         "tests/git-tools.test.js",
         "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual scoped behavior; local automated tests",
+      "runtimeVerification": "local automated tests passed; live provider and editor sessions not verified"
     },
     {
       "id": 297,
@@ -6289,7 +6293,7 @@
       "category": "Reporting, Extensibility and Community",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "examples/javascript and examples/typescript provide minimal runnable source projects with Cleanser config; examples for all supported formatters and integration scenarios remain to be added.",
+      "catalogueScopeNotes": "Example projects cover JavaScript, TypeScript, TOML, XML, bundled formatter parsers, custom plugins and language adapters. Provider-specific live integration examples remain outside the local examples.",
       "sourceEvidence": [
         "src/metrics.js",
         "src/plugin-api.js",
@@ -6315,10 +6319,12 @@
       "id": 339,
       "name": "API documentation",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The public plugin API declarations include JSDoc for types and functions; a generated standalone reference site is not included.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "The plugin API guide and generated offline HTML and Markdown references document public plugin and language adapter declarations. The docs:api:check command detects stale generated output.",
       "sourceEvidence": [
+        "src/api-reference.js",
+        "scripts/build-api-site.js",
         "src/metrics.js",
         "src/plugin-api.js",
         "src/language-adapters.js",
@@ -6328,6 +6334,7 @@
         "src/pull-request-report.js"
       ],
       "testEvidence": [
+        "tests/api-reference.test.js",
         "tests/metrics.test.js",
         "tests/plugin-api.test.js",
         "tests/language-adapters.test.js",
@@ -6337,7 +6344,7 @@
         "tests/git-tools.test.js"
       ],
       "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "runtimeVerification": "local generated-reference tests passed"
     },
     {
       "id": 340,

@@ -13,16 +13,25 @@ async function loadCleanserModules(context) {
   const configUrl = pathToFileURL(path.join(root, "src", "config.js")).href;
   const cleanerUrl = pathToFileURL(path.join(root, "src", "cleaner.js")).href;
   const analyzerUrl = pathToFileURL(path.join(root, "src", "analyzer.js")).href;
+  const explanationUrl = pathToFileURL(
+    path.join(root, "src", "rule-explanation.js"),
+  ).href;
   const approvalUrl = pathToFileURL(
     path.join(root, "src", "approval-policy.js"),
   ).href;
-  const [configModule, cleanerModule, analyzerModule, approvalModule] =
-    await Promise.all([
-      import(configUrl),
-      import(cleanerUrl),
-      import(analyzerUrl),
-      import(approvalUrl),
-    ]);
+  const [
+    configModule,
+    cleanerModule,
+    analyzerModule,
+    approvalModule,
+    explanationModule,
+  ] = await Promise.all([
+    import(configUrl),
+    import(cleanerUrl),
+    import(analyzerUrl),
+    import(approvalUrl),
+    import(explanationUrl),
+  ]);
   return {
     loadConfig: configModule.loadConfig,
     approvalStatus: approvalModule.approvalStatus,
@@ -36,6 +45,7 @@ async function loadCleanserModules(context) {
     resolveFileConfig: cleanerModule.resolveFileConfig,
     analyzeProject: analyzerModule.analyzeProject,
     listRules: analyzerModule.listRules,
+    explainRule: explanationModule.explainRule,
     getSafeQuickFix: analyzerModule.getSafeQuickFix,
     assessSafeQuickFix: analyzerModule.assessSafeQuickFix,
     createSafeFixPlan: analyzerModule.createSafeFixPlan,
@@ -580,26 +590,23 @@ async function activate(context) {
       const workspace = document
         ? vscode.workspace.getWorkspaceFolder(document.uri)
         : vscode.workspace.workspaceFolders?.[0];
-      let severity = rule.severity;
+      let explanation = rule;
       if (workspace) {
         try {
           const config = await modules.loadConfig(workspace.uri.fsPath);
-          const fileConfig = document
-            ? modules.resolveFileConfig(
-                config,
-                path
-                  .relative(workspace.uri.fsPath, document.fileName)
-                  .split(path.sep)
-                  .join("/"),
-              )
-            : config;
-          severity = fileConfig.analysis.rules[rule.id] ?? severity;
+          const relativePath = document
+            ? path
+                .relative(workspace.uri.fsPath, document.fileName)
+                .split(path.sep)
+                .join("/")
+            : undefined;
+          explanation = modules.explainRule(rule.id, config, relativePath);
         } catch (error) {
           output.appendLine("Could not load rule severity: " + error.message);
         }
       }
       void vscode.window.showInformationMessage(
-        `${rule.id} (${severity}): ${rule.description}`,
+        `${explanation.id} (${explanation.severity}): ${explanation.description}`,
       );
     },
   );

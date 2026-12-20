@@ -4,8 +4,27 @@ import path from "node:path";
 function expandBraces(pattern) {
   const match = pattern.match(/\{([^{}]+)\}/);
   if (!match) return [pattern];
-  const alternatives = match[1].split(",");
-  if (alternatives.length < 2) return [pattern];
+  const range = match[1].match(/^(-?\d+)\.\.(-?\d+)$/);
+  let alternatives = match[1].split(",");
+  if (range) {
+    const start = Number(range[1]);
+    const end = Number(range[2]);
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      Math.abs(end - start) > 1000
+    ) {
+      throw new Error(
+        "EditorConfig numeric brace range exceeds the supported limit.",
+      );
+    }
+    const step = start <= end ? 1 : -1;
+    alternatives = Array.from(
+      { length: Math.abs(end - start) + 1 },
+      (_, index) => String(start + index * step),
+    );
+  }
+  if (alternatives.length < 2 && !range) return [pattern];
   return alternatives.flatMap((alternative) =>
     expandBraces(
       pattern.slice(0, match.index) +

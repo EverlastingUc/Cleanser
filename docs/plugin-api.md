@@ -108,4 +108,6 @@ Only import plugins whose source and dependencies you trust. Keep rule callbacks
 
 Run `cleanser api-docs` to generate a Markdown reference from the exported declarations. The package exports declarations for `cleanser/plugin-api`. The repository's `tests/plugin-api.types.ts` is compiled with strict TypeScript checks, and `examples/plugin-api/team-style.mjs` demonstrates the runtime API.
 
+The offline [HTML API reference](api/index.html) covers both public declaration modules. Run `npm run docs:api` to regenerate the HTML and Markdown references, and `npm run docs:api:check` to detect stale output.
+
 Plugin authors should declare their own Cleanser compatibility range in their package metadata and test against the versions they support. The current API does not perform runtime API-version negotiation.

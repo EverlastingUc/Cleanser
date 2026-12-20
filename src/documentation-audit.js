@@ -8,6 +8,7 @@ function toProjectPath(root, absolutePath) {
 function parseHeadings(source) {
   const headings = [];
   const slugCounts = new Map();
+  const usedSlugs = new Set();
   const lines = (source.match(/.*(?:\r\n|\r|\n|$)/gu) ?? []).filter(
     (line) => line.length > 0,
   );
@@ -26,11 +27,17 @@ function parseHeadings(source) {
       .trim()
       .replace(/\s+/g, "-");
     if (!base) return;
-    const occurrence = slugCounts.get(base) ?? 0;
+    let occurrence = slugCounts.get(base) ?? 0;
+    let slug = occurrence === 0 ? base : `${base}-${occurrence}`;
+    while (usedSlugs.has(slug)) {
+      occurrence++;
+      slug = `${base}-${occurrence}`;
+    }
     slugCounts.set(base, occurrence + 1);
+    usedSlugs.add(slug);
     headings.push({
       level,
-      slug: occurrence === 0 ? base : `${base}-${occurrence}`,
+      slug,
       offset: headingOffset,
     });
   }

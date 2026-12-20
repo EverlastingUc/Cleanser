@@ -145,3 +145,16 @@ test("project formatting honors EditorConfig settings and scoped sections", asyn
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("EditorConfig matches numeric brace ranges and rejects excessive ranges", () => {
+  const config = parseEditorConfig("[file{1..3}.js]\nindent_size = 4\n");
+  assert.equal(
+    resolveEditorConfig(config, "src/file2.js").formatting.indentation,
+    4,
+  );
+  assert.deepEqual(resolveEditorConfig(config, "src/file4.js").formatting, {});
+  assert.throws(
+    () => parseEditorConfig("[file{1..999999}.js]\nindent_size = 2"),
+    /range exceeds/,
+  );
+});

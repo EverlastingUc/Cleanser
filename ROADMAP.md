@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 215 are labelled Implemented and 122 Partial. These labels do not establish independent runtime verification. All 122 partial entries are listed below.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 221 are labelled Implemented and 116 Partial. These labels do not establish independent runtime verification. All 116 partial entries are listed below.
 
 ## Release completion criteria
 
@@ -72,8 +72,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #130 **Invalid JSDoc detection**. Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated.
 - #135 **Commented-out code detection**. Conservative syntax-shaped comment patterns flag likely disabled code; this heuristic can miss or misclassify prose.
 - #136 **Documentation link validation**. Local Markdown inline and reference links (including images and unused reference definitions) are checked offline, with escaped delimiters, percent-encoded paths and fragments, and project-boundary checks. Remote URLs are not requested or validated; heading anchors use the existing scanned Markdown heading model.
-- #139 **Markdown heading consistency**. ATX and Setext headings are checked for level jumps; generated heading semantics are not fully modeled.
-- #140 **Documentation coverage reporting**. Project audit reports Markdown document, heading and local-link counts, plus distinct linked and unlinked documents. These counts describe link structure rather than content quality.
 
 ### D. Recovery, policy and testing
 
@@ -139,7 +137,7 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 - #250 **Configuration migration**. config migrate converts between .cleanser.clns YAML and .cleanser.json while preserving validated settings and rolling back on validation failure. Schema-version migration is not available.
 - #251 **Configuration diagnostics**. Config loading gives actionable schema, inheritance, path and EditorConfig errors; doctor reports the selected config, override count, supported file count and discovered EditorConfig files. Editor integration and automatic repair suggestions remain.
-- #253 **EditorConfig integration**. Cleanser reads cascading .editorconfig files and honors root, common glob sections, indentation, line endings, print width and final-newline settings. It does not trim whitespace inside string data; charset conversion and numeric brace ranges are not supported.
+- #253 **EditorConfig integration**. Cleanser reads cascading .editorconfig files and honors root, common glob sections, indentation, line endings, print width and final-newline settings. It does not trim whitespace inside string data; charset conversion is not supported; numeric brace ranges are bounded.
 - #255 **Shared team configuration**. Projects can safely extend a relative configuration file within the project root and layer local overrides. Remote shared packages and team-wide distribution are not implemented.
 - #268 **config command**. config prints effective settings, reads supported scalar keys, and writes validated root overrides for formatting, analysis presets and rule severities. Format migration is available separately; arbitrary configuration editing is unsupported.
 - #273 **Interactive terminal UI**. The clean command provides per-file interactive approval and safely declines when input closes. A richer full-screen terminal interface is not included.
@@ -150,14 +148,11 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 - #280 **Quick fixes**. VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering. The stdio LSP also returns versioned edits for supported safe fixes; other findings remain explanation-only.
 - #281 **Code actions**. VS Code exposes safe quick fixes for supported diagnostics and explanation actions for analyzer findings. The stdio LSP exposes quick-fix actions for supported safe diagnostics but does not provide rule-explanation actions.
-- #283 **Rule explanations**. The CLI and VS Code diagnostic action share built-in rule descriptions; VS Code uses the current document's effective per-file severity, including for unsaved buffers.
 - #285 **File-level cleanup**. VS Code can format a supported current file or apply all current non-overlapping safe analyzer fixes as one undoable edit. Analyzer fixes require the saved JS/TS file to remain unchanged during analysis.
 - #290 **JetBrains integration**. JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer.
 - #291 **Neovim integration**. Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin.
 - #292 **Sublime Text integration**. Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package.
 - #294 **GitHub Actions**. This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included.
-- #295 **GitLab CI integration**. The `cleanser ci init gitlab` starter is documented and tested against the generated `.gitlab-ci.yml`: Node.js 22, a test stage, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a GitLab account or publish reports remotely.
-- #296 **Bitbucket pipeline integration**. The `cleanser ci init bitbucket` starter is documented and tested against the generated `bitbucket-pipelines.yml`: Node.js 22, a default step, the Node cache, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a Bitbucket account or upload reports remotely.
 - #297 **Pull request reports**. pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write.
 - #298 **Pull request annotations**. The consumer action can opt in to publishing SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. It validates the report and normalizes source paths to repository-root-relative URIs for monorepo packages; upload requires security-events: write. It does not post pull-request comments or custom check-run annotations.
 - #303 **Automatic issue reporting**. The consumer action can opt into a bot-managed aggregate issue on default-branch pushes. Lifecycle and redaction are tested against a mock GitHub client. Live publication remains unverified.
@@ -186,8 +181,7 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #335 **Shared rule packs**. A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.
 - #336 **Public documentation**. The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete.
 - #337 **Interactive playground**. The playground command serves a loopback-only in-memory formatter for JavaScript, TypeScript, JSX, JSON, CSS, HTML, YAML, and Markdown with a 1 MB request limit; it is not deployed as a public site.
-- #338 **Example projects**. examples/javascript and examples/typescript provide minimal runnable source projects with Cleanser config; examples for all supported formatters and integration scenarios remain to be added.
-- #339 **API documentation**. The plugin API guide documents the public JavaScript/TypeScript signatures, findings, offsets, dependencies, and trust limitations; JSDoc declarations remain the source reference. A generated standalone API reference site is not included.
+- #338 **Example projects**. Examples cover bundled formatter parsers, JavaScript, TypeScript, TOML, XML, custom plugins and language adapters. Live provider integration examples remain to be added.
 - #340 **Extension developer SDK**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
 
 ## Verification commands

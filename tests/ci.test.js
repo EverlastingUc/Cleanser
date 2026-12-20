@@ -48,3 +48,22 @@ test("CI starter generation respects the project write lock", async () => {
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("generated CI templates parse as YAML with expected provider structure", async (t) => {
+  const { parse } = await import("yaml");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-ci-yaml-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const [provider, file] of [
+    ["gitlab", ".gitlab-ci.yml"],
+    ["bitbucket", "bitbucket-pipelines.yml"],
+  ]) {
+    await createCiConfig({ root, provider });
+    const config = parse(await fs.readFile(path.join(root, file), "utf8"));
+    assert.equal(config.image, "node:22");
+    const script =
+      provider === "gitlab"
+        ? config["cleanser-test"].script
+        : config.pipelines.default[0].step.script;
+    assert.deepEqual(script, ["npm ci", "npm test", "npm run check"]);
+  }
+});

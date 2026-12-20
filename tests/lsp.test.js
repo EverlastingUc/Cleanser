@@ -317,3 +317,33 @@ test("LSP accepts a maximum-length header when its delimiter is split", async ()
   assert.doesNotMatch(stderr, /header exceeds the 8 KB limit/);
   assert.doesNotMatch(stderr, /Could not parse LSP message/);
 });
+
+test("LSP explains known rules and rejects unknown commands", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const requests = [
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "workspace/executeCommand",
+      params: {
+        command: "cleanser.explainRule",
+        arguments: ["unused-variable", "error"],
+      },
+    },
+    {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "workspace/executeCommand",
+      params: { command: "cleanser.explainRule", arguments: ["unknown-rule"] },
+    },
+  ];
+  const result = spawnSync(process.execPath, [cliPath, "lsp"], {
+    input: Buffer.concat(requests.map(encodeMessage)),
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /window\/showMessage/);
+  assert.match(result.stdout, /unused-variable \(error\)/);
+  assert.match(result.stdout, /Unknown Cleanser command or rule/);
+});

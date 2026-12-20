@@ -11,6 +11,7 @@ import {
 import { analyzeProject, createSafeFixPlan } from "./analyzer.js";
 import { loadConfig } from "./config.js";
 import { allowsAutomaticFormatting } from "./approval-policy.js";
+import { explainRule } from "./rule-explanation.js";
 
 const HEADER_END = Buffer.from("\r\n\r\n");
 const MAX_HEADER_BYTES = 8 * 1024;
@@ -366,6 +367,22 @@ export function startLanguageServer({
     const actions = [];
     for (const finding of document.findings) {
       if (finding.start > end || finding.end < start) continue;
+      const explanation = explainRule(
+        finding.ruleId,
+        target.config,
+        target.relative,
+      );
+      if (explanation) {
+        actions.push({
+          title: `Explain ${explanation.id}`,
+          kind: "quickfix",
+          command: {
+            title: `Explain ${explanation.id}`,
+            command: "cleanser.explainRule",
+            arguments: [explanation.id, explanation.severity],
+          },
+        });
+      }
       const plan = createSafeFixPlan(
         document.text,
         target.filePath,
@@ -489,6 +506,7 @@ export function startLanguageServer({
             capabilities: {
               textDocumentSync: { openClose: true, change: 2 },
               codeActionProvider: { codeActionKinds: ["quickfix"] },
+              executeCommandProvider: { commands: ["cleanser.explainRule"] },
               documentFormattingProvider: true,
               documentRangeFormattingProvider: true,
               workspace: {
@@ -575,6 +593,37 @@ export function startLanguageServer({
           id: message.id,
           result: await codeActions(message.params),
         });
+        return;
+      }
+      if (message.method === "workspace/executeCommand") {
+        const [ruleId, severity] = message.params?.arguments ?? [];
+        const rule =
+          message.params?.command === "cleanser.explainRule"
+            ? explainRule(ruleId)
+            : undefined;
+        if (!rule) {
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            error: {
+              code: -32602,
+              message: "Unknown Cleanser command or rule.",
+            },
+          });
+          return;
+        }
+        const level = ["error", "warning", "info", "off"].includes(severity)
+          ? severity
+          : rule.severity;
+        send({
+          jsonrpc: "2.0",
+          method: "window/showMessage",
+          params: {
+            type: 3,
+            message: `${rule.id} (${level}): ${rule.description}`,
+          },
+        });
+        send({ jsonrpc: "2.0", id: message.id, result: null });
         return;
       }
       if (message.method === "textDocument/formatting") {

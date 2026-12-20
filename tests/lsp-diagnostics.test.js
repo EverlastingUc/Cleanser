@@ -104,7 +104,14 @@ test("publishes diagnostics for the latest unsaved version only", async (t) => {
   });
   const actions = await waitFor((message) => message.id === 2);
   assert.ok(actions.result.length > 0);
-  for (const action of actions.result) {
+  assert.ok(
+    actions.result.some(
+      (action) => action.command?.command === "cleanser.explainRule",
+    ),
+  );
+  const edits = actions.result.filter((action) => action.edit);
+  assert.ok(edits.length > 0);
+  for (const action of edits) {
     assert.equal(action.edit.documentChanges[0].textDocument.version, 2);
   }
 });
