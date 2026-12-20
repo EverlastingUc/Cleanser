@@ -133,3 +133,27 @@ test("ignores documents outside the workspace", async (t) => {
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(messages.filter(published).length, 0);
 });
+
+test("publishes TOML and XML diagnostics for unsaved documents", async (t) => {
+  const { root, send, waitFor } = await startServer(t);
+  for (const [name, source, code] of [
+    ["settings.toml", "a=1\na=2\n", "toml-duplicate-key"],
+    ["document.xml", "<root><child></root>", "syntax-error"],
+  ]) {
+    const file = path.join(root, name);
+    await fs.writeFile(file, "");
+    const uri = pathToFileURL(file).href;
+    send({
+      method: "textDocument/didOpen",
+      params: {
+        textDocument: { uri, version: 1, text: source },
+      },
+    });
+    const message = await waitFor((m) => published(m) && m.params.uri === uri);
+    assert.ok(
+      message.params.diagnostics.some((d) => d.code === code),
+      name,
+    );
+    assert.equal(await fs.readFile(file, "utf8"), "");
+  }
+});

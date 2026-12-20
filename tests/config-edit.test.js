@@ -80,3 +80,27 @@ test("config edits respect the project write lock", async (t) => {
   );
   assert.equal(await fs.readFile(file, "utf8"), source);
 });
+
+test("config edits handle typed settings and can re-enable a disabled project", async (t) => {
+  const { root, file } = await project(t);
+  await setConfigValue(root, "enabled", "false");
+  assert.equal(await getConfigValue(root, "enabled"), false);
+  await assert.rejects(loadConfig(root), /disabled/);
+  await setConfigValue(root, "enabled", "true");
+  await setConfigValue(root, "mode", "aggressive");
+  await setConfigValue(root, "files.include", '["src/**/*.ts"]');
+  await setConfigValue(root, "safety.maximum_changed_files", "5");
+  const config = await loadConfig(root);
+  assert.equal(config.mode, "aggressive");
+  assert.deepEqual(config.files.include, ["src/**/*.ts"]);
+  assert.equal(config.safety.maximum_changed_files, 5);
+  const before = await fs.readFile(file, "utf8");
+  await assert.rejects(setConfigValue(root, "files.include", "not-json"));
+  await assert.rejects(
+    setConfigValue(root, "safety.maximum_changed_files", "-1"),
+  );
+  await assert.rejects(
+    setConfigValue(root, "safety.protected_paths", '["../secret"]'),
+  );
+  assert.equal(await fs.readFile(file, "utf8"), before);
+});

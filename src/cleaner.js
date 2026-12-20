@@ -1,4 +1,5 @@
 import { cleanupExtensions, inspectLanguage } from "./polyglot.js";
+import { compareXmlContent, inspectData } from "./data-analysis.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createCleanupHistoryRun } from "./cleanup-history.js";
 import fs from "node:fs/promises";
@@ -1190,6 +1191,10 @@ export async function formatSource(source, filePath, config, range) {
     return (await inspectLanguage(source, filePath, { cleanup: true }))
       .formatted;
   }
+  if ([".toml", ".xml", ".svg"].includes(extension)) {
+    const issues = await inspectData(source, filePath);
+    if (issues.length) throw new Error(issues[0].message);
+  }
   const options = await prettierOptions(config, filePath, source);
   if (range !== undefined) {
     if (
@@ -1228,6 +1233,10 @@ export async function compareAstEquivalence(
     throw new TypeError("A source file path is required for AST verification.");
   }
   assertConfig(config);
+
+  if ([".xml", ".svg"].includes(path.extname(filePath).toLowerCase())) {
+    return compareXmlContent(original, formatted, filePath);
+  }
 
   if (cleanupExtensions.includes(path.extname(filePath).toLowerCase())) {
     const verified = await inspectLanguage(original, filePath, {
@@ -1787,11 +1796,11 @@ async function cleanProjectOperation({
         }
         let current;
         try {
-          current = await fs.readFile(filePath, "utf8");
+          current = await fs.readFile(filePath);
         } catch (error) {
           if (error.code !== "ENOENT") throw error;
         }
-        if (current !== original) {
+        if (!current?.equals(Buffer.from(original, "utf8"))) {
           results.push({
             filePath,
             status: "skipped",
@@ -1826,10 +1835,12 @@ async function cleanProjectOperation({
               throwIfAborted();
               return (
                 (await isSafeProjectFile(absoluteRoot, filePath)) &&
-                (await fs.readFile(filePath, "utf8").catch((error) => {
-                  if (error.code === "ENOENT") return undefined;
-                  throw error;
-                })) === original
+                (
+                  await fs.readFile(filePath).catch((error) => {
+                    if (error.code === "ENOENT") return undefined;
+                    throw error;
+                  })
+                )?.equals(Buffer.from(original, "utf8")) === true
               );
             },
           );
@@ -1877,11 +1888,21 @@ async function cleanProjectOperation({
         if (!(await isSafeProjectFile(absoluteRoot, item.filePath))) {
           throw new Error("File is no longer a safe regular project file.");
         }
-        const current = await fs.readFile(item.filePath, "utf8");
-        if (current !== item.formatted) {
+        const current = await fs.readFile(item.filePath);
+        if (!current.equals(Buffer.from(item.formatted, "utf8"))) {
           throw new Error("File changed after Cleanser wrote it.");
         }
-        await writeAtomically(item.filePath, item.original, item.mode);
+        const restored = await writeAtomically(
+          item.filePath,
+          item.original,
+          item.mode,
+          async () =>
+            (await isSafeProjectFile(absoluteRoot, item.filePath)) &&
+            (await fs.readFile(item.filePath)).equals(
+              Buffer.from(item.formatted, "utf8"),
+            ),
+        );
+        if (!restored) throw new Error("Rollback replacement was refused.");
       } catch (rollbackError) {
         rollbackErrors.push(
           `${path.relative(absoluteRoot, item.filePath)}: ${rollbackError.message}`,

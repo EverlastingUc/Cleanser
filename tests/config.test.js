@@ -440,3 +440,12 @@ test("configuration typos suggest nearby keys and rule IDs", async (t) => {
   );
   await assert.rejects(loadConfig(root), /Did you mean "unused-import"/);
 });
+
+test("accepts explicit aggressive mode and rejects unknown modes", async () => {
+  await withConfig("cleanser:\n  mode: aggressive\n", async (root) => {
+    assert.equal((await loadConfig(root)).mode, "aggressive");
+  });
+  await withConfig("cleanser:\n  mode: unsafe\n", async (root) => {
+    await assert.rejects(loadConfig(root), /safe.*aggressive/);
+  });
+});

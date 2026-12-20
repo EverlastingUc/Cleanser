@@ -1,2 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<project><name>Example</name></project>
+<project xmlns="urn:example:project">
+  <name>Example</name>
+  <services>
+    <service name="web" port="8080" />
+  </services>
+</project>

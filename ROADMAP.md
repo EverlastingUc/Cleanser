@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 221 are labelled Implemented and 116 Partial. These labels do not establish independent runtime verification. All 116 partial entries are listed below.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 239 are labelled Implemented and 98 Partial. These labels do not establish independent runtime verification. All 98 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -27,8 +27,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #35 **Redundant statements detection**. Detects final bare returns and standalone pure array or object literal expressions. VS Code can remove only comment-free pure literal statements; broader redundant-statement analysis is not implemented.
 - #36 **Redundant conditions detection**. The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented.
 - #40 **Unnecessary type declarations detection**. The analyzer reports redundant primitive annotations on mutable variables initialized from simple numeric, string, boolean, and bigint literals. Public API intent, contextual typing, const literal widening, and non-literal initializers are preserved; no annotations are removed automatically.
-- #43 **Template literal conversion**. The analyzer suggests template literals for TypeScript-confirmed string concatenations containing only primitive typed operands. VS Code offers a fix when every concatenation operand is a primitive literal; other suggestions remain review-only.
-- #44 **Optional chaining conversion**. The analyzer suggests optional chaining for nullish comparisons against null around property or element access on the same local variable. Broader control-flow guard forms are not covered, and no source is rewritten.
 - #45 **Nullish coalescing conversion**. The analyzer suggests ?? for loose null checks whose retained branch reads the same local variable. This avoids truthiness changes; strict equality patterns and non-local expressions are not covered, and no source is rewritten.
 - #46 **Boolean expression simplification**. The analyzer identifies boolean true/false ternaries and VS Code can apply a comment-free boolean-preserving fix; broader boolean algebra simplification is not implemented.
 - #48 **Nested condition simplification**. The analyzer reports repeated stable conditions in an else-if chain as a review suggestion. General nested-condition rewriting is not performed.
@@ -37,13 +35,10 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #52 **Redundant parentheses removal**. The analyzer reports redundant parentheses only around atomic identifiers and literals. It preserves grouped expressions and string literals used as expression statements because those may form directive prologues; no source is rewritten.
 - #53 **Simplification of mathematical expressions**. The analyzer identifies constant literal expressions but does not rewrite algebraic identities or perform numeric simplification.
 - #54 **Constant expression evaluation**. The analyzer reports literal-only arithmetic, comparisons, short-circuit logical and conditional expressions with their compile-time result without rewriting code. It does not fold variables, enums, macros, or project-specific constants.
-- #55 **Safe string concatenation simplification**. The analyzer suggests template literals only when concatenation operands have primitive types. VS Code offers a fix for literal-only concatenations, preserving grouped constant expressions; identifier operands remain review-only.
 - #56 **Redundant array operation detection**. Reports an identity-map candidate when its callback returns the same parameter; keeps findings informational because map still creates a new array.
 - #57 **Unnecessary object property detection**. The analyzer suggests shorthand for matching identifier keys and values, excluding **proto**. VS Code offers a quick fix when no comment separates the key and value.
 - #58 **Unnecessary spread operation detection**. The analyzer flags empty array/object literal spreads as review suggestions. VS Code removes a comment-free empty spread when it is the only array element or object property; other spread redundancy cases are not analyzed.
-- #61 **Automatic import sorting**. The analyzer reports consecutive type-only imports out of lexical order, and VS Code offers a quick fix for comment-free runs. Value and side-effect imports are never reordered.
 - #62 **Import grouping**. Reports missing blank lines at top-level import boundaries across built-in, package, alias, and relative groups. VS Code offers a comment-free fix that inserts a blank line without changing import order.
-- #63 **Duplicate import merging**. The analyzer reports duplicate module imports. A conservative quick fix merges adjacent, comment-free named imports from the same module when import modes match and local bindings do not collide; default, namespace, side-effect, attributed, non-adjacent, and collision cases remain review-only.
 - #64 **Unused import removal**. The analyzer detects unused imports with compiler symbols; automatic removal is not implemented.
 - #65 **Import path normalization**. Flags relative paths with interior dot or empty segments for review; resolver and symlink behavior prevent automatic normalization.
 - #66 **Relative import consistency**. Reports mixed extensionful and extensionless relative import styles in one file; leaves paths unchanged because TypeScript resolution may depend on them.
@@ -63,7 +58,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 **Completion gate.** Test package scripts, configuration-driven entry points and generated assets with explicit uncertainty. Provide preview, approval and rollback for cleanup candidates. Validate supported JSDoc forms and local Markdown links, headings and coverage against fixtures. Keep remote link checks explicit and network access opt-in.
 
-- #70 **Unused package detection**. The audit reports candidate direct dependencies absent from scanned JS/TS imports and recognized package-script executables. Config-driven, generated, and dynamic references can be missed, so the result is informational.
 - #113 **Unused file detection**. Audit reports JavaScript/TypeScript modules unreachable from resolvable package metadata entrypoints and supported direct package-script commands (node, nodejs, tsx, ts-node, bun, deno run). Shell wrappers, npm-script recursion, dynamic commands, framework conventions, and non-JS assets are not inferred, so findings remain informational candidates only.
 - #116 **Orphaned configuration detection**. Read-only audit reports root tsconfig.json or jsconfig.json as informational candidates only when matching sources, recognized TypeScript tools, and (for TypeScript) project references are absent. Editor-only, generated, and external-tool usage cannot be inferred.
 - #121 **Unused test file detection**. The read-only audit reports JS/TS files named _.test._, _.spec._, or under **tests** when no common test or suite call is present. Dynamic test registration and other language runners are not detected.
@@ -77,13 +71,10 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 **Completion gate.** Exercise interrupted multi-file writes, stale snapshots, corrupted history and recovery after process termination. Validate approval policy on every write entry point. Test TypeScript project references and compiler comparison limits. Provide a reproducible regression baseline runner. Define and test any aggressive mode before enabling it.
 
-- #146 **Automatic snapshots**. Successful write runs save versioned original and formatted snapshots with per-file SHA-256 checksums under .cleanser-history; read-only checks do not create history.
 - #158 **Type checking integration**. The read-only typecheck command uses the TypeScript project config, reports deterministic compiler diagnostics, forces noEmit, and supports JSON output. Project-reference build orchestration and non-TypeScript compiler integrations are not implemented.
 - #159 **Compiler output comparison**. Optional verify --compiler compares TypeScript-emitted JavaScript syntax trees for JS/TS files without running code; it does not resolve project dependencies or run a full compiler build.
 - #162 **Regression test execution**. Regression cases run with npm test, but no separate baseline or historical snapshot regression runner is provided.
-- #175 **Per-rule approval**. Optional inherited rule_approvals gates quick-fix plans for CLI, VS Code and LSP. Unlisted rules cannot edit under an active policy. Diagnostics remain available.
 - #186 **Crash recovery**. Atomic replacement prevents partially written individual files, original backups remain available, and a process crash leaves an explicit lock file; automatic transaction journal replay is not implemented.
-- #190 **Safe mode and aggressive mode**. Partial: safe mode is enforced and aggressive mode is explicitly rejected.
 
 ### E. Language formatting and analysis
 
@@ -102,8 +93,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #205 **Kotlin**. Kotlin has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #206 **Dart**. Dart has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #207 **Lua**. Lua has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #214 **TOML**. Offline TOML formatting is bundled; semantic TOML analysis is not provided.
-- #215 **XML**. Offline XML and SVG formatting is bundled; semantic XML analysis is not provided.
 - #217 **SQL**. Offline SQL formatting is bundled and write safety uses a default MySQL AST plus exact token preservation; unsupported dialects are safely refused. Database-schema analysis is not provided.
 - #218 **Shell scripts**. Offline Bash, Zsh, KornShell, and Bats formatting is bundled; shell execution and semantic analysis are not performed.
 - #219 **PowerShell**. Offline PowerShell formatting is bundled with alias rewriting and key sorting disabled; semantic analysis is not provided.
@@ -137,24 +126,18 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 - #250 **Configuration migration**. config migrate converts between .cleanser.clns YAML and .cleanser.json while preserving validated settings and rolling back on validation failure. Schema-version migration is not available.
 - #251 **Configuration diagnostics**. Config loading gives actionable schema, inheritance, path and EditorConfig errors; doctor reports the selected config, override count, supported file count and discovered EditorConfig files. Editor integration and automatic repair suggestions remain.
-- #253 **EditorConfig integration**. Cleanser reads cascading .editorconfig files and honors root, common glob sections, indentation, line endings, print width and final-newline settings. It does not trim whitespace inside string data; charset conversion is not supported; numeric brace ranges are bounded.
 - #255 **Shared team configuration**. Projects can safely extend a relative configuration file within the project root and layer local overrides. Remote shared packages and team-wide distribution are not implemented.
-- #268 **config command**. config prints effective settings, reads supported scalar keys, and writes validated root overrides for formatting, analysis presets and rule severities. Format migration is available separately; arbitrary configuration editing is unsupported.
 - #273 **Interactive terminal UI**. The clean command provides per-file interactive approval and safely declines when input closes. A richer full-screen terminal interface is not included.
 
 ### H. Editor and CI integrations
 
 **Completion gate.** Test versioned code actions, explanations, file cleanup and approval enforcement in supported editor clients. Verify CI starter and reporting behavior with permission failures and redaction. Test live publishing only in an authorized test repository. Record client setup and supported integration boundaries.
 
-- #280 **Quick fixes**. VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering. The stdio LSP also returns versioned edits for supported safe fixes; other findings remain explanation-only.
-- #281 **Code actions**. VS Code exposes safe quick fixes for supported diagnostics and explanation actions for analyzer findings. The stdio LSP exposes quick-fix actions for supported safe diagnostics but does not provide rule-explanation actions.
-- #285 **File-level cleanup**. VS Code can format a supported current file or apply all current non-overlapping safe analyzer fixes as one undoable edit. Analyzer fixes require the saved JS/TS file to remain unchanged during analysis.
 - #290 **JetBrains integration**. JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer.
 - #291 **Neovim integration**. Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin.
 - #292 **Sublime Text integration**. Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package.
 - #294 **GitHub Actions**. This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included.
 - #297 **Pull request reports**. pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write.
-- #298 **Pull request annotations**. The consumer action can opt in to publishing SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. It validates the report and normalizes source paths to repository-root-relative URIs for monorepo packages; upload requires security-events: write. It does not post pull-request comments or custom check-run annotations.
 - #303 **Automatic issue reporting**. The consumer action can opt into a bot-managed aggregate issue on default-branch pushes. Lifecycle and redaction are tested against a mock GitHub client. Live publication remains unverified.
 
 ### I. Performance and workspaces
@@ -181,7 +164,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #335 **Shared rule packs**. A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.
 - #336 **Public documentation**. The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete.
 - #337 **Interactive playground**. The playground command serves a loopback-only in-memory formatter for JavaScript, TypeScript, JSX, JSON, CSS, HTML, YAML, and Markdown with a 1 MB request limit; it is not deployed as a public site.
-- #338 **Example projects**. Examples cover bundled formatter parsers, JavaScript, TypeScript, TOML, XML, custom plugins and language adapters. Live provider integration examples remain to be added.
 - #340 **Extension developer SDK**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
 
 ## Verification commands

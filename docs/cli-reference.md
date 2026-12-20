@@ -2,17 +2,18 @@
 
 Run commands from the project root after `cleanser init`.
 
-| Command                          | Effect                                                 |
-| -------------------------------- | ------------------------------------------------------ |
-| `cleanser check`                 | Check formatting without writing                       |
-| `cleanser preview`               | Show proposed formatting changes                       |
-| `cleanser clean`                 | Format eligible files using configured safety controls |
-| `cleanser analyze --format=json` | Report findings as JSON                                |
-| `cleanser explain unused-import` | Explain a rule and its configured severity             |
-| `cleanser doctor`                | Inspect configuration and project setup                |
-| `cleanser api-docs`              | Print Markdown for the public TypeScript declarations  |
-| `cleanser ci init gitlab`        | Create a GitLab starter file                           |
-| `cleanser ci init bitbucket`     | Create a Bitbucket starter file                        |
+| Command                          | Effect                                                        |
+| -------------------------------- | ------------------------------------------------------------- |
+| `cleanser check`                 | Check formatting without writing                              |
+| `cleanser preview`               | Show proposed formatting changes                              |
+| `cleanser clean`                 | Format eligible files using configured safety controls        |
+| `cleanser analyze --format=json` | Report findings as JSON                                       |
+| `cleanser explain unused-import` | Explain a rule and its configured severity                    |
+| `cleanser verify`                | Check deterministic, idempotent, source-preserving formatting |
+| `cleanser doctor`                | Inspect configuration and project setup                       |
+| `cleanser api-docs`              | Print Markdown for the public TypeScript declarations         |
+| `cleanser ci init gitlab`        | Create a GitLab starter file                                  |
+| `cleanser ci init bitbucket`     | Create a Bitbucket starter file                               |
 
 Use `cleanser COMMAND --help` for command options. Checks can return a nonzero exit code when formatting is needed or an error occurs. CI starters refuse to replace an existing file.
 
@@ -47,6 +48,11 @@ cleanser config get formatting.indentation
 cleanser config set formatting.indentation 4
 cleanser config set formatting.quote_style single
 cleanser config set analysis.rules.unused-import warning
+cleanser config set mode aggressive
+cleanser config set enabled false
+cleanser config set enabled true
+cleanser config set files.include '["src/**/*.ts"]'
+cleanser config set safety.maximum_changed_files 10
 ```
 
 The supported keys are `formatting.indentation`, `formatting.quote_style`,

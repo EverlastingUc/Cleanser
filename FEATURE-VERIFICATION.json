@@ -889,9 +889,9 @@
       "id": 43,
       "name": "Template literal conversion",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
+      "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer suggests template literals for TypeScript-confirmed string concatenations containing only primitive typed operands. VS Code offers a fix when every concatenation operand is a primitive literal; other suggestions remain review-only.",
+      "catalogueScopeNotes": "Converts primitive concatenations using a shared guarded template transformation. TypeScript checks local expression types; numeric operations remain grouped and uncertain coercions or comments are rejected.",
       "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
       "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
       "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
@@ -901,9 +901,9 @@
       "id": 44,
       "name": "Optional chaining conversion",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
+      "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer suggests optional chaining for nullish comparisons against null around property or element access on the same local variable. Broader control-flow guard forms are not covered, and no source is rewritten.",
+      "catalogueScopeNotes": "Reports stable local nullish guards, including paired strict comparisons. Guarded fixes support property and element access with void 0 or unshadowed undefined fallbacks; other cases remain review-only.",
       "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
       "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
       "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
@@ -1033,9 +1033,9 @@
       "id": 55,
       "name": "Safe string concatenation simplification",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
+      "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer suggests template literals only when concatenation operands have primitive types. VS Code offers a fix for literal-only concatenations, preserving grouped constant expressions; identifier operands remain review-only.",
+      "catalogueScopeNotes": "String concatenation suggestions and fixes share the template conversion implementation. Primitive types are checked, numeric grouping and escaping preserved, and uncertain coercions rejected.",
       "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
       "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
       "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
@@ -1105,9 +1105,9 @@
       "id": 61,
       "name": "Automatic import sorting",
       "category": "Import and Dependency Management",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The analyzer reports consecutive type-only imports out of lexical order, and VS Code offers a quick fix for comment-free runs. Value and side-effect imports are never reordered.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Sorts consecutive explicit import type declarations by module name with guarded, comment-free edits. Inline type specifiers and value imports are not reordered because they may emit runtime imports.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
@@ -1115,11 +1115,12 @@
       ],
       "testEvidence": [
         "tests/analyzer.test.js",
+        "tests/analyzer.test.js",
         "tests/dependency-graph.test.js",
         "tests/project-audit.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused regression tests and full local test suite",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 62,
@@ -1145,15 +1146,16 @@
       "id": 63,
       "name": "Duplicate import merging",
       "category": "Import and Dependency Management",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The analyzer reports duplicate module imports. A conservative quick fix merges adjacent, comment-free named imports from the same module when import modes match and local bindings do not collide; default, namespace, side-effect, attributed, non-adjacent, and collision cases remain review-only.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Merges adjacent compatible named imports with matching module and import mode, preserving aliases and rejecting collisions, comments and attributes. Other cases remain review-only.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
         "src/project-audit.js"
       ],
       "testEvidence": [
+        "tests/analyzer.test.js",
         "tests/analyzer.test.js",
         "tests/dependency-graph.test.js",
         "tests/project-audit.test.js"
@@ -1285,21 +1287,13 @@
       "id": 70,
       "name": "Unused package detection",
       "category": "Import and Dependency Management",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The audit reports candidate direct dependencies absent from scanned JS/TS imports and recognized package-script executables. Config-driven, generated, and dynamic references can be missed, so the result is informational.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/dependency-graph.js",
-        "src/project-audit.js"
-      ],
-      "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/project-audit.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Read-only direct dependency review checks static JS/TS references, nested packages, scripts, installed and locked executable aliases, tool configuration and CI files. Peer and ambient type dependencies are protected. Dynamic loads and incomplete scans are reported. Generated and external uses can be missed.",
+      "sourceEvidence": ["src/project-audit.js", "src/cli.js"],
+      "testEvidence": ["tests/project-audit.test.js", "tests/cli.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 71,
@@ -2006,7 +2000,7 @@
       "category": "Project Cleanup",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Audit reports JavaScript/TypeScript modules unreachable from resolvable package entrypoints; dynamic imports, framework conventions, direct script usage, and non-JS assets are not inferred, so findings are informational candidates only.",
+      "catalogueScopeNotes": "Audit reports JavaScript/TypeScript modules unreachable from resolvable package metadata entrypoints and supported direct package-script commands (node, nodejs, tsx, ts-node, bun, deno run). Shell wrappers, npm-script recursion, dynamic commands, framework conventions, and non-JS assets are not inferred, so findings remain informational candidates only.",
       "sourceEvidence": [
         "src/project-audit.js",
         "src/cleaner.js",
@@ -2574,9 +2568,9 @@
       "id": 146,
       "name": "Automatic snapshots",
       "category": "Git Intelligence",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Partial: formatter creates a first-original backup per file; versioned per-run snapshots are not stored.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Successful write runs save versioned original and formatted snapshots with per-file SHA-256 checksums under .cleanser-history; read-only checks do not create history.",
       "sourceEvidence": ["src/git-tools.js", "src/history.js", "src/hooks.js"],
       "testEvidence": [
         "tests/git-tools.test.js",
@@ -2584,8 +2578,8 @@
         "tests/hooks.test.js",
         "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "History tests verify both snapshot hashes, byte counts, restore integrity and read-only behavior",
+      "runtimeVerification": "focused local history tests passed"
     },
     {
       "id": 147,
@@ -3181,8 +3175,8 @@
       "id": 175,
       "name": "Per-rule approval",
       "category": "Advanced Safety System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "Optional inherited rule_approvals gates quick-fix plans for CLI, VS Code and LSP. Unlisted rules cannot edit under an active policy. Diagnostics remain available.",
       "sourceEvidence": [
         "src/cleaner.js",
@@ -3196,6 +3190,7 @@
         "vscode/extension.cjs"
       ],
       "testEvidence": [
+        "tests/policy-recovery.test.js",
         "tests/cleaner.test.js",
         "tests/risk.test.js",
         "tests/history.test.js",
@@ -3538,24 +3533,28 @@
       "id": 190,
       "name": "Safe mode and aggressive mode",
       "category": "Advanced Safety System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Partial: safe mode is enforced and aggressive mode is explicitly rejected.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Safe mode retains conservative fixes. Opt-in aggressive mode additionally permits approved removal of an unused single named type-only import when another module marker remains. Source preservation checks remain enabled.",
       "sourceEvidence": [
+        "src/config.js",
+        "src/analyzer.js",
         "src/cleaner.js",
         "src/risk.js",
         "src/history.js",
         "src/hooks.js"
       ],
       "testEvidence": [
+        "tests/config.test.js",
+        "tests/analyzer.test.js",
         "tests/cleaner.test.js",
         "tests/risk.test.js",
         "tests/history.test.js",
         "tests/hooks.test.js",
         "tests/watcher.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused tests cover mode validation, approval and type-only import removal",
+      "runtimeVerification": "focused config and analyzer tests passed"
     },
     {
       "id": 191,
@@ -3997,31 +3996,45 @@
       "id": 214,
       "name": "TOML",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline TOML formatting is bundled; semantic TOML analysis is not provided.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Offline TOML syntax and duplicate-key validation uses Tombi with discovery and schema resolution disabled. CLI and editor diagnostics respect rule settings. Formatting is AST-verified. Application schemas are not checked.",
+      "sourceEvidence": [
+        "src/data-analysis.js",
+        "src/analyzer.js",
+        "src/cleaner.js",
+        "vscode/extension.cjs",
+        "src/lsp.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/data-analysis.test.js",
+        "tests/lsp-diagnostics.test.js",
+        "tests/examples.test.js"
+      ],
+      "evidenceGranularity": "feature-level; focused local tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 215,
       "name": "XML",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline XML and SVG formatting is bundled; semantic XML analysis is not provided.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Offline XML and SVG validation checks document structure, namespaces and attributes. DTDs are rejected, resource limits apply, and formatting is checked against a whitespace-preserving event stream. XML schemas are not checked.",
+      "sourceEvidence": [
+        "src/data-analysis.js",
+        "src/analyzer.js",
+        "src/cleaner.js",
+        "vscode/extension.cjs",
+        "src/lsp.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/data-analysis.test.js",
+        "tests/lsp-diagnostics.test.js",
+        "tests/examples.test.js"
+      ],
+      "evidenceGranularity": "feature-level; focused local tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 216,
@@ -4604,21 +4617,22 @@
       "id": 253,
       "name": "EditorConfig integration",
       "category": "Configuration System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Cleanser reads cascading EditorConfig files, honoring root, glob sections including bounded numeric brace ranges, indentation, line endings, print width and final-newline settings. Charset conversion is not supported.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Cascades ancestor and nested EditorConfig files with root and unset semantics, bounded numeric ranges and UTF-8 validation. Unsupported effective charsets are rejected.",
       "sourceEvidence": [
         "src/config.js",
         "src/config-migration.js",
         "src/editorconfig.js"
       ],
       "testEvidence": [
+        "tests/editorconfig.test.js",
         "tests/config.test.js",
         "tests/config-migration.test.js",
         "tests/editorconfig.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused regression tests and full local test suite",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 254,
@@ -4801,13 +4815,21 @@
       "id": 268,
       "name": "config command",
       "category": "CLI Experience",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "config prints effective settings, reads supported scalar keys, and writes validated root overrides for formatting, analysis presets and rule severities. Format migration is available separately; arbitrary configuration editing is unsupported.",
-      "sourceEvidence": ["src/cli.js", "src/config-edit.js"],
-      "testEvidence": ["tests/cli.test.js", "tests/config-edit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "config prints effective settings and supports validated get/set for project mode, enabled state, trigger, file patterns, formatting, analysis presets and rule severities, and selected safety limits. JSON values are required for lists, booleans and limits. Format migration is separate.",
+      "sourceEvidence": [
+        "src/config-edit.js",
+        "src/cli.js",
+        "src/config-edit.js"
+      ],
+      "testEvidence": [
+        "tests/config-edit.test.js",
+        "tests/cli.test.js",
+        "tests/config-edit.test.js"
+      ],
+      "evidenceGranularity": "Focused tests cover typed values, validation, locking and disabled projects",
+      "runtimeVerification": "focused config edit and CLI tests passed"
     },
     {
       "id": 269,
@@ -4972,9 +4994,9 @@
       "id": 280,
       "name": "Quick fixes",
       "category": "IDE Integrations",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering; other findings remain explanation-only.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering. The stdio LSP also returns versioned edits for supported safe fixes; other findings remain explanation-only.",
       "sourceEvidence": [
         "src/lsp.js",
         "vscode/extension.cjs",
@@ -4986,16 +5008,16 @@
         "tests/analyzer.test.js",
         "tests/cleaner.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Analyzer and LSP tests cover supported fixes, approval gates and stale plans",
+      "runtimeVerification": "focused local quick-fix tests passed"
     },
     {
       "id": 281,
       "name": "Code actions",
       "category": "IDE Integrations",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "VS Code exposes safe quick fixes for supported diagnostics and explanation actions for analyzer findings. Other diagnostics remain explanation-only.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "VS Code and stdio LSP provide supported safe quick fixes and rule explanations. LSP edits are versioned and explanation commands validate rule IDs.",
       "sourceEvidence": [
         "src/lsp.js",
         "vscode/extension.cjs",
@@ -5004,11 +5026,13 @@
       ],
       "testEvidence": [
         "tests/lsp.test.js",
+        "tests/lsp-diagnostics.test.js",
+        "tests/rule-explanation.test.js",
         "tests/analyzer.test.js",
         "tests/cleaner.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused LSP diagnostics and explanation tests",
+      "runtimeVerification": "focused local LSP tests passed"
     },
     {
       "id": 282,
@@ -5016,7 +5040,7 @@
       "category": "IDE Integrations",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; category-tests-linked",
-      "catalogueScopeNotes": "Analyzer findings appear as VS Code diagnostics after a supported JS/TS document is saved.",
+      "catalogueScopeNotes": "Analyzer findings appear as VS Code diagnostics after a supported JS/TS document is saved; the stdio LSP also publishes versioned diagnostics for unsaved open JS/TS documents after a debounced workspace analysis.",
       "sourceEvidence": [
         "src/lsp.js",
         "vscode/extension.cjs",
@@ -5079,8 +5103,8 @@
       "id": 285,
       "name": "File-level cleanup",
       "category": "IDE Integrations",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
       "catalogueScopeNotes": "VS Code can format a supported current file or apply all current non-overlapping safe analyzer fixes as one undoable edit. Analyzer fixes require the saved JS/TS file to remain unchanged during analysis.",
       "sourceEvidence": [
         "src/lsp.js",
@@ -5094,7 +5118,7 @@
         "tests/cleaner.test.js"
       ],
       "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "runtimeVerification": "local component tests passed; live VS Code UI not verified"
     },
     {
       "id": 286,
@@ -5222,7 +5246,7 @@
       "category": "IDE Integrations",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; category-tests-linked",
-      "catalogueScopeNotes": "cleanser lsp serves stdio JSON-RPC initialization, full document sync, and source-equivalence-checked formatting for included files inside the workspace. Diagnostics, code actions, and multi-root workspaces are not provided.",
+      "catalogueScopeNotes": "cleanser lsp serves stdio JSON-RPC initialization, incremental document synchronization, versioned diagnostics for unsaved open JS/TS documents, safe quick-fix code actions, multiple workspace folders, and source-equivalence-checked full/range formatting. Analysis is debounced by 250 ms but scans the workspace; running analysis cannot be interrupted, and files not present on disk are not analyzed.",
       "sourceEvidence": [
         "src/lsp.js",
         "vscode/extension.cjs",
@@ -5243,7 +5267,7 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The consumer-facing action runs read-only formatting checks and can optionally upload validated SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require caller-granted GitHub write permissions.",
+      "catalogueScopeNotes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included.",
       "sourceEvidence": [
         "action.yml",
         "src/cli.js",
@@ -5267,7 +5291,7 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
-      "catalogueScopeNotes": "cleanser ci init gitlab creates a non-overwriting starter pipeline that installs dependencies, runs npm test, and runs npm run check; it does not operate a GitLab account or publish reports remotely.",
+      "catalogueScopeNotes": "The `cleanser ci init gitlab` starter is documented and tested against the generated `.gitlab-ci.yml`: Node.js 22, a test stage, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a GitLab account or publish reports remotely.",
       "sourceEvidence": [
         "src/ci.js",
         "src/pull-request-report.js",
@@ -5288,7 +5312,7 @@
       "category": "GitHub and CI/CD",
       "catalogueStatus": "Implemented",
       "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
-      "catalogueScopeNotes": "cleanser ci init bitbucket creates a non-overwriting pipeline starter that installs dependencies, runs npm test, and runs npm run check; it does not configure a Bitbucket account or upload reports remotely.",
+      "catalogueScopeNotes": "The `cleanser ci init bitbucket` starter is documented and tested against the generated `bitbucket-pipelines.yml`: Node.js 22, a default step, the Node cache, `npm ci`, `npm test`, and read-only `npm run check`. It refuses to overwrite existing files and does not configure a Bitbucket account or upload reports remotely.",
       "sourceEvidence": [
         "src/ci.js",
         "src/pull-request-report.js",
@@ -5328,9 +5352,9 @@
       "id": 298,
       "name": "Pull request annotations",
       "category": "GitHub and CI/CD",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The consumer action can opt in to publishing validated SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. Source URIs are normalized to repository-root-relative paths for monorepo packages. Upload requires security-events: write; pull-request comments and custom check-run annotations are separate capabilities.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "The opt-in GitHub action validates Cleanser SARIF driver, rule IDs, locations and regions; normalizes repository-relative URIs, rejects unsafe paths and deduplicates identical findings. Upload requires security-events: write.",
       "sourceEvidence": [
         "action.yml",
         "src/cli.js",
@@ -5342,7 +5366,7 @@
         "tests/prepare-sarif.test.js",
         "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
+      "evidenceGranularity": "Focused local regression tests; live GitHub publishing not exercised",
       "runtimeVerification": "SARIF normalization and action integration passed workflow run 50004815933; live code-scanning uploads require caller permissions and are not run in repository CI"
     },
     {
@@ -6237,7 +6261,7 @@
       "category": "Reporting, Extensibility and Community",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Partial: user-facing CLI help and package metadata exist; full public and API documentation is absent by request.",
+      "catalogueScopeNotes": "The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete.",
       "sourceEvidence": [
         "src/metrics.js",
         "src/plugin-api.js",
@@ -6291,29 +6315,22 @@
       "id": 338,
       "name": "Example projects",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Example projects cover JavaScript, TypeScript, TOML, XML, bundled formatter parsers, custom plugins and language adapters. Provider-specific live integration examples remain outside the local examples.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Runnable local examples cover formatter families, JavaScript, TypeScript, TOML, XML, custom plugins, language adapters and read-only local CI. Example configurations and commands are tested without credentials.",
       "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js"
+        "examples/README.md",
+        "examples/local-ci/run.mjs",
+        "examples/plugin-api/run.mjs",
+        "examples/language-adapter/run.mjs"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
-        "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js"
+        "tests/examples.test.js",
+        "tests/language-adapter-example.test.js",
+        "tests/plugin-api-example.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "feature-level; focused local tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 339,
@@ -6570,5 +6587,17 @@
       }
     ],
     "interpretation": "GitHub Actions executed the complete Node test suite per matrix job. npm run check was skipped after npm test failed, and the dependent VS Code packaging job was skipped. No feature-specific pass rate can be inferred from aggregate suite results."
-  }
+  },
+  "additionalFeatures": [
+    {
+      "id": 342,
+      "legacyId": 341,
+      "name": "AST Explorer",
+      "catalogueStatus": "Implemented",
+      "catalogueScopeNotes": "ast <file> emits a bounded deterministic JSON syntax tree and parse diagnostics for local JS/TS files.",
+      "sourceEvidence": ["src/ast-explorer.js", "src/cli.js"],
+      "testEvidence": ["tests/ast-explorer.test.js", "tests/cli.test.js"],
+      "runtimeVerification": "focused_tests"
+    }
+  ]
 }

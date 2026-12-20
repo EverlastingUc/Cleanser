@@ -59,7 +59,7 @@ The current AST-based project analyzer is intentionally narrower than the format
 
 `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts`, and `.cts`.
 
-For other supported formats, Cleanser can perform formatting and the applicable formatter verification, but the JavaScript/TypeScript analysis rules are not automatically available. Do not describe formatter acceptance as full language-semantic support.
+TOML, XML and SVG have separate syntax validation described below. Other supported formats can receive formatting and applicable formatter verification, but JavaScript/TypeScript analysis rules are not automatically available. Do not describe formatter acceptance as full language-semantic support.
 
 ## Configuration file selection
 
@@ -78,7 +78,7 @@ For a given file, Cleanser resolves formatting settings in this order:
 
 1. **Built-in defaults.** The default configuration defines indentation, quote style, semicolons, line-ending preservation, safe mode, file inclusion, and related defaults.
 2. **Root Cleanser configuration.** Values in `.cleanser.clns` or `.cleanser.json` replace the corresponding defaults. Inherited configuration is resolved before the child configuration.
-3. **EditorConfig cascade.** Cleanser reads applicable `.editorconfig` files from the project directory and its ancestors. Ancestor settings are applied first; more-local files and later matching sections override earlier values. A `root = true` boundary stops the search above that EditorConfig file.
+3. **EditorConfig cascade.** Cleanser reads applicable `.editorconfig` files from the project, its ancestors and nested directories. Ancestor settings are applied first; more-local files and later matching sections override earlier values. A `root = true` boundary stops inheritance above that file. `unset` removes an inherited property. Numeric brace ranges are supported up to 1,001 values.
 4. **File-pattern overrides.** Matching entries in the Cleanser `overrides` array are applied in declared order after EditorConfig. Later matching overrides can replace earlier values for the same file.
 
 The effective per-file values are resolved by `resolveFileConfig` in `src/cleaner.js`. EditorConfig can contribute indentation style/size, tab width, end-of-line convention, maximum line length, and final-newline behavior where supported by Cleanser's mapping.
@@ -97,6 +97,19 @@ The effective per-file values are resolved by `resolveFileConfig` in `src/cleane
 
 EditorConfig's `insert_final_newline = false` removes trailing newline characters after formatting. Cleanser does not map every EditorConfig property to a Prettier option; only properties explicitly handled by `src/editorconfig.js` and `src/cleaner.js` affect the formatting result.
 
+The supported encoding is UTF-8. Source files containing malformed UTF-8 bytes are refused. An effective `charset` setting other than
+`utf-8` or `unset` is rejected instead of silently converting file contents.
+
 ## Safe workflow
 
 Use `cleanser check` or `cleanser preview` to inspect changes without writing. Use `cleanser clean` only after reviewing the result. Cleanser's safe workflow includes syntax checks, source-equivalence verification where supported, backup and guarded-write behavior; formatter or AST verification does not constitute proof that a program is correct.
+
+## Offline TOML and XML validation
+
+`cleanser analyze` validates TOML, XML and SVG files included by the project configuration. VS Code and the language server report the same diagnostics for saved files and unsaved editor text. Use `cleanser analyze --format=json` for locations and rule IDs. `syntax-error` and `toml-duplicate-key` can be configured through the normal analysis rules and per-file overrides. Analysis never rewrites these documents.
+
+TOML validation uses the bundled Tombi parser with configuration discovery and schema resolution disabled. It checks syntax and duplicate keys, including tables and inline tables. It does not validate a project-specific schema or perform application-level checks. TOML formatting is verified through the formatter AST.
+
+XML and SVG use a strict streaming parser with namespace and duplicate-attribute checks. XML 1.0 with UTF-8 declarations is supported. All DOCTYPE declarations are rejected, including internal subsets, so external entities and DTDs are never fetched. Predefined and numeric entities, comments, CDATA and processing instructions are supported. XML nesting is limited to 256 elements and both data formats are limited to 2 MiB for analysis and formatting. XML formatting is verified against an event stream that preserves text and whitespace inside elements. This conservative check can refuse otherwise harmless changes.
+
+These checks establish document syntax and selected structural constraints. They do not validate XML schemas, SVG rendering, or application-specific meanings.

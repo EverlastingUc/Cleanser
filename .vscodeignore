@@ -12,3 +12,16 @@ coverage/**
 .gitignore
 .editorconfig
 .vscode/**
+.cleanser-history/**
+.cleanser.lock
+**/*.cleanser-tmp-*
+FEATURE-VERIFICATION.json
+FEATURE-VERIFICATION.md
+PHASES.md
+ROADMAP.md
+
+# Bundle only grammars that Cleanser loads; retain package metadata and licenses.
+node_modules/tree-sitter-wasms/out/**
+!node_modules/tree-sitter-wasms/out/tree-sitter-kotlin.wasm
+node_modules/@repomix/tree-sitter-wasms/out/**
+!node_modules/@repomix/tree-sitter-wasms/out/tree-sitter-{python,c,cpp,rust,c_sharp,go,ruby,swift,dart,lua,java,php}.wasm

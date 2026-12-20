@@ -68,7 +68,8 @@ test("catalogue keeps the ten composite ideas and the additional AST Explorer", 
   assert.equal(catalogue.compositeIdeas.length, 10);
   assert.deepEqual(catalogue.additionalFeatures, [
     {
-      id: 341,
+      id: 342,
+      legacyId: 341,
       name: "AST Explorer",
       status: "Implemented",
       notes:
@@ -138,4 +139,34 @@ test("focused verification links concrete evidence and matches the catalogue sco
       );
     }
   }
+});
+
+test("release checks detect collisions, stale evidence, duplicate targets and inflated totals", async () => {
+  const { validateRegister } = await import("../scripts/check-roadmap.js");
+  const read = (name) =>
+    fs.readFile(new URL("../" + name, import.meta.url), "utf8");
+  const c = await readCatalogue(),
+    v = JSON.parse(await read("FEATURE-VERIFICATION.json"));
+  const r = await read("ROADMAP.md"),
+    m = await read("FEATURE-VERIFICATION.md");
+  assert.deepEqual(validateRegister(c, v, r, m), []);
+  c.additionalFeatures[0].id = 341;
+  v.canonicalFeatures[0].catalogueScopeNotes = "obsolete";
+  v.duplicateEntries[0].duplicateOf = 104;
+  const errors = validateRegister(
+    c,
+    v,
+    r,
+    m.replace(/\| Implemented .+/, "| Implemented | 999 |"),
+  );
+  for (const message of [
+    "duplicate feature ID",
+    "stale evidence",
+    "Invalid duplicate",
+    "Incorrect Implemented",
+  ])
+    assert.ok(
+      errors.some((error) => error.includes(message)),
+      message,
+    );
 });

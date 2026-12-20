@@ -1,11 +1,24 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { constants } from "node:fs";
 
 const MAX_ENTRIES = 128;
 const MAX_ENTRY_BYTES = 256 * 1024;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const cache = new Map();
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 let cachedBytes = 0;
+
+/** Decode source without silently replacing invalid bytes or dropping a BOM. */
+export function decodeUtf8(bytes) {
+  try {
+    return decoder.decode(bytes);
+  } catch (error) {
+    throw new Error("File is not valid UTF-8; Cleanser refused to decode it.", {
+      cause: error,
+    });
+  }
+}
 
 function signature(stats) {
   return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(
@@ -51,20 +64,42 @@ export async function readCachedText(filePath) {
     return entry.source;
   }
 
-  const source = await fs.readFile(absolutePath, "utf8");
-  const afterRead = await fs.lstat(absolutePath);
-  if (
-    !afterRead.isSymbolicLink() &&
-    afterRead.isFile() &&
-    signature(afterRead) === currentSignature
-  ) {
-    remember(absolutePath, source, afterRead);
-  } else {
+  // Read through a handle and verify both the handle and path still refer to
+  // the same file. Never return an unverified read during a concurrent edit.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const handle = await fs.open(
+      absolutePath,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+    );
+    try {
+      const before = await handle.stat();
+      if (!before.isFile())
+        throw new Error(
+          "Cached project reads require a regular, non-symbolic file.",
+        );
+      const bytes = await handle.readFile();
+      const source = decodeUtf8(bytes);
+      const after = await handle.stat();
+      const atPath = await fs.lstat(absolutePath);
+      if (
+        !atPath.isSymbolicLink() &&
+        atPath.isFile() &&
+        signature(before) === signature(after) &&
+        signature(after) === signature(atPath)
+      ) {
+        remember(absolutePath, source, after);
+        return source;
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  {
     const stale = cache.get(absolutePath);
     if (stale) {
       cachedBytes -= stale.bytes;
       cache.delete(absolutePath);
     }
   }
-  return source;
+  throw new Error("File changed while reading; retry the operation.");
 }

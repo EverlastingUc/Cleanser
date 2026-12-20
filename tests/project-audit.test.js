@@ -289,6 +289,149 @@ test("audits JavaScript imports against declared npm dependencies", async () => 
   });
 });
 
+test("recognizes package references in supported configuration", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        devDependencies: {
+          "@scope/plugin": "1",
+          "manifest-tool": "1",
+          unused: "1",
+          tool: "1",
+        },
+        toolConfig: { preset: "manifest-tool/config" },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, ".prettierrc"),
+      JSON.stringify({ plugins: ["@scope/plugin"] }),
+    );
+    const result = await auditProject({ root });
+    const messages = result.findings
+      .filter((item) => item.ruleId === "unused-dependency")
+      .map((item) => item.message);
+    assert.equal(messages.length, 2);
+    assert.ok(messages.some((message) => message.includes('"unused"')));
+    assert.ok(messages.some((message) => message.includes('"tool"')));
+  });
+});
+
+test("recognizes package names in scripts and common tool configuration", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        devDependencies: {
+          "@scope/cli": "1",
+          "babel-preset-demo": "1",
+          "postcss-demo": "1",
+          unused: "1",
+        },
+        scripts: { build: "npx --package=@scope/cli run-build" },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, ".babelrc"),
+      JSON.stringify({ presets: ["babel-preset-demo"] }),
+    );
+    await fs.writeFile(
+      path.join(root, "postcss.config.js"),
+      'module.exports = { plugins: { "postcss-demo": {} } };',
+    );
+    const result = await auditProject({ root });
+    const messages = result.findings
+      .filter((item) => item.ruleId === "unused-dependency")
+      .map((item) => item.message);
+    assert.equal(messages.length, 1);
+    assert.ok(messages[0].includes('"unused"'));
+  });
+});
+
+test("recognizes direct dependency executable names from npm lockfiles", async () => {
+  await withProject(async (root) => {
+    const dependencies = {
+      "some-compiler": "1.0.0",
+      "@scope/tools": "1.0.0",
+      "single-tool": "1.0.0",
+      unused: "1.0.0",
+      "substring-tool": "1.0.0",
+      "windows-compiler": "1.0.0",
+    };
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        devDependencies: dependencies,
+        scripts: {
+          build:
+            'compile --safe && "scoped-build" && single-tool; longer-command && winbuild.cmd',
+        },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "package-lock.json"),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          "": { devDependencies: dependencies },
+          "node_modules/some-compiler": { bin: { compile: "cli.js" } },
+          "node_modules/@scope/tools": {
+            bin: { "scoped-build": "bin/run.js" },
+          },
+          "node_modules/single-tool": { bin: "cli.js" },
+          "node_modules/substring-tool": { bin: { command: "bin.js" } },
+          "node_modules/windows-compiler": { bin: { winbuild: "bin.js" } },
+          "node_modules/unused": { bin: { "../compile": "bin.js" } },
+        },
+      }),
+    );
+    const result = await auditProject({ root });
+    const messages = result.findings
+      .filter((item) => item.ruleId === "unused-dependency")
+      .map((item) => item.message);
+    assert.equal(messages.length, 2);
+    assert.ok(messages.some((message) => message.includes('"unused"')));
+    assert.ok(messages.some((message) => message.includes('"substring-tool"')));
+  });
+});
+
+test("detects static package expressions and reports uncertain dynamic loads", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        dependencies: {
+          "known-lib": "1",
+          "resolve-lib": "1",
+          "maybe-used": "1",
+        },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "app.js"),
+      [
+        'const a = require("known-" + "lib");',
+        'const b = require.resolve("resolve-lib/config");',
+        "const c = import(selected);",
+        "const d = require.resolve(other);",
+      ].join("\n"),
+    );
+    const result = await auditProject({ root });
+    const unused = result.findings.filter(
+      (item) => item.ruleId === "unused-dependency",
+    );
+    assert.equal(unused.length, 1);
+    assert.match(unused[0].message, /maybe-used/);
+    const dynamic = result.findings.filter(
+      (item) => item.ruleId === "dynamic-dependency-reference",
+    );
+    assert.equal(dynamic.length, 1);
+    assert.equal(dynamic[0].filePath, "app.js");
+    assert.equal(dynamic[0].line, 3);
+    assert.match(dynamic[0].message, /2 non-literal/);
+  });
+});
+
 test("reports unreachable package modules only from resolvable declared entrypoints", async () => {
   await withProject(async (root) => {
     await fs.writeFile(
@@ -560,6 +703,159 @@ test("detects package-lock drift and malformed dependency manifests", async () =
         (item) =>
           item.ruleId === "lockfile-mismatch" &&
           item.message.includes("without a root package.json"),
+      ),
+    );
+  });
+});
+
+async function fixtureFiles(root, files) {
+  for (const [name, content] of Object.entries(files)) {
+    const file = path.join(root, name);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      typeof content === "string" || Buffer.isBuffer(content)
+        ? content
+        : JSON.stringify(content),
+    );
+  }
+}
+
+test("package evidence includes workspace scripts, executable aliases, config shorthand and implicit consumers", async () => {
+  await withProject(async (root) => {
+    const dependencies = Object.fromEntries(
+      [
+        "@scope/explicit",
+        "explicit",
+        "typescript",
+        "react",
+        "@types/node",
+        "prettier",
+        "eslint",
+        "eslint-plugin-import",
+        "@tools/eslint-plugin",
+        "@babel/preset-env",
+        "babel-plugin-example",
+        "workspace-cli",
+        "shared",
+        "shell-tool",
+        "ci-tool",
+        "installed-tool",
+        "theme",
+        "dist-only",
+        "saved-only",
+        "description-only",
+        "from-types",
+        "reexport",
+        "nested-tool",
+        "commonjs",
+        "import-equals",
+        "runtime-dynamic",
+      ].map((name) => [name, "1"]),
+    );
+    await fixtureFiles(root, {
+      "package.json": {
+        workspaces: ["packages/*"],
+        description: "description-only",
+        dependencies,
+        peerDependencies: { host: "*" },
+        scripts: { check: "run-local && installed-command" },
+      },
+      "packages/api/package.json": {
+        name: "workspace-cli",
+        bin: { "run-local": "index.js" },
+        dependencies: { shared: "1" },
+        scripts: { build: "nested-tool" },
+      },
+      "packages/api/index.tsx":
+        'export { x } from "reexport"; type T = import("from-types").T; import y = require("import-equals"); module.require("commonjs"); import("runtime-dynamic");',
+      "node_modules/installed-tool/package.json": {
+        name: "actual",
+        bin: { "installed-command": "start.js" },
+      },
+      "package-lock.json": {
+        packages: {
+          "node_modules/ci-tool": { bin: { "ci-run": "./ci" } },
+          "node_modules/shell-tool": { bin: { "sh-run": "./sh" } },
+        },
+      },
+      ".github/workflows/test.yml": "steps:\n  - run: ci-run",
+      "run.sh": "./node_modules/.bin/sh-run",
+      ".prettierrc": { plugins: ["@scope/explicit"] },
+      ".eslintrc.json": { plugins: ["import", "@tools"] },
+      ".babelrc": { presets: ["@babel/env"], plugins: ["example"] },
+      "style.css": '@import "theme/colors.css";',
+      "dist/compiled.js": 'import "dist-only";',
+      ".cleanser-backups/old.js": 'import "saved-only";',
+    });
+    const report = await auditProject({ root });
+    const candidates = report.findings.filter(
+      (f) => f.ruleId === "unused-dependency",
+    );
+    assert.deepEqual(
+      candidates.map((f) => f.message.split('"')[1]),
+      ["description-only", "dist-only", "explicit", "saved-only"],
+    );
+    assert.ok(
+      candidates.every(
+        (f) => f.severity === "info" && f.message.includes("generated"),
+      ),
+    );
+    assert.deepEqual(report, await auditProject({ root }));
+  });
+});
+
+test("incomplete dependency evidence reports bounded reads and the first dynamic location", async () => {
+  await withProject(async (root) => {
+    await fixtureFiles(root, {
+      "package.json": {
+        dependencies: { maybe: "1" },
+        scripts: { start: "$TOOL start" },
+      },
+      "index.js": "// header\n  require(variable);\nimport(other);",
+      ".prettierrc": Buffer.from([255]),
+      "more/package.json": "{",
+      "huge.js": " ".repeat(2_000_001),
+      "jest.config.json": " ".repeat(2_000_001),
+    });
+    const { findings } = await auditProject({ root });
+    const first = findings.find(
+      (f) => f.ruleId === "dynamic-dependency-reference",
+    );
+    assert.deepEqual(
+      [first.filePath, first.line, first.column],
+      ["index.js", 2, 3],
+    );
+    assert.match(
+      findings.find((f) => f.ruleId === "dependency-audit-incomplete").message,
+      /4 unreadable.*1 script/,
+    );
+    assert.ok(findings.some((f) => f.ruleId === "package-source-incomplete"));
+    assert.match(
+      findings.find((f) => f.ruleId === "unused-dependency").message,
+      /some evidence could not be scanned/,
+    );
+  });
+});
+
+test("installed manifest symlinks cannot supply executable aliases", async () => {
+  await withProject(async (root) => {
+    await fixtureFiles(root, {
+      "package.json": {
+        dependencies: { tool: "1" },
+        scripts: { start: "external-bin" },
+      },
+      "real/package.json": { bin: { "external-bin": "./cmd" } },
+    });
+    await fs.mkdir(path.join(root, "node_modules"));
+    await fs.symlink(
+      path.join(root, "real"),
+      path.join(root, "node_modules/tool"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    assert.ok(
+      (await auditProject({ root })).findings.some(
+        (f) => f.ruleId === "unused-dependency" && f.message.includes('"tool"'),
       ),
     );
   });

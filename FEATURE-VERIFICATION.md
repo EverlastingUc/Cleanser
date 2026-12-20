@@ -4,12 +4,16 @@
 
 | Status      | Count |
 | ----------- | ----: |
-| Implemented |   215 |
-| Partial     |   122 |
+| Implemented |   239 |
+| Partial     |    98 |
 | Planned     |     0 |
 | Duplicate   |     4 |
 
-The 337 unique features include 122 incomplete entries. The latest changes add scoped language checks, symbol relationships, recovery controls, rule policy, CLI extensions, issue reporting, metrics workers, syntax caching and trend storage. The [usage guide](docs/analysis-and-recovery.md) describes these limits. Catalogue labels summarize scope and do not establish independent runtime verification of every feature. The historical CI results below refer to earlier revisions.
+The catalogue contains 337 canonical features, of which 98 remain partial. Current scope and feature-level source and test evidence are recorded in [the catalogue](feature-catalogue.json) and [verification register](FEATURE-VERIFICATION.json). A catalogue label does not independently establish a runtime pass for every possible input. The [release roadmap](ROADMAP.md) lists the remaining gates.
+
+AST Explorer moved from the additional entry CAT-341 to CAT-342. Its legacy ID applies only in the additional feature list. The numbered entry #341 remains regular expression risk detection. The CLI command `ast` is unchanged. Neither additional features nor duplicate entries contribute to the canonical count.
+
+The following historical reconciliation and CI results describe earlier revisions. They are retained for traceability.
 
 ## Historical Step 2 reconciliation
 
@@ -67,9 +71,9 @@ The source/test evidence map covers these areas:
 
 The register validates that every evidence path exists in the audited repository tree. Most evidence is category-level; isolated regression assertions are identified where available. Aggregate category tests are not treated as proof of every individual capability.
 
-## 3. Scope conclusions
+## 3. Historical scope conclusions
 
-The following are material distinctions that must be preserved when Cleanser is described publicly:
+The following limitations applied at the audited historical revision. Consult the current catalogue for updated scope.
 
 - **Optimization:** several rules are advisory; safe quick fixes cover only selected comment-free transformations.
 - **Imports and dependencies:** unused imports are detected but not automatically removed; duplicate imports are reported but not merged; unused-package results are candidates, not proof.

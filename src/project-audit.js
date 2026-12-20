@@ -26,6 +26,8 @@ const BUILD_DIRECTORIES = new Set([
 ]);
 const CONFIGURATION_FILE =
   /^(?:\.cleanser\.(?:clns|json)|tsconfig(?:\.[^.]+)?\.json|jsconfig\.json|\.prettierrc(?:\..+)?|prettier\.config\..+|\.eslintrc(?:\..+)?|eslint\.config\..+|babel\.config\..+|webpack\.config\..+)$/i;
+const DEPENDENCY_CONFIGURATION_FILE =
+  /^(?:\.babelrc(?:\..+)?|\.browserslistrc|\.stylelintrc(?:\..+)?|\.postcssrc(?:\..+)?|(?:vite|vitest|jest|rollup|postcss|tailwind|stylelint|next|nuxt|svelte|astro|webpack|babel)\.config\.(?:[cm]?[jt]s|json|ya?ml)|angular\.json)$/i;
 const REQUIRED_IGNORE_ENTRIES = [
   "node_modules",
   "dist",
@@ -192,12 +194,43 @@ function collectExternalImports(sourceText, fileName) {
     true,
   );
   const imports = new Set();
-  const add = (specifier) => {
+  const references = new Set();
+  let dynamicCount = 0;
+  let firstDynamic;
+  function staticString(node, depth = 0) {
+    if (!node || depth > 32) return undefined;
+    if (ts.isStringLiteralLike(node)) return node.text;
+    if (ts.isParenthesizedExpression(node))
+      return staticString(node.expression, depth + 1);
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.PlusToken
+    ) {
+      const left = staticString(node.left, depth + 1);
+      const right = staticString(node.right, depth + 1);
+      if (left !== undefined && right !== undefined) return left + right;
+    }
+    return undefined;
+  }
+  const add = (specifier, runtimeImport = true) => {
     const packageName = packageNameFromSpecifier(specifier);
     if (packageName && !isBuiltinSpecifier(specifier, packageName)) {
-      imports.add(packageName);
+      references.add(packageName);
+      if (runtimeImport) imports.add(packageName);
     }
   };
+  function recordDynamic(node) {
+    dynamicCount++;
+    if (!firstDynamic) {
+      const position = sourceFile.getLineAndCharacterOfPosition(
+        node.getStart(sourceFile),
+      );
+      firstDynamic = {
+        line: position.line + 1,
+        column: position.character + 1,
+      };
+    }
+  }
 
   function visit(node) {
     if (
@@ -207,20 +240,54 @@ function collectExternalImports(sourceText, fileName) {
     ) {
       add(node.moduleSpecifier.text);
     } else if (
-      ts.isCallExpression(node) &&
-      node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0]) &&
-      ((ts.isIdentifier(node.expression) &&
-        node.expression.text === "require") ||
-        node.expression.kind === ts.SyntaxKind.ImportKeyword)
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleReference.expression
     ) {
-      add(node.arguments[0].text);
+      const value = staticString(node.moduleReference.expression);
+      if (value !== undefined) add(value, false);
+      else recordDynamic(node);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      add(node.argument.literal.text, false);
+    } else if (ts.isCallExpression(node)) {
+      const expression = node.expression;
+      const runtimeImport =
+        (ts.isIdentifier(expression) && expression.text === "require") ||
+        expression.kind === ts.SyntaxKind.ImportKeyword;
+      const resolutionCall =
+        ts.isPropertyAccessExpression(expression) &&
+        ts.isIdentifier(expression.expression) &&
+        ((expression.expression.text === "require" &&
+          expression.name.text === "resolve") ||
+          (expression.expression.text === "module" &&
+            expression.name.text === "require"));
+      if (runtimeImport || resolutionCall) {
+        const value = staticString(node.arguments[0]);
+        if (value !== undefined) {
+          // Additional reference forms inform unused candidates, without
+          // broadening the existing missing-dependency rule.
+          add(
+            value,
+            runtimeImport && ts.isStringLiteralLike(node.arguments[0]),
+          );
+        } else recordDynamic(node);
+      }
     }
     ts.forEachChild(node, visit);
   }
 
   visit(sourceFile);
-  return imports;
+  return {
+    imports,
+    references,
+    dynamicCount,
+    firstDynamic,
+    parseIncomplete: sourceFile.parseDiagnostics.length > 0,
+  };
 }
 
 function containsRecognizedTestCall(sourceText, fileName) {
@@ -294,11 +361,403 @@ function getDependencySections(manifest) {
   return sections;
 }
 
+// Restrict metadata paths to ordinary npm package names. Never resolve a
+// manifest-controlled path or follow a workspace/node_modules symbolic link.
+const NPM_PACKAGE_NAME =
+  /^(?:@[a-z0-9_~][a-z0-9._~-]*\/)?[a-z0-9_~][a-z0-9._~-]*$/i;
+const PACKAGE_REFERENCE_PREFIX =
+  /^((?:@[a-z0-9_~][a-z0-9._~-]*\/)?[a-z0-9_~][a-z0-9._~-]*)(?=$|[\/@])/i;
+const MANIFEST_METADATA = new Set([
+  ...DEPENDENCY_SECTIONS,
+  "name",
+  "version",
+  "description",
+  "keywords",
+  "author",
+  "contributors",
+  "maintainers",
+  "license",
+  "repository",
+  "homepage",
+  "bugs",
+  "funding",
+  "scripts",
+  "workspaces",
+  "overrides",
+  "resolutions",
+  "engines",
+  "packageManager",
+  "peerDependenciesMeta",
+]);
+
+function executableNames(entry, fallbackName) {
+  if (!isPlainObject(entry)) return [];
+  if (typeof entry.bin === "string" && entry.bin) {
+    const name =
+      typeof entry.name === "string" && NPM_PACKAGE_NAME.test(entry.name)
+        ? entry.name
+        : fallbackName;
+    return [name.split("/").at(-1)];
+  }
+  if (!isPlainObject(entry.bin)) return [];
+  return Object.entries(entry.bin)
+    .filter(
+      ([binary, target]) =>
+        /^[a-z0-9_][a-z0-9._-]*$/i.test(binary) &&
+        typeof target === "string" &&
+        target.length > 0,
+    )
+    .map(([binary]) => binary);
+}
+
+function lockfileExecutables(lockfile, name) {
+  const packages = lockfile?.value?.packages;
+  const key = `node_modules/${name}`;
+  if (!isPlainObject(packages) || !Object.hasOwn(packages, key)) return [];
+  return executableNames(packages[key], name);
+}
+
+function addReferenceAlias(index, alias, name) {
+  const names = index.get(alias) ?? new Set();
+  names.add(name);
+  index.set(alias, names);
+}
+
+function recordReference(index, token, used) {
+  for (const name of index.get(token) ?? []) used.add(name);
+}
+
+// Textual mentions are conservative evidence of possible use. Neither
+// scripts nor tool configuration are evaluated. Match full tokens so that
+// e.g. "eslint-plugin-foo" cannot satisfy the package "foo".
+function scanDependencyText(text, references, executables, used) {
+  for (const match of text.matchAll(/[@\w./~\\-]+/g)) {
+    const token = match[0].replace(/\\/g, "/");
+    const name = PACKAGE_REFERENCE_PREFIX.exec(token)?.[1];
+    if (name) recordReference(references, name, used);
+    if (token.startsWith("@"))
+      recordReference(references, token.split("/")[0], used);
+    // Explicit node_modules paths also identify a package or executable.
+    for (const part of token.split(/(?:^|\/)node_modules\//).slice(1)) {
+      const packageName = PACKAGE_REFERENCE_PREFIX.exec(part)?.[1];
+      if (packageName) recordReference(references, packageName, used);
+    }
+    // A scoped package specifier is not an invocation of its leaf command.
+    // For path invocations, require a path-like prefix or node_modules/.bin.
+    if (
+      executables &&
+      (!token.includes("/") ||
+        /^(?:[.\/]|[a-z]:)|(?:^|\/)node_modules\/\.bin\//i.test(token))
+    ) {
+      const binary = token.split("/").at(-1).toLowerCase();
+      recordReference(executables, binary, used);
+      recordReference(
+        executables,
+        binary.replace(/\.(?:cmd|exe|ps1)$/i, ""),
+        used,
+      );
+    }
+  }
+}
+
+function configurationAliases(name) {
+  const aliases = [];
+  // Common plugin/preset shorthand is only used as configuration evidence.
+  const match =
+    /^(?:(@[^/]+)\/)?(?:eslint-(?:plugin|config)|babel-(?:plugin|preset)|stylelint-(?:plugin|config))-(.+)$/.exec(
+      name,
+    );
+  if (match) aliases.push(match[1] ? `${match[1]}/${match[2]}` : match[2]);
+  const babel = /^(@babel)\/(?:plugin|preset)-(.+)$/.exec(name);
+  if (babel) aliases.push(`${babel[1]}/${babel[2]}`);
+  const scopedPlugin = /^(@[^/]+)\/eslint-plugin$/.exec(name);
+  if (scopedPlugin) aliases.push(scopedPlugin[1]);
+  return aliases;
+}
+
+// Some tools are used implicitly through a conventional configuration or
+// component file. A matching filename is possible-use evidence, not proof.
+const IMPLICIT_TOOL_REFERENCES = [
+  [
+    /^(?:tsconfig(?:\..+)?\.json|jsconfig\.json)$|\.[cm]?tsx?$/i,
+    ["typescript"],
+  ],
+  [/^\.prettierrc(?:\..+)?$|^prettier\.config\./i, ["prettier"]],
+  [/^\.eslintrc(?:\..+)?$|^eslint\.config\./i, ["eslint"]],
+  [/^\.babelrc(?:\..+)?$|^babel\.config\./i, ["@babel/core", "babel-core"]],
+  [/^\.postcssrc(?:\..+)?$|^postcss\.config\./i, ["postcss"]],
+  [/^\.stylelintrc(?:\..+)?$|^stylelint\.config\./i, ["stylelint"]],
+  [/^\.browserslistrc$/i, ["browserslist"]],
+  [/^vite\.config\./i, ["vite"]],
+  [/^vitest\.config\./i, ["vitest"]],
+  [/^jest\.config\./i, ["jest"]],
+  [/^rollup\.config\./i, ["rollup"]],
+  [/^webpack\.config\./i, ["webpack"]],
+  [/^tailwind\.config\./i, ["tailwindcss"]],
+  [/^next\.config\./i, ["next"]],
+  [/^nuxt\.config\./i, ["nuxt"]],
+  [/^svelte\.config\.|\.svelte$/i, ["svelte"]],
+  [/^astro\.config\.|\.astro$/i, ["astro"]],
+  [/\.vue$/i, ["vue"]],
+  [/\.[jt]sx$/i, ["react"]],
+  [/^angular\.json$/i, ["@angular/core", "@angular/cli"]],
+];
+
+// Independent budgets keep optional configuration reads from starving source analysis.
+function evidenceBudget() {
+  let remainingBytes = MAX_TOTAL_REFERENCE_SOURCE_BYTES;
+  let remainingFiles = MAX_REFERENCE_FILE_COUNT;
+  let incompleteCount = 0;
+
+  async function readEvidence(root, relative, optional = false) {
+    if (remainingFiles <= 0 || remainingBytes <= 0) {
+      incompleteCount++;
+      return undefined;
+    }
+    try {
+      if (!(await isSafeProjectFile(root, relative))) {
+        if (!optional) incompleteCount++;
+        return undefined;
+      }
+      const absolute = path.join(root, relative);
+      const handle = await fs.open(absolute, "r");
+      try {
+        const stats = await handle.stat();
+        const limit = Math.min(MAX_REFERENCE_SOURCE_BYTES, remainingBytes);
+        if (!stats.isFile() || !remainingFiles || stats.size > limit) {
+          incompleteCount++;
+          return undefined;
+        }
+        remainingFiles--;
+        // Read one extra byte to detect growth without an unbounded read.
+        const buffer = Buffer.alloc(stats.size + 1);
+        let offset = 0;
+        while (offset < buffer.length) {
+          const { bytesRead } = await handle.read(
+            buffer,
+            offset,
+            buffer.length - offset,
+            offset,
+          );
+          if (!bytesRead) break;
+          offset += bytesRead;
+        }
+        remainingBytes -= Math.min(offset, remainingBytes);
+        if (offset !== stats.size) {
+          incompleteCount++;
+          return undefined;
+        }
+        return new TextDecoder("utf-8", { fatal: true }).decode(
+          buffer.subarray(0, offset),
+        );
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      incompleteCount++;
+      return undefined;
+    }
+  }
+
+  return {
+    readEvidence,
+    get skipped() {
+      return incompleteCount;
+    },
+  };
+}
+
+async function addUnusedDependencyCandidates({
+  root,
+  manifest,
+  dependencies,
+  lockfile,
+  projectFiles,
+  sourceReferences,
+  firstDynamic,
+  dynamicCount,
+  incompleteSourceCount,
+  findings,
+}) {
+  const manifestRelative = "package.json";
+  const candidates = [...dependencies]
+    .filter(
+      ([name, entries]) =>
+        NPM_PACKAGE_NAME.test(name) &&
+        // Ambient types and peer contracts can be consumed without imports.
+        !name.startsWith("@types/") &&
+        !entries.some(({ section }) => section === "peerDependencies"),
+    )
+    .map(([name]) => name)
+    .sort(compareText);
+  if (!candidates.length) return;
+
+  const used = new Set(sourceReferences);
+  const references = new Map();
+  const configurationReferences = new Map();
+  const executables = new Map();
+  const budget = evidenceBudget();
+  const { readEvidence } = budget;
+  let incompleteCount = incompleteSourceCount;
+  let dynamicScripts = 0;
+
+  const nestedManifests = [];
+  const configurationFiles = [];
+  for (const relative of projectFiles) {
+    // Do not treat stored backups as current dependency usage.
+    if (relative.split("/").includes(".cleanser-backups")) continue;
+    const basename = path.posix.basename(relative);
+    for (const [pattern, names] of IMPLICIT_TOOL_REFERENCES) {
+      if (pattern.test(basename)) for (const name of names) used.add(name);
+    }
+    if (relative !== manifestRelative && basename === "package.json") {
+      const source = await readEvidence(root, relative);
+      if (source === undefined) continue;
+      try {
+        const value = JSON.parse(source);
+        if (isPlainObject(value)) nestedManifests.push(value);
+        else incompleteCount++;
+      } catch {
+        incompleteCount++;
+      }
+    } else {
+      const scriptFile =
+        /\.(?:sh|bash|zsh|ps1|cmd|bat)$/i.test(basename) ||
+        /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(relative);
+      if (
+        scriptFile ||
+        CONFIGURATION_FILE.test(basename) ||
+        DEPENDENCY_CONFIGURATION_FILE.test(basename) ||
+        /\.(?:vue|svelte|astro|css|scss|sass|less|html|mdx)$/i.test(basename)
+      ) {
+        configurationFiles.push({ relative, scriptFile });
+      }
+    }
+  }
+
+  for (const name of candidates) {
+    addReferenceAlias(references, name, name);
+    addReferenceAlias(configurationReferences, name, name);
+    for (const alias of configurationAliases(name)) {
+      addReferenceAlias(configurationReferences, alias, name);
+    }
+    const lockedBinaries = lockfileExecutables(lockfile, name);
+    const binaries = new Set([name.split("/").at(-1), ...lockedBinaries]);
+    // A locally installed manifest can provide bin metadata even if the
+    // lockfile is missing or old. Only read regular in-project files.
+    if (!used.has(name)) {
+      const source = await readEvidence(
+        root,
+        `node_modules/${name}/package.json`,
+        true,
+      );
+      if (source !== undefined) {
+        try {
+          for (const binary of executableNames(JSON.parse(source), name))
+            binaries.add(binary);
+        } catch {
+          incompleteCount++;
+        }
+      }
+    }
+    for (const binary of binaries)
+      addReferenceAlias(executables, binary.toLowerCase(), name);
+  }
+
+  // Root dependencies can provide tooling for any scanned nested package.
+  // A nested declaration is treated as potential shared usage, not as proof
+  // of execution. Independent workspace dependency reports are separate.
+  for (const nested of nestedManifests) {
+    for (const section of DEPENDENCY_SECTIONS) {
+      if (!isPlainObject(nested[section])) continue;
+      for (const name of Object.keys(nested[section])) {
+        if (references.has(name)) used.add(name);
+      }
+    }
+    if (typeof nested.name === "string" && references.has(nested.name)) {
+      // Local workspace binaries may be linked into the root PATH.
+      for (const binary of executableNames(nested, nested.name)) {
+        addReferenceAlias(executables, binary.toLowerCase(), nested.name);
+      }
+    }
+  }
+
+  function recordScript(command) {
+    scanDependencyText(command, references, executables, used);
+    if (
+      /\$(?:\{|\(|[A-Za-z_])|%[A-Za-z_][A-Za-z0-9_]*%|![A-Za-z_][A-Za-z0-9_]*!/.test(
+        command,
+      )
+    ) {
+      dynamicScripts++;
+    }
+  }
+
+  for (const value of [manifest, ...nestedManifests]) {
+    if (isPlainObject(value.scripts)) {
+      for (const command of Object.values(value.scripts)) {
+        if (typeof command !== "string") continue;
+        recordScript(command);
+      }
+    }
+    const configuration = Object.fromEntries(
+      Object.entries(value).filter(([key]) => !MANIFEST_METADATA.has(key)),
+    );
+    scanDependencyText(
+      JSON.stringify(configuration),
+      configurationReferences,
+      undefined,
+      used,
+    );
+  }
+
+  for (const { relative, scriptFile } of configurationFiles) {
+    const source = await readEvidence(root, relative);
+    if (source === undefined) continue;
+    if (scriptFile) recordScript(source);
+    else scanDependencyText(source, configurationReferences, undefined, used);
+  }
+
+  incompleteCount += budget.skipped;
+  const unused = candidates.filter((name) => !used.has(name));
+  for (const name of unused) {
+    findings.push(
+      finding(
+        manifestRelative,
+        "unused-dependency",
+        `Package "${name}" is a review candidate: no reference was detected in scanned source, scripts, supported configuration, or nested package manifests. Dynamic, generated, and external references may be missed${incompleteCount ? "; some evidence could not be scanned" : ""}. Review before removal.`,
+      ),
+    );
+  }
+  if (!unused.length) return;
+  if (dynamicCount && firstDynamic) {
+    findings.push({
+      ...finding(
+        firstDynamic.filePath,
+        "dynamic-dependency-reference",
+        `Found ${dynamicCount} non-literal import, require, or module resolution call(s); unused dependency candidates may be used dynamically.`,
+      ),
+      line: firstDynamic.line,
+      column: firstDynamic.column,
+    });
+  }
+  if (incompleteCount || dynamicScripts) {
+    findings.push(
+      finding(
+        manifestRelative,
+        "dependency-audit-incomplete",
+        `Unused dependency review has limited evidence: ${incompleteCount} unreadable, malformed, or size-limited input(s) and ${dynamicScripts} script(s) containing dynamic expressions. Review candidates manually.`,
+      ),
+    );
+  }
+}
+
 async function addPackageFindings({
   manifest,
   lockfile,
   root,
   sourceFiles,
+  projectFiles,
   findings,
 }) {
   const manifestRelative = "package.json";
@@ -336,22 +795,42 @@ async function addPackageFindings({
   const manifestValue = manifest.value;
   const dependencies = getDependencySections(manifestValue);
   const importFiles = new Map();
+  const sourceReferences = new Set();
+  let dynamicCount = 0;
+  let firstDynamic;
+  let incompleteSourceCount = 0;
+  const sourceBudget = evidenceBudget();
   for (const relative of sourceFiles) {
     const absolute = path.join(root, relative);
-    if (!(await isSafeProjectFile(root, relative))) continue;
-    let source;
-    try {
-      source = await fs.readFile(absolute, "utf8");
-    } catch {
-      continue;
+    if (relative.split("/").includes(".cleanser-backups")) continue;
+    const source = await sourceBudget.readEvidence(root, relative);
+    if (source === undefined) continue;
+    const evidence = collectExternalImports(source, absolute);
+    for (const name of evidence.references) {
+      if (dependencies.has(name)) sourceReferences.add(name);
     }
-    for (const name of collectExternalImports(source, absolute)) {
+    dynamicCount += evidence.dynamicCount;
+    if (!firstDynamic && evidence.firstDynamic) {
+      firstDynamic = { filePath: relative, ...evidence.firstDynamic };
+    }
+    if (evidence.parseIncomplete) incompleteSourceCount++;
+    for (const name of evidence.imports) {
       const files = importFiles.get(name) ?? [];
       files.push(relative);
       importFiles.set(name, files);
     }
   }
 
+  incompleteSourceCount += sourceBudget.skipped;
+  if (incompleteSourceCount) {
+    findings.push(
+      finding(
+        manifestRelative,
+        "package-source-incomplete",
+        `Dependency and module analysis has incomplete evidence for ${incompleteSourceCount} unreadable, malformed, or size-limited source file(s).`,
+      ),
+    );
+  }
   const declared = new Set(dependencies.keys());
   for (const [name, files] of importFiles) {
     const suppliedByEditorHost =
@@ -397,35 +876,18 @@ async function addPackageFindings({
     }
   }
 
-  const directDependencies = new Set(
-    ["dependencies", "devDependencies", "optionalDependencies"].flatMap(
-      (sectionName) => Object.keys(manifestValue[sectionName] ?? {}),
-    ),
-  );
-  const packageScripts = Object.values(manifestValue.scripts ?? {})
-    .filter((script) => typeof script === "string")
-    .join("\n");
-  for (const name of directDependencies) {
-    const executableName = name.split("/").at(-1);
-    const escapedExecutable = [...executableName]
-      .map((character) =>
-        "\\.^$|?*+()[]{}".includes(character) ? `\\${character}` : character,
-      )
-      .join("");
-    const usedByScript = new RegExp(
-      `(?:^|[\\s/\\\\])${escapedExecutable}(?:$|[\\s:/\\\\])`,
-      "i",
-    ).test(packageScripts);
-    if (!importFiles.has(name) && !usedByScript) {
-      findings.push(
-        finding(
-          manifestRelative,
-          "unused-dependency",
-          `Package "${name}" is not imported by scanned JavaScript or TypeScript files or recognized as a script executable; config-driven, generated, and dynamic references are not evaluated.`,
-        ),
-      );
-    }
-  }
+  await addUnusedDependencyCandidates({
+    root,
+    manifest: manifestValue,
+    dependencies,
+    lockfile,
+    projectFiles,
+    sourceReferences,
+    firstDynamic,
+    dynamicCount,
+    incompleteSourceCount,
+    findings,
+  });
 
   if (!lockfile?.exists) return;
   if (lockfile.error || !isPlainObject(lockfile.value)) {
@@ -1011,6 +1473,7 @@ export async function auditProject({ root = process.cwd() } = {}) {
     lockfile: await readJsonFile(path.join(absoluteRoot, "package-lock.json")),
     root: absoluteRoot,
     sourceFiles,
+    projectFiles,
     findings,
   });
   await addUnusedModuleCandidates({

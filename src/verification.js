@@ -1,7 +1,9 @@
-import fs from "node:fs/promises";
+import { readCachedText } from "./file-cache.js";
 import path from "node:path";
 import {
   collectProjectFiles,
+  compareAstEquivalence,
+  isSafeProjectFile,
   formatSource,
   resolveFileConfig,
 } from "./cleaner.js";
@@ -29,21 +31,34 @@ export async function verifyDeterministicFormatting({
       .split(path.sep)
       .join("/");
     try {
-      const source = await fs.readFile(absolutePath, "utf8");
-      const first = await formatSource(
-        source,
-        absolutePath,
-        resolveFileConfig(config, filePath),
-      );
-      const second = await formatSource(
-        source,
-        absolutePath,
-        resolveFileConfig(config, filePath),
-      );
+      if (!(await isSafeProjectFile(absoluteRoot, absolutePath))) {
+        throw new Error("File is no longer a regular file inside the project.");
+      }
+      const source = await readCachedText(absolutePath);
+      const fileConfig = resolveFileConfig(config, filePath);
+      const first = await formatSource(source, absolutePath, fileConfig);
+      const second = await formatSource(source, absolutePath, fileConfig);
+      const stable = await formatSource(first, absolutePath, fileConfig);
       const result = {
         filePath,
-        status: first === second ? "deterministic" : "nondeterministic",
+        status:
+          first === second && first === stable
+            ? "deterministic"
+            : "nondeterministic",
       };
+      if (first !== source) {
+        const comparison = await compareAstEquivalence(
+          source,
+          first,
+          absolutePath,
+          fileConfig,
+        );
+        if (!comparison.equivalent) {
+          throw new Error(
+            `Source equivalence check failed: ${comparison.difference}`,
+          );
+        }
+      }
       if (compilerOutput) {
         const comparison = compareCompilerOutput(source, first, absolutePath);
         if (comparison.applicable) {

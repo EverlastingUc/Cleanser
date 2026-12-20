@@ -46,6 +46,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check
+      - run: npm run roadmap:check
+      - run: npm run docs:api:check
       - run: npm audit --audit-level=high
       - run: npm run vscode:package
       - name: Attach VSIX to GitHub release

@@ -54,3 +54,12 @@ The project API accepts an internal `operations` override for deterministic fail
 ## Current limitations
 
 Project-wide plans support guarded application and best-effort rollback as described above. Arbitrary refactorings and formal proofs of semantic preservation are outside the supported scope.
+
+## Safe and aggressive modes
+
+The default `cleanser.mode: safe` retains conservative quick fixes. Set
+`cleanser.mode: aggressive` to additionally allow removing an unused,
+explicitly type-only single named import when another module marker remains.
+The rule approval policy still applies. Value imports and imports with comments
+are left unchanged. Review the preview before applying edits. Formatting and
+source-preservation checks remain enabled in both modes.

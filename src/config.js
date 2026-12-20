@@ -218,8 +218,8 @@ export function validateConfig(config) {
       '"cleanser.analysis.preset" must be "recommended", "strict", or "security".',
     );
   }
-  if (!["safe"].includes(config.mode)) {
-    throw new Error('Only "safe" mode is supported in this version.');
+  if (!["safe", "aggressive"].includes(config.mode)) {
+    throw new Error('"cleanser.mode" must be "safe" or "aggressive".');
   }
   if (!["manual", "onSave"].includes(config.trigger)) {
     throw new Error('"cleanser.trigger" must be "manual" or "onSave".');
@@ -643,7 +643,10 @@ export async function getConfigFile(cwd = process.cwd()) {
   return resolveConfigFile(cwd);
 }
 
-export async function loadConfig(cwd = process.cwd()) {
+export async function loadConfig(
+  cwd = process.cwd(),
+  { allowDisabled = false } = {},
+) {
   const absoluteRoot = path.resolve(cwd);
   const configFile = await resolveConfigFile(absoluteRoot);
   const supplied = await readConfigLayer(
@@ -680,7 +683,7 @@ export async function loadConfig(cwd = process.cwd()) {
   };
 
   validateConfig(config);
-  if (!config.enabled) {
+  if (!config.enabled && !allowDisabled) {
     throw new Error(
       `Cleanser is disabled in ${configFile}. Set "cleanser.enabled: true" to enable it.`,
     );

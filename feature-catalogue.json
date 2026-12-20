@@ -302,15 +302,15 @@
       "id": 43,
       "name": "Template literal conversion",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer suggests template literals for TypeScript-confirmed string concatenations containing only primitive typed operands. VS Code offers a fix when every concatenation operand is a primitive literal; other suggestions remain review-only."
+      "status": "Implemented",
+      "notes": "Converts primitive concatenations using a shared guarded template transformation. TypeScript checks local expression types; numeric operations remain grouped and uncertain coercions or comments are rejected."
     },
     {
       "id": 44,
       "name": "Optional chaining conversion",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer suggests optional chaining for nullish comparisons against null around property or element access on the same local variable. Broader control-flow guard forms are not covered, and no source is rewritten."
+      "status": "Implemented",
+      "notes": "Reports stable local nullish guards, including paired strict comparisons. Guarded fixes support property and element access with void 0 or unshadowed undefined fallbacks; other cases remain review-only."
     },
     {
       "id": 45,
@@ -386,8 +386,8 @@
       "id": 55,
       "name": "Safe string concatenation simplification",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer suggests template literals only when concatenation operands have primitive types. VS Code offers a fix for literal-only concatenations, preserving grouped constant expressions; identifier operands remain review-only."
+      "status": "Implemented",
+      "notes": "String concatenation suggestions and fixes share the template conversion implementation. Primitive types are checked, numeric grouping and escaping preserved, and uncertain coercions rejected."
     },
     {
       "id": 56,
@@ -428,8 +428,8 @@
       "id": 61,
       "name": "Automatic import sorting",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "The analyzer reports consecutive type-only imports out of lexical order, and VS Code offers a quick fix for comment-free runs. Value and side-effect imports are never reordered."
+      "status": "Implemented",
+      "notes": "Sorts consecutive explicit import type declarations by module name with guarded, comment-free edits. Inline type specifiers and value imports are not reordered because they may emit runtime imports."
     },
     {
       "id": 62,
@@ -442,8 +442,8 @@
       "id": 63,
       "name": "Duplicate import merging",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "The analyzer reports duplicate module imports. A conservative quick fix merges adjacent, comment-free named imports from the same module when import modes match and local bindings do not collide; default, namespace, side-effect, attributed, non-adjacent, and collision cases remain review-only."
+      "status": "Implemented",
+      "notes": "Merges adjacent compatible named imports with matching module and import mode, preserving aliases and rejecting collisions, comments and attributes. Other cases remain review-only."
     },
     {
       "id": 64,
@@ -491,8 +491,8 @@
       "id": 70,
       "name": "Unused package detection",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "The audit reports candidate direct dependencies absent from scanned JS/TS imports and recognized package-script executables. Config-driven, generated, and dynamic references can be missed, so the result is informational."
+      "status": "Implemented",
+      "notes": "Read-only direct dependency review checks static JS/TS references, nested packages, scripts, installed and locked executable aliases, tool configuration and CI files. Peer and ambient type dependencies are protected. Dynamic loads and incomplete scans are reported. Generated and external uses can be missed."
     },
     {
       "id": 71,
@@ -1023,7 +1023,7 @@
       "id": 146,
       "name": "Automatic snapshots",
       "category": "Git Intelligence",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "Successful write runs save versioned original and formatted snapshots with per-file SHA-256 checksums under .cleanser-history; read-only checks do not create history."
     },
     {
@@ -1226,7 +1226,7 @@
       "id": 175,
       "name": "Per-rule approval",
       "category": "Advanced Safety System",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "Optional inherited rule_approvals gates quick-fix plans for CLI, VS Code and LSP. Unlisted rules cannot edit under an active policy. Diagnostics remain available."
     },
     {
@@ -1331,8 +1331,8 @@
       "id": 190,
       "name": "Safe mode and aggressive mode",
       "category": "Advanced Safety System",
-      "status": "Partial",
-      "notes": "Partial: safe mode is enforced and aggressive mode is explicitly rejected."
+      "status": "Implemented",
+      "notes": "Safe mode retains conservative fixes. Opt-in aggressive mode additionally permits approved removal of an unused single named type-only import when another module marker remains. Source preservation checks remain enabled."
     },
     {
       "id": 191,
@@ -1499,15 +1499,15 @@
       "id": 214,
       "name": "TOML",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline TOML formatting is bundled; semantic TOML analysis is not provided."
+      "status": "Implemented",
+      "notes": "Offline TOML syntax and duplicate-key validation uses Tombi with discovery and schema resolution disabled. CLI and editor diagnostics respect rule settings. Formatting is AST-verified. Application schemas are not checked."
     },
     {
       "id": 215,
       "name": "XML",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline XML and SVG formatting is bundled; semantic XML analysis is not provided."
+      "status": "Implemented",
+      "notes": "Offline XML and SVG validation checks document structure, namespaces and attributes. DTDs are rejected, resource limits apply, and formatting is checked against a whitespace-preserving event stream. XML schemas are not checked."
     },
     {
       "id": 216,
@@ -1772,8 +1772,8 @@
       "id": 253,
       "name": "EditorConfig integration",
       "category": "Configuration System",
-      "status": "Partial",
-      "notes": "Cleanser reads cascading EditorConfig files, honoring root, glob sections including bounded numeric brace ranges, indentation, line endings, print width and final-newline settings. Charset conversion is not supported."
+      "status": "Implemented",
+      "notes": "Cascades ancestor and nested EditorConfig files with root and unset semantics, bounded numeric ranges and UTF-8 validation. Unsupported effective charsets are rejected."
     },
     {
       "id": 254,
@@ -1877,8 +1877,8 @@
       "id": 268,
       "name": "config command",
       "category": "CLI Experience",
-      "status": "Partial",
-      "notes": "config prints effective settings, reads supported scalar keys, and writes validated root overrides for formatting, analysis presets and rule severities. Format migration is available separately; arbitrary configuration editing is unsupported."
+      "status": "Implemented",
+      "notes": "config prints effective settings and supports validated get/set for project mode, enabled state, trigger, file patterns, formatting, analysis presets and rule severities, and selected safety limits. JSON values are required for lists, booleans and limits. Format migration is separate."
     },
     {
       "id": 269,
@@ -1961,15 +1961,15 @@
       "id": 280,
       "name": "Quick fixes",
       "category": "IDE Integrations",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "VS Code offers safe fixes for object shorthand, redundant atomic parentheses, pure literal statements, empty spreads, boolean ternaries, literal concatenations, repeated else-if branches, import grouping, and consecutive type-only import ordering. The stdio LSP also returns versioned edits for supported safe fixes; other findings remain explanation-only."
     },
     {
       "id": 281,
       "name": "Code actions",
       "category": "IDE Integrations",
-      "status": "Partial",
-      "notes": "VS Code exposes safe quick fixes for supported diagnostics and explanation actions for analyzer findings. The stdio LSP exposes quick-fix actions for supported safe diagnostics but does not provide rule-explanation actions."
+      "status": "Implemented",
+      "notes": "VS Code and stdio LSP provide supported safe quick fixes and rule explanations. LSP edits are versioned and explanation commands validate rule IDs."
     },
     {
       "id": 282,
@@ -1996,7 +1996,7 @@
       "id": 285,
       "name": "File-level cleanup",
       "category": "IDE Integrations",
-      "status": "Partial",
+      "status": "Implemented",
       "notes": "VS Code can format a supported current file or apply all current non-overlapping safe analyzer fixes as one undoable edit. Analyzer fixes require the saved JS/TS file to remain unchanged during analysis."
     },
     {
@@ -2087,8 +2087,8 @@
       "id": 298,
       "name": "Pull request annotations",
       "category": "GitHub and CI/CD",
-      "status": "Partial",
-      "notes": "The consumer action can opt in to publishing SARIF 2.1.0 findings through github/codeql-action/upload-sarif@v4. It validates the report and normalizes source paths to repository-root-relative URIs for monorepo packages; upload requires security-events: write. It does not post pull-request comments or custom check-run annotations."
+      "status": "Implemented",
+      "notes": "The opt-in GitHub action validates Cleanser SARIF driver, rule IDs, locations and regions; normalizes repository-relative URIs, rejects unsafe paths and deduplicates identical findings. Upload requires security-events: write."
     },
     {
       "id": 299,
@@ -2367,8 +2367,8 @@
       "id": 338,
       "name": "Example projects",
       "category": "Reporting, Extensibility and Community",
-      "status": "Partial",
-      "notes": "Example projects cover JavaScript, TypeScript, TOML, XML, bundled formatter parsers, custom plugins and language adapters. Provider-specific live integration examples remain outside the local examples."
+      "status": "Implemented",
+      "notes": "Runnable local examples cover formatter families, JavaScript, TypeScript, TOML, XML, custom plugins, language adapters and read-only local CI. Example configurations and commands are tested without credentials."
     },
     {
       "id": 339,
@@ -2478,7 +2478,7 @@
     },
     {
       "name": "AST Explorer",
-      "composition": "Implemented as CAT-341, a local bounded JSON view of JS/TS syntax trees."
+      "composition": "Implemented as CAT-342 (historically CAT-341), a local bounded JSON view of JS/TS syntax trees."
     },
     {
       "name": "Rule Playground",
@@ -2495,10 +2495,11 @@
   ],
   "additionalFeatures": [
     {
-      "id": 341,
+      "id": 342,
       "name": "AST Explorer",
       "status": "Implemented",
-      "notes": "ast <file> emits a bounded deterministic JSON syntax tree and parse diagnostics for local JS/TS files."
+      "notes": "ast <file> emits a bounded deterministic JSON syntax tree and parse diagnostics for local JS/TS files.",
+      "legacyId": 341
     }
   ]
 }

@@ -1783,3 +1783,257 @@ test("reports constant ternary conditions without treating dynamic conditions as
     assert.match(findings[1].message, /false/);
   });
 });
+
+test("quick fixes respect approval and preserve the source on stale plans", () => {
+  const source = "const item = 1; const value = { item: item };";
+  const start = source.indexOf("item: item");
+  const finding = { ruleId: "object-shorthand", start, end: start + 10 };
+  const denied = createSafeFixPlan(source, "sample.ts", [finding], {
+    rule_approvals: {},
+  });
+  assert.equal(denied.fixes.length, 0);
+  assert.equal(applySafeFixPlan(source, denied), source);
+  const allowed = createSafeFixPlan(source, "sample.ts", [finding], {
+    rule_approvals: { "object-shorthand": "APPROVE" },
+  });
+  assert.equal(
+    applySafeFixPlan(source, allowed),
+    "const item = 1; const value = { item };",
+  );
+  assert.throws(
+    () => applySafeFixPlan(source + "\n", allowed),
+    /changed|stale|mismatch/i,
+  );
+});
+
+test("aggressive mode permits only approved unused type-only import removal", () => {
+  const source =
+    'import type { Foo } from "./types";\nexport const value = 1;\n';
+  const start = source.indexOf("Foo");
+  const finding = { ruleId: "unused-import", start, end: start + 3 };
+  const plan = (mode, text = source, approvals = undefined) =>
+    createSafeFixPlan(text, "sample.ts", [finding], {
+      mode,
+      rule_approvals: approvals,
+    });
+  assert.equal(plan("safe").fixes.length, 0);
+  assert.equal(
+    applySafeFixPlan(source, plan("aggressive")),
+    "\nexport const value = 1;\n",
+  );
+  assert.equal(
+    plan("aggressive", source, { "unused-import": "DECLINE" }).fixes.length,
+    0,
+  );
+  const script = 'import type { Foo } from "./types";';
+  assert.equal(plan("aggressive", script).fixes.length, 0);
+  const valueImport = source.replace("type ", "     ");
+  assert.equal(plan("aggressive", valueImport).fixes.length, 0);
+});
+
+test("aggressive import fix uses a real unused-import finding", async () => {
+  await withProject(async (root) => {
+    const source =
+      'import type { Foo } from "./types";\nexport const value = 1;\n';
+    await fs.writeFile(path.join(root, "sample.ts"), source);
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    const plan = createSafeFixPlan(source, "sample.ts", findings, {
+      mode: "aggressive",
+    });
+    assert.equal(plan.fixes.length, 1);
+    assert.equal(applySafeFixPlan(source, plan), "\nexport const value = 1;\n");
+  });
+});
+
+test("nullish fixes preserve fallback and surrounding expression precedence", () => {
+  const source = "const result = (value == null ? a || b : value) * 2;";
+  const start = source.indexOf("value ==");
+  const end = source.indexOf(") *");
+  const fix = getSafeQuickFix(
+    source,
+    "sample.ts",
+    "prefer-nullish-coalescing",
+    start,
+    end,
+  );
+  assert.equal(fix.newText, "value ?? (a || b)");
+  const ungrouped = "const result = 2 * (value == null ? a ? b : c : value);";
+  const from = ungrouped.indexOf("value ==");
+  const to = ungrouped.indexOf(");");
+  const nested = getSafeQuickFix(
+    ungrouped,
+    "sample.ts",
+    "prefer-nullish-coalescing",
+    from,
+    to,
+  );
+  assert.equal(nested.newText, "value ?? (a ? b : c)");
+});
+
+test("template conversion preserves numeric addition before string concatenation", () => {
+  const source = 'const result = 1 + 2 + " items";';
+  const start = source.indexOf("1 +");
+  const fix = getSafeQuickFix(
+    source,
+    "sample.ts",
+    "prefer-template-literal",
+    start,
+    source.length - 1,
+  );
+  assert.equal(fix?.newText, "${1 + 2} items".replace(/^/, "`") + "`");
+  const invalid = 'const result = 1n + 2 + " items";';
+  assert.equal(
+    getSafeQuickFix(
+      invalid,
+      "sample.ts",
+      "prefer-template-literal",
+      invalid.indexOf("1n"),
+      invalid.length - 1,
+    ),
+    undefined,
+  );
+});
+
+test("strict paired nullish guards require the same stable local binding", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "sample.ts"),
+      [
+        "export function read(x: {name: string} | null | undefined) {",
+        "  return x === null || x === void 0 ? undefined : x.name;",
+        "}",
+        "export function other(x: {name: string} | null, y: undefined) {",
+        "  return x === null || x === y ? undefined : x.name;",
+        "}",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.equal(
+      findings.filter((f) => f.ruleId === "prefer-optional-chain").length,
+      1,
+    );
+  });
+});
+
+test("inline type specifiers are not reordered as erased import declarations", () => {
+  const source = 'import { type Z } from "z";\nimport { type A } from "a";\n';
+  const start = source.indexOf('"a"');
+  assert.equal(
+    getSafeQuickFix(source, "sample.ts", "import-order", start, start + 3),
+    undefined,
+  );
+});
+
+test("strict paired guards can produce a guarded optional-chain edit", () => {
+  const source = "const result = x === null || x === void 0 ? void 0 : x.name;";
+  const start = source.indexOf("x ===");
+  const fix = getSafeQuickFix(
+    source,
+    "sample.ts",
+    "prefer-optional-chain",
+    start,
+    source.length - 1,
+  );
+  assert.equal(fix?.newText, "x?.name");
+  const different = source.replace("x === void 0", "y === void 0");
+  assert.equal(
+    getSafeQuickFix(
+      different,
+      "sample.ts",
+      "prefer-optional-chain",
+      start,
+      different.length - 1,
+    ),
+    undefined,
+  );
+});
+
+test("duplicate import merging preserves aliases and refuses attributes", () => {
+  const source =
+    'import { a as first } from "pkg";\nimport { b as second } from "pkg";';
+  const start = source.lastIndexOf('"pkg"');
+  const fix = getSafeQuickFix(
+    source,
+    "sample.ts",
+    "duplicate-import",
+    start,
+    start + 5,
+  );
+  assert.ok(fix);
+  assert.match(fix.newText, /a as first/);
+  assert.match(fix.newText, /b as second/);
+  const attributed =
+    'import { a } from "pkg";\nimport { b } from "pkg" with { type: "json" };';
+  const at = attributed.lastIndexOf('"pkg"');
+  assert.equal(
+    getSafeQuickFix(attributed, "sample.ts", "duplicate-import", at, at + 5),
+    undefined,
+  );
+});
+
+test("typed template fixes accept primitives and reject uncertain coercion", () => {
+  const cases = [
+    [
+      'function f(name: string) { return "Hello " + name; }',
+      '"Hello " + name',
+      "`Hello ${name}`",
+    ],
+    [
+      'function f(n: number) { return "Count: " + (n + 2); }',
+      '"Count: " + (n + 2)',
+      "`Count: ${(n + 2)}`",
+    ],
+    ['function f(n: bigint) { return "N: " + n; }', '"N: " + n', "`N: ${n}`"],
+  ];
+  for (const [source, expression, expected] of cases) {
+    const start = source.indexOf(expression);
+    assert.equal(
+      getSafeQuickFix(
+        source,
+        "sample.ts",
+        "prefer-template-literal",
+        start,
+        start + expression.length,
+      )?.newText,
+      expected,
+    );
+  }
+  for (const type of ["unknown", "any", "symbol", "{ toString(): string }"]) {
+    const source = `function f(value: ${type}) { return "Value: " + value; }`;
+    const expression = '"Value: " + value';
+    const start = source.indexOf(expression);
+    assert.equal(
+      getSafeQuickFix(
+        source,
+        "sample.ts",
+        "prefer-template-literal",
+        start,
+        start + expression.length,
+      ),
+      undefined,
+    );
+  }
+});
+
+test("optional chaining accepts global undefined but rejects shadowed fallbacks", () => {
+  const source = "const result = user == null ? undefined : user.name;";
+  const start = source.indexOf("user ==");
+  assert.equal(
+    getSafeQuickFix(
+      source,
+      "sample.ts",
+      "prefer-optional-chain",
+      start,
+      source.length - 1,
+    )?.newText,
+    "user?.name",
+  );
+  const shadowed =
+    "function f(undefined: number) { return user == null ? undefined : user.name; }";
+  const from = shadowed.indexOf("user ==");
+  const to = shadowed.indexOf(";", from);
+  assert.equal(
+    getSafeQuickFix(shadowed, "sample.ts", "prefer-optional-chain", from, to),
+    undefined,
+  );
+});

@@ -125,3 +125,21 @@ test("score history stores aggregate deltas on request, protects previous data a
   );
   assert.equal(await fs.readFile(history, "utf8"), "{}");
 });
+
+test("per-rule approval defaults to legacy only when no policy is configured", async () => {
+  const { allowsRuleFix } = await import("../src/approval-policy.js");
+  assert.equal(allowsRuleFix({}, "object-shorthand"), true);
+  assert.equal(
+    allowsRuleFix({ rule_approvals: {} }, "object-shorthand"),
+    false,
+  );
+  const config = {
+    rule_approvals: {
+      "object-shorthand": "APPROVE",
+      "unused-variable": "DECLINE",
+    },
+  };
+  assert.equal(allowsRuleFix(config, "object-shorthand"), true);
+  assert.equal(allowsRuleFix(config, "unused-variable"), false);
+  assert.equal(allowsRuleFix(config, "prefer-const"), false);
+});

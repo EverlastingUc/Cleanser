@@ -1,8 +1,8 @@
 import { allowsRuleFix } from "./approval-policy.js";
 import { parseSyntax } from "./ast-cache.js";
+import { inspectData } from "./data-analysis.js";
 import { grammars, inspectLanguage } from "./polyglot.js";
 import { createHash } from "node:crypto";
-import fs from "node:fs/promises";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import ts from "typescript";
@@ -20,6 +20,11 @@ const BUILTIN_MODULES = new Set(
 );
 
 const RULES = Object.freeze([
+  {
+    id: "toml-duplicate-key",
+    severity: "error",
+    description: "A TOML key is defined more than once.",
+  },
   {
     id: "near-duplicate-code",
     severity: "info",
@@ -485,15 +490,9 @@ function importGroup(specifier) {
 
 function isTypeOnlyImportDeclaration(node) {
   if (!ts.isImportDeclaration(node) || !node.importClause) return false;
-  const clause = node.importClause;
-  if (clause.isTypeOnly) return true;
-  return Boolean(
-    !clause.name &&
-    clause.namedBindings &&
-    ts.isNamedImports(clause.namedBindings) &&
-    clause.namedBindings.elements.length > 0 &&
-    clause.namedBindings.elements.every((element) => element.isTypeOnly),
-  );
+  // Inline type specifiers can still emit an empty runtime import under
+  // verbatimModuleSyntax. Only an import type declaration is erased reliably.
+  return node.importClause.isTypeOnly;
 }
 
 function scriptKind(filePath) {
@@ -565,6 +564,121 @@ function hasCommentTrivia(sourceFile, start, end) {
   return false;
 }
 
+function typedTemplateReplacement(source, filePath, start, end) {
+  const options = {
+    noLib: true,
+    noResolve: true,
+    strict: true,
+    target: ts.ScriptTarget.Latest,
+    jsx: ts.JsxEmit.Preserve,
+  };
+  const host = ts.createCompilerHost(options);
+  const absolute = path.resolve(filePath);
+  const tree = ts.createSourceFile(
+    absolute,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(filePath),
+  );
+  if (tree.parseDiagnostics.length) return undefined;
+  host.getSourceFile = (name) =>
+    path.resolve(name) === absolute ? tree : undefined;
+  const program = ts.createProgram([absolute], options, host);
+  const checker = program.getTypeChecker();
+  let candidate;
+  function visit(node) {
+    if (
+      node.getStart(tree) === start &&
+      node.end === end &&
+      ts.isBinaryExpression(node)
+    )
+      candidate = node;
+    if (node.pos <= start && node.end >= end) ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  if (!candidate || hasCommentTrivia(tree, start, end)) return undefined;
+  if (
+    program.getSyntacticDiagnostics(tree).length ||
+    program
+      .getSemanticDiagnostics(tree)
+      .some(
+        (diagnostic) =>
+          diagnostic.category === ts.DiagnosticCategory.Error &&
+          diagnostic.start !== undefined &&
+          diagnostic.start < end &&
+          diagnostic.start + (diagnostic.length ?? 1) > start,
+      )
+  )
+    return undefined;
+  const primitive =
+    ts.TypeFlags.StringLike |
+    ts.TypeFlags.NumberLike |
+    ts.TypeFlags.BooleanLike |
+    ts.TypeFlags.BigIntLike |
+    ts.TypeFlags.Null |
+    ts.TypeFlags.Undefined;
+  const typeOf = (node) => checker.getTypeAtLocation(node);
+  const isPrimitive = (node) => {
+    const type = typeOf(node);
+    return (type.isUnion() ? type.types : [type]).every(
+      (part) =>
+        !(
+          part.flags &
+          (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)
+        ) && Boolean(part.flags & primitive),
+    );
+  };
+  const operands = [];
+  function collect(node) {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+      typeOf(node).flags & ts.TypeFlags.StringLike
+    ) {
+      collect(node.left);
+      collect(node.right);
+    } else {
+      operands.push(node);
+    }
+  }
+  if (
+    candidate.operatorToken.kind !== ts.SyntaxKind.PlusToken ||
+    !(typeOf(candidate).flags & ts.TypeFlags.StringLike)
+  )
+    return undefined;
+  collect(candidate);
+  if (!operands.every(isPrimitive)) return undefined;
+  let result = "`";
+  for (const operand of operands) {
+    result += ts.isStringLiteralLike(operand)
+      ? escapeTemplateText(operand.text)
+      : "${" + operand.getText(tree) + "}";
+  }
+  return result + "`";
+}
+
+function isUnshadowedUndefined(node, sourceFile) {
+  if (!ts.isIdentifier(node) || node.text !== "undefined") return false;
+  let safe = true;
+  function visit(current) {
+    if (!safe) return;
+    if (
+      (ts.isIdentifier(current) &&
+        current.text === "undefined" &&
+        current !== node) ||
+      ts.isWithStatement(current) ||
+      (ts.isIdentifier(current) && current.text === "eval")
+    ) {
+      safe = false;
+      return;
+    }
+    ts.forEachChild(current, visit);
+  }
+  visit(sourceFile);
+  return safe;
+}
+
 function flattenLiteralConcatenation(node, operands) {
   if (ts.isParenthesizedExpression(node)) {
     const value = evaluateConstant(node.expression);
@@ -582,6 +696,19 @@ function flattenLiteralConcatenation(node, operands) {
     ts.isBinaryExpression(node) &&
     node.operatorToken.kind === ts.SyntaxKind.PlusToken
   ) {
+    // Numeric additions before the first string must remain a single
+    // expression. Flattening 1 + 2 + "x" into ${1}${2}x changes its value.
+    if (ts.isBinaryExpression(node.left)) {
+      const leftValue = evaluateConstant(node.left);
+      if (leftValue === undefined) return false;
+      if (
+        leftValue === null ||
+        ["number", "boolean", "bigint"].includes(typeof leftValue)
+      ) {
+        operands.push(node.left);
+        return flattenLiteralConcatenation(node.right, operands);
+      }
+    }
     return (
       flattenLiteralConcatenation(node.left, operands) &&
       flattenLiteralConcatenation(node.right, operands)
@@ -640,6 +767,78 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   if (!candidate) return undefined;
 
   if (
+    ruleId === "prefer-optional-chain" &&
+    ts.isConditionalExpression(candidate) &&
+    !hasCommentTrivia(sourceFile, candidate.getStart(sourceFile), candidate.end)
+  ) {
+    let condition = candidate.condition;
+    while (ts.isParenthesizedExpression(condition))
+      condition = condition.expression;
+    if (ts.isBinaryExpression(condition)) {
+      const equality =
+        condition.operatorToken.kind === ts.SyntaxKind.BarBarToken;
+      const inequality =
+        condition.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken;
+      const expected = equality
+        ? ts.SyntaxKind.EqualsEqualsEqualsToken
+        : ts.SyntaxKind.ExclamationEqualsEqualsToken;
+      const part = (expression) => {
+        while (ts.isParenthesizedExpression(expression))
+          expression = expression.expression;
+        if (
+          !ts.isBinaryExpression(expression) ||
+          expression.operatorToken.kind !== expected
+        )
+          return;
+        for (const [name, value] of [
+          [expression.left, expression.right],
+          [expression.right, expression.left],
+        ]) {
+          if (!ts.isIdentifier(name)) continue;
+          if (value.kind === ts.SyntaxKind.NullKeyword)
+            return { name: name.text, null: true };
+          if (
+            ts.isVoidExpression(value) &&
+            ts.isNumericLiteral(value.expression) &&
+            value.expression.text === "0"
+          )
+            return { name: name.text, null: false };
+        }
+      };
+      const left = part(condition.left);
+      const right = part(condition.right);
+      const fallback = equality ? candidate.whenTrue : candidate.whenFalse;
+      const access = equality ? candidate.whenFalse : candidate.whenTrue;
+      if (
+        (equality || inequality) &&
+        left &&
+        right &&
+        left.name === right.name &&
+        left.null !== right.null &&
+        ((ts.isVoidExpression(fallback) &&
+          ts.isNumericLiteral(fallback.expression) &&
+          fallback.expression.text === "0") ||
+          isUnshadowedUndefined(fallback, sourceFile)) &&
+        (ts.isPropertyAccessExpression(access) ||
+          ts.isElementAccessExpression(access)) &&
+        ts.isIdentifier(access.expression) &&
+        access.expression.text === left.name &&
+        !access.questionDotToken
+      ) {
+        const suffix = ts.isPropertyAccessExpression(access)
+          ? "?." + access.name.getText(sourceFile)
+          : "?.[" + access.argumentExpression.getText(sourceFile) + "]";
+        return {
+          start: candidate.getStart(sourceFile),
+          end: candidate.end,
+          newText: left.name + suffix,
+          title: "Use optional chaining",
+        };
+      }
+    }
+  }
+
+  if (
     (ruleId === "prefer-nullish-coalescing" ||
       ruleId === "prefer-optional-chain") &&
     ts.isConditionalExpression(candidate) &&
@@ -675,10 +874,26 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
           ts.isIdentifier(retained) &&
           retained.text === identifier.text
         ) {
+          const fallbackText = fallback.getText(sourceFile);
+          // Mixing ?? with || or && requires parentheses. Conditional,
+          // assignment and comma expressions also need grouping here.
+          const groupedFallback =
+            ts.isBinaryExpression(fallback) ||
+            ts.isConditionalExpression(fallback)
+              ? `(${fallbackText})`
+              : fallbackText;
+          const replacement = `${identifier.getText(sourceFile)} ?? ${groupedFallback}`;
           return {
             start: candidate.getStart(sourceFile),
             end: candidate.end,
-            newText: `${identifier.getText(sourceFile)} ?? ${fallback.getText(sourceFile)}`,
+            newText:
+              ts.isBinaryExpression(candidate.parent) ||
+              ts.isPrefixUnaryExpression(candidate.parent) ||
+              ts.isPropertyAccessExpression(candidate.parent) ||
+              ts.isElementAccessExpression(candidate.parent) ||
+              ts.isCallExpression(candidate.parent)
+                ? `(${replacement})`
+                : replacement,
             title: "Use nullish coalescing",
           };
         }
@@ -688,7 +903,7 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
           Number(fallback.expression.text) === 0;
         if (
           ruleId === "prefer-optional-chain" &&
-          isVoidZero &&
+          (isVoidZero || isUnshadowedUndefined(fallback, sourceFile)) &&
           ((ts.isPropertyAccessExpression(retained) &&
             ts.isIdentifier(retained.expression) &&
             retained.expression.text === identifier.text &&
@@ -1028,6 +1243,22 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
         title: "Convert concatenation to a template literal",
       };
     }
+    if (ts.isBinaryExpression(candidate)) {
+      const replacement = typedTemplateReplacement(
+        source,
+        filePath,
+        candidate.getStart(sourceFile),
+        candidate.end,
+      );
+      if (replacement !== undefined) {
+        return {
+          start: candidate.getStart(sourceFile),
+          end: candidate.end,
+          newText: replacement,
+          title: "Convert concatenation to a template literal",
+        };
+      }
+    }
   }
 
   if (
@@ -1127,6 +1358,59 @@ function quickFixesOverlap(left, right) {
  * later source change invalidates the complete plan rather than risking stale
  * offsets being applied to unrelated text.
  */
+// Aggressive mode additionally permits removing an unused, explicitly type-only
+// import. Keep another module marker so the file cannot become a script.
+function aggressiveTypeImportFix(source, filePath, finding) {
+  if (
+    finding.ruleId !== "unused-import" ||
+    !/\.(?:ts|tsx|mts|cts)$/iu.test(filePath)
+  )
+    return;
+  const tree = parseSyntax(filePath, source, scriptKind(filePath));
+  if (tree.parseDiagnostics.length) return;
+  for (const statement of tree.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !statement.importClause?.isTypeOnly ||
+      statement.attributes ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
+    const clause = statement.importClause;
+    const bindings = clause.namedBindings;
+    if (
+      clause.name ||
+      !bindings ||
+      !ts.isNamedImports(bindings) ||
+      bindings.elements.length !== 1
+    )
+      continue;
+    const name = bindings.elements[0].name;
+    if (name.getStart(tree) !== finding.start || name.end !== finding.end)
+      continue;
+    const start = statement.getStart(tree);
+    if (hasCommentTrivia(tree, start, statement.end)) continue;
+    if (
+      !tree.statements.some(
+        (other) =>
+          other !== statement &&
+          (ts.isImportDeclaration(other) ||
+            ts.isExportDeclaration(other) ||
+            other.modifiers?.some(
+              (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+            )),
+      )
+    )
+      continue;
+    return {
+      start,
+      end: statement.end,
+      newText: "",
+      title: "Remove unused type-only import",
+    };
+  }
+}
+
 export function createSafeFixPlan(source, filePath, findings, config = {}) {
   if (typeof source !== "string") {
     throw new TypeError("Source code must be a string.");
@@ -1175,13 +1459,25 @@ export function createSafeFixPlan(source, filePath, findings, config = {}) {
       });
       continue;
     }
-    const assessment = evaluateSafeQuickFix(
-      source,
-      filePath,
-      finding.ruleId,
-      finding.start,
-      finding.end,
-    );
+    const aggressiveFix =
+      config.mode === "aggressive"
+        ? aggressiveTypeImportFix(source, filePath, finding)
+        : undefined;
+    const assessment = aggressiveFix
+      ? {
+          fixable: true,
+          confidence: "HIGH",
+          reason:
+            "Explicit aggressive mode permits removing this unused type-only import.",
+          fix: aggressiveFix,
+        }
+      : evaluateSafeQuickFix(
+          source,
+          filePath,
+          finding.ruleId,
+          finding.start,
+          finding.end,
+        );
     plan.assessments.push({
       ruleId: finding.ruleId,
       start: finding.start,
@@ -2006,7 +2302,7 @@ function classifyCredential(name, value) {
   return undefined;
 }
 
-function addCredentialFindings(node, name, initializer, push) {
+function addCredentialFindings(name, initializer, push) {
   const value = getStringValue(initializer);
   if (value === undefined) return;
   if (containsPrivateKey(value)) {
@@ -2746,6 +3042,54 @@ function analyzeTree(sourceFile, root, checker, findings) {
   function nullishComparison(node) {
     while (ts.isParenthesizedExpression(node)) node = node.expression;
     if (!ts.isBinaryExpression(node)) return undefined;
+    const strictPart = (part) => {
+      while (ts.isParenthesizedExpression(part)) part = part.expression;
+      if (!ts.isBinaryExpression(part)) return undefined;
+      const op = part.operatorToken.kind;
+      if (
+        op !== ts.SyntaxKind.EqualsEqualsEqualsToken &&
+        op !== ts.SyntaxKind.ExclamationEqualsEqualsToken
+      )
+        return undefined;
+      for (const [identifier, value] of [
+        [part.left, part.right],
+        [part.right, part.left],
+      ]) {
+        if (!ts.isIdentifier(identifier)) continue;
+        const symbol = stableLocalSymbol(identifier);
+        if (!symbol) continue;
+        const isNull = value.kind === ts.SyntaxKind.NullKeyword;
+        const isUndefined =
+          (ts.isVoidExpression(value) &&
+            ts.isNumericLiteral(value.expression) &&
+            value.expression.text === "0") ||
+          (ts.isIdentifier(value) &&
+            value.text === "undefined" &&
+            !checker.getSymbolAtLocation(value)?.declarations?.length);
+        if (isNull || isUndefined) return { symbol, isNull, op };
+      }
+    };
+    if (
+      node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+      node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
+      const left = strictPart(node.left);
+      const right = strictPart(node.right);
+      const equality = node.operatorToken.kind === ts.SyntaxKind.BarBarToken;
+      const expected = equality
+        ? ts.SyntaxKind.EqualsEqualsEqualsToken
+        : ts.SyntaxKind.ExclamationEqualsEqualsToken;
+      if (
+        left &&
+        right &&
+        left.symbol === right.symbol &&
+        left.isNull !== right.isNull &&
+        left.op === expected &&
+        right.op === expected
+      )
+        return { symbol: left.symbol, checksForNullish: equality };
+      return undefined;
+    }
     const operator = node.operatorToken.kind;
     if (
       ![
@@ -3049,7 +3393,6 @@ function analyzeTree(sourceFile, root, checker, findings) {
       node.initializer
     ) {
       addCredentialFindings(
-        node,
         node.name.text,
         node.initializer,
         (ruleId, target) => push(ruleId, target),
@@ -3059,7 +3402,7 @@ function analyzeTree(sourceFile, root, checker, findings) {
     if (ts.isPropertyAssignment(node)) {
       const name = getPropertyName(node.name);
       if (name) {
-        addCredentialFindings(node, name, node.initializer, (ruleId, target) =>
+        addCredentialFindings(name, node.initializer, (ruleId, target) =>
           push(ruleId, target),
         );
       }
@@ -4095,7 +4438,15 @@ export async function analyzeProject({
     const ext = path.extname(filePath).toLowerCase();
     if (!(await isSafeProjectFile(absoluteRoot, filePath))) continue;
     if (ANALYZABLE_EXTENSIONS.has(ext)) files.push(filePath);
-    else if (grammars[ext]) {
+    else if ([".toml", ".xml", ".svg"].includes(ext)) {
+      const relative = path
+        .relative(absoluteRoot, filePath)
+        .split(path.sep)
+        .join("/");
+      const source =
+        sourceOverrides?.get(filePath) ?? (await readCachedText(filePath));
+      extraFindings.push(...(await inspectData(source, relative)));
+    } else if (grammars[ext]) {
       const relative = path
         .relative(absoluteRoot, filePath)
         .split(path.sep)

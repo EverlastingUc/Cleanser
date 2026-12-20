@@ -95,3 +95,27 @@ test("snapshot updates respect the project write lock", async () => {
     await assert.rejects(fs.access(path.join(root, SNAPSHOT_FILE)));
   });
 });
+
+test("verify and snapshot reject output refused by the source equivalence guard", async () => {
+  const { verifyDeterministicFormatting } =
+    await import("../src/verification.js");
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, ".cleanser.clns"),
+      "cleanser:\n  formatting:\n    normalize_line_endings: lf\n",
+    );
+    const source = "<a>hello\r\nworld</a>\r\n";
+    const file = path.join(root, "sample.xml");
+    await fs.writeFile(file, source);
+    const config = await loadConfig(root);
+    const result = await verifyDeterministicFormatting({ root, config });
+    assert.equal(result.summary.errors, 1);
+    assert.match(result.files[0].error, /Source equivalence check failed/);
+    await assert.rejects(
+      runFormatSnapshot({ root, config, update: true }),
+      /Source equivalence check failed/,
+    );
+    await assert.rejects(fs.access(path.join(root, SNAPSHOT_FILE)));
+    assert.equal(await fs.readFile(file, "utf8"), source);
+  });
+});

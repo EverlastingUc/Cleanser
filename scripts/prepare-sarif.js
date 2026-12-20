@@ -16,6 +16,31 @@ function assertInside(root, target, label) {
   return relative;
 }
 
+function normalizeArtifactUri(uri) {
+  if (
+    /[\\\\?#\r\n]/u.test(uri) ||
+    uri.startsWith("/") ||
+    /^[a-z][a-z0-9+.-]*:/iu.test(uri)
+  )
+    throw new Error("SARIF contains a source path outside the project.");
+  const segments = uri
+    .split("/")
+    .map((segment) => {
+      let decoded;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        throw new Error("SARIF contains an invalid source URI.");
+      }
+      if (!decoded || decoded === ".." || /[\\\\/\x00-\x1f:]/u.test(decoded))
+        throw new Error("SARIF contains a source path outside the project.");
+      return decoded;
+    })
+    .filter((segment) => segment !== ".");
+  if (!segments.length) throw new Error("SARIF contains an empty source path.");
+  return segments.map(encodeURIComponent).join("/");
+}
+
 export function prepareSarifReport(
   report,
   { workspaceRoot, projectRoot, sarifPath },
@@ -54,31 +79,75 @@ export function prepareSarifReport(
 
   let resultCount = 0;
   for (const run of report.runs) {
-    if (!Array.isArray(run.results)) {
-      throw new TypeError("Each SARIF run must contain a results array.");
+    const driver = run?.tool?.driver;
+    if (
+      !driver ||
+      typeof driver.name !== "string" ||
+      !driver.name.trim() ||
+      !Array.isArray(driver.rules) ||
+      !Array.isArray(run.results)
+    ) {
+      throw new TypeError(
+        "Each SARIF run requires a tool driver, rules and results.",
+      );
     }
-    resultCount += run.results.length;
+    const ruleIds = driver.rules.map((rule) => rule?.id);
+    if (
+      ruleIds.some((id) => typeof id !== "string" || !id.trim()) ||
+      new Set(ruleIds).size !== ruleIds.length
+    )
+      throw new TypeError("SARIF rule IDs must be nonempty and unique.");
+    const seen = new Set();
+    const results = [];
     for (const result of run.results) {
+      if (
+        !result ||
+        typeof result.ruleId !== "string" ||
+        !ruleIds.includes(result.ruleId) ||
+        (result.ruleIndex !== undefined &&
+          (!Number.isInteger(result.ruleIndex) ||
+            ruleIds[result.ruleIndex] !== result.ruleId)) ||
+        typeof result.message?.text !== "string" ||
+        !Array.isArray(result.locations) ||
+        !result.locations.length
+      )
+        throw new TypeError(
+          "SARIF result requires a known rule ID, message and location.",
+        );
       for (const location of result.locations ?? []) {
         const artifact = location.physicalLocation?.artifactLocation;
-        if (!artifact || typeof artifact.uri !== "string") continue;
-        const uri = artifact.uri.replace(/^\.\//, "");
-        const normalized = path.posix.normalize(uri);
+        const region = location.physicalLocation?.region;
         if (
-          uri.length === 0 ||
-          uri.startsWith("/") ||
-          /^[a-z][a-z0-9+.-]*:/i.test(uri) ||
-          normalized === ".." ||
-          normalized.startsWith("../")
-        ) {
-          throw new Error("SARIF contains a source path outside the project.");
-        }
+          !artifact ||
+          typeof artifact.uri !== "string" ||
+          !region ||
+          !Number.isSafeInteger(region.startLine) ||
+          region.startLine < 1 ||
+          (region.startColumn !== undefined &&
+            (!Number.isSafeInteger(region.startColumn) ||
+              region.startColumn < 1))
+        )
+          throw new TypeError(
+            "SARIF location requires a source URI and valid region.",
+          );
+        const normalized = normalizeArtifactUri(artifact.uri);
         artifact.uri = projectPrefix
           ? projectPrefix + "/" + normalized
           : normalized;
         delete artifact.uriBaseId;
       }
+      const key = JSON.stringify([
+        result.ruleId,
+        result.message,
+        result.locations,
+      ]);
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push(result);
+      }
     }
+    run.results = results;
+    resultCount += results.length;
     // GitHub code scanning expects source URIs relative to the checkout root.
     delete run.originalUriBaseIds;
   }

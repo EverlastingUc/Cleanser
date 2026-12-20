@@ -192,8 +192,7 @@ export function parseEditorConfig(source) {
   return config;
 }
 
-export function resolveEditorConfig(config, relativePath) {
-  const result = {};
+function editorProperties(config, relativePath, result = {}) {
   if (!config) return result;
   const assign = (properties) => {
     for (const [key, value] of Object.entries(properties)) {
@@ -207,7 +206,18 @@ export function resolveEditorConfig(config, relativePath) {
       assign(section.properties);
     }
   }
+  return result;
+}
 
+export function resolveEditorConfig(config, relativePath) {
+  const result = editorProperties(config, relativePath);
+  if (result.charset && result.charset !== "utf-8") {
+    throw new Error(
+      "Unsupported EditorConfig charset: " +
+        result.charset +
+        ". Cleanser reads UTF-8 files.",
+    );
+  }
   const formatting = {};
   if (result.indent_style === "space" || result.indent_style === "tab") {
     formatting.use_tabs = result.indent_style === "tab";
@@ -271,12 +281,49 @@ export async function loadEditorConfigs(projectRoot) {
     configs.push({ directory, parsed });
     if (parsed.root) break;
   }
-  return configs.reverse();
+  configs.reverse();
+  // Discover nested configuration files without following symbolic links.
+  async function visit(directory) {
+    const entries = await fs.readdir(directory, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) =>
+      a.name.localeCompare(b.name, "en"),
+    )) {
+      if (
+        !entry.isDirectory() ||
+        [
+          ".git",
+          "node_modules",
+          ".cleanser-history",
+          ".cleanser-backups",
+        ].includes(entry.name)
+      )
+        continue;
+      const child = path.join(directory, entry.name);
+      const configPath = path.join(child, ".editorconfig");
+      const stat = await fs.lstat(configPath).catch((error) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
+      if (stat) {
+        if (!stat.isFile() || stat.isSymbolicLink())
+          throw new Error(
+            "EditorConfig file must be a regular file: " + configPath,
+          );
+        configs.push({
+          directory: child,
+          parsed: parseEditorConfig(await fs.readFile(configPath, "utf8")),
+        });
+      }
+      await visit(child);
+    }
+  }
+  await visit(path.resolve(projectRoot));
+  return configs;
 }
 
 export function resolveEditorConfigs(configs, root, relativePath) {
   const absoluteFile = path.resolve(root, relativePath);
-  const result = { formatting: {}, insertFinalNewline: undefined };
+  let properties = {};
   for (const entry of configs ?? []) {
     const localPath = path.relative(entry.directory, absoluteFile);
     if (
@@ -286,11 +333,11 @@ export function resolveEditorConfigs(configs, root, relativePath) {
     ) {
       continue;
     }
-    const resolved = resolveEditorConfig(entry.parsed, localPath);
-    Object.assign(result.formatting, resolved.formatting);
-    if (resolved.insertFinalNewline !== undefined) {
-      result.insertFinalNewline = resolved.insertFinalNewline;
-    }
+    if (entry.parsed.root) properties = {};
+    properties = editorProperties(entry.parsed, localPath, properties);
   }
-  return result;
+  return resolveEditorConfig(
+    { defaults: properties, sections: [] },
+    relativePath,
+  );
 }

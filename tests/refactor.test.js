@@ -195,3 +195,27 @@ test("refactor CLI exposes read-only preview and explicit interactive apply", ()
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /Unexpected argument/);
 });
+
+test("refactor reports a refused write and rolls back earlier replacements", async () => {
+  await withProject(async (root) => {
+    const { sources, plan } = await createPreview(root);
+    let writes = 0;
+    await assert.rejects(
+      applyProjectSafeFixes({
+        root,
+        config: DEFAULT_CONFIG,
+        plan,
+        confirmed: true,
+        operations: {
+          writeAtomically: async (...args) => {
+            if (++writes === 2) return false;
+            return defaultWriteAtomically(...args);
+          },
+        },
+      }),
+      /replacement was refused/,
+    );
+    for (const [name, original] of sources)
+      assert.equal(await fs.readFile(path.join(root, name), "utf8"), original);
+  });
+});

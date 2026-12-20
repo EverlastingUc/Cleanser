@@ -4,14 +4,14 @@
 
 The analyzer provides conservative suggestions for the Code Optimization catalogue (IDs 41–60), including binding declarations, template literals, nullish operators, boolean ternaries, repeated conditions, type assertions, parentheses, constant expressions, identity maps, object shorthand, empty spreads, redundant returns, and unnecessary `return await`.
 
-## Explicit editor fixes
+## Explicit fixes
 
-Quick fixes are opt-in editor actions. Analysis itself never modifies source files.
+Quick fixes are opt-in editor actions or explicitly approved CLI refactorings. Analysis itself never modifies source files.
 
 - **Nullish coalescing:** converts only a loose null check whose retained branch is the same identifier, preserving the fallback branch and its evaluation timing.
-- **Optional chaining:** converts only a direct local property or element access guarded by a loose null check and paired with `void 0`.
+- **Optional chaining:** supports stable local nullish guards with direct property or element access and an unshadowed `undefined` or `void 0` fallback. Paired strict comparisons can be converted when equivalent.
 - Both transformations reject source ranges containing comments.
-- Strict-null comparisons are not rewritten because they do not have the same null-and-undefined semantics as loose null checks.
+- Single strict-null comparisons are not rewritten because they do not cover undefined.
 - Existing fixes for template literals, boolean ternaries, object shorthand, redundant parentheses, repeated branches, and empty spreads remain deliberately narrow.
 
 ## Deliberate limitations

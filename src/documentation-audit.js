@@ -41,7 +41,7 @@ function parseHeadings(source) {
       offset: headingOffset,
     });
   }
-  for (const [index, rawLine] of lines.entries()) {
+  for (const rawLine of lines) {
     const line = rawLine.replace(/(?:\r\n|\r|\n)$/u, "");
     const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/u);
     if (fence) {

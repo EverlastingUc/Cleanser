@@ -30,3 +30,35 @@ test("cached text reads bypass caching for large files and reject directories", 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("cached reads reject replaced symlinks and refresh same-size replacements", async (t) => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser-cache-replace-"),
+  );
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "source.js");
+  const replacement = path.join(root, "replacement.js");
+  await fs.writeFile(file, "one");
+  assert.equal(await readCachedText(file), "one");
+  await fs.writeFile(replacement, "two");
+  await fs.rename(replacement, file);
+  assert.equal(await readCachedText(file), "two");
+  await fs.rm(file);
+  try {
+    await fs.symlink(path.join(root, "target.js"), file);
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOSYS"].includes(error.code)) return;
+    throw error;
+  }
+  await assert.rejects(readCachedText(file), /regular, non-symbolic file/);
+});
+
+test("cached text rejects invalid UTF-8 without losing a valid BOM", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-encoding-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "source.js");
+  await fs.writeFile(file, Buffer.from([0x61, 0xff, 0x62]));
+  await assert.rejects(readCachedText(file), /not valid UTF-8/);
+  await fs.writeFile(file, "\uFEFFconst value = 1;");
+  assert.equal(await readCachedText(file), "\uFEFFconst value = 1;");
+});

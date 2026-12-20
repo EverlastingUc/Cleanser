@@ -49,7 +49,7 @@ export async function reportCleanupScore({
       score:
         "Start at the percentage of configured files already formatted; subtract 10 points per error, 3 per warning, and 0.5 per informational analyzer finding; clamp to 0–100 and round to two decimal places.",
       scope:
-        "Read-only scan of configured files and built-in JavaScript/TypeScript analyzer findings; this score is a local progress indicator, not a quality guarantee.",
+        "Read-only scan of configured files and built-in analyzer findings for supported languages; this score is a local progress indicator, not a quality guarantee.",
     },
     summary: {
       score,

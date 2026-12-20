@@ -50,6 +50,10 @@ function fakeVscode(root, document, published) {
     },
   });
   const languages = namespace({
+    registerCodeActionsProvider(selector, provider) {
+      listeners.actions = provider.provideCodeActions;
+      return disposable;
+    },
     registerDocumentRangeFormattingEditProvider(selector, provider) {
       listeners.range = provider.provideDocumentRangeFormattingEdits;
       return disposable;
@@ -81,6 +85,12 @@ function fakeVscode(root, document, published) {
       }
     },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 },
+    CodeAction: class {
+      constructor(title, kind) {
+        Object.assign(this, { title, kind });
+      }
+    },
+    CodeActionKind: { QuickFix: "quickfix", Empty: "" },
   });
   return { api, listeners, statusItem };
 }
@@ -137,6 +147,45 @@ test("extension reports diagnostics for unsaved edits", async (t) => {
   await waitFor(() => published.length === 2);
   assert.equal(published[1][0].code, "empty-block");
   assert.equal(await fs.readFile(filePath, "utf8"), "const ok = 1;\n");
+
+  text = "const item = 1;\nexport const pair = { item: item };\n";
+  document.version++;
+  listeners.change({ document, contentChanges: [{}] });
+  await waitFor(() => published.length === 3);
+  const diagnostic = published[2].find(
+    (item) => item.code === "object-shorthand",
+  );
+  assert.ok(diagnostic);
+  const actions = (item) =>
+    listeners.actions(document, {}, { diagnostics: [item] });
+  assert.ok(
+    actions(diagnostic).some(
+      (action) => action.command.command === "cleanser.applyQuickFix",
+    ),
+  );
+  assert.deepEqual(actions({ ...diagnostic, source: "Other extension" }), []);
+  document.version++;
+  assert.ok(
+    actions(diagnostic).every(
+      (action) => action.command.command !== "cleanser.applyQuickFix",
+    ),
+  );
+  // Refresh diagnostics without granting permission to edit this rule.
+  await fs.writeFile(
+    path.join(root, ".cleanser.clns"),
+    "cleanser:\n  rule_approvals:\n    object-shorthand: DECLINE\n",
+  );
+  listeners.configChange();
+  await waitFor(() => published.length === 4);
+  const declined = published[3].find(
+    (item) => item.code === "object-shorthand",
+  );
+  assert.ok(declined);
+  assert.ok(
+    actions(declined).every(
+      (action) => action.command.command !== "cleanser.applyQuickFix",
+    ),
+  );
 
   // Opt-in approval mode leaves automatic file writes to the terminal watcher.
   for (const decision of ["APPROVE", "DECLINE", "UNDECIDED"]) {

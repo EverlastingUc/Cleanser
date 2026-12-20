@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readCachedText } from "./file-cache.js";
 import {
   collectProjectFiles,
+  compareAstEquivalence,
+  isSafeProjectFile,
   resolveFileConfig,
   withProjectWriteLock,
   formatSource,
@@ -89,14 +92,26 @@ async function runFormatSnapshotOperation({
       .relative(absoluteRoot, absolutePath)
       .split(path.sep)
       .join("/");
-    const source = await fs.readFile(absolutePath, "utf8");
-    actualFiles[filePath] = hashSource(
-      await formatSource(
+    if (!(await isSafeProjectFile(absoluteRoot, absolutePath))) {
+      throw new Error(`Unsafe source path: ${filePath}`);
+    }
+    const source = await readCachedText(absolutePath);
+    const fileConfig = resolveFileConfig(config, filePath);
+    const formatted = await formatSource(source, absolutePath, fileConfig);
+    if (source !== formatted) {
+      const comparison = await compareAstEquivalence(
         source,
+        formatted,
         absolutePath,
-        resolveFileConfig(config, filePath),
-      ),
-    );
+        fileConfig,
+      );
+      if (!comparison.equivalent) {
+        throw new Error(
+          `Source equivalence check failed for ${filePath}: ${comparison.difference}`,
+        );
+      }
+    }
+    actualFiles[filePath] = hashSource(formatted);
   }
   const sortedFiles = Object.fromEntries(
     Object.entries(actualFiles).sort(([left], [right]) =>

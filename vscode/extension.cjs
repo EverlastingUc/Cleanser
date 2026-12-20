@@ -46,8 +46,6 @@ async function loadCleanserModules(context) {
     analyzeProject: analyzerModule.analyzeProject,
     listRules: analyzerModule.listRules,
     explainRule: explanationModule.explainRule,
-    getSafeQuickFix: analyzerModule.getSafeQuickFix,
-    assessSafeQuickFix: analyzerModule.assessSafeQuickFix,
     createSafeFixPlan: analyzerModule.createSafeFixPlan,
     applySafeFixPlan: analyzerModule.applySafeFixPlan,
   };
@@ -346,6 +344,7 @@ async function analyzeDocument(
   diagnostics,
   output,
   analysisSnapshots,
+  isCurrent,
 ) {
   if (document.uri.scheme !== "file") return;
   const documentKey = document.uri.toString();
@@ -355,13 +354,24 @@ async function analyzeDocument(
     .update(sourceSnapshot, "utf8")
     .digest("hex");
   const clearAnalysis = () => {
+    if (!isCurrent()) return;
     analysisSnapshots.delete(documentKey);
     diagnostics.delete(document.uri);
   };
   if (
-    ![".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"].includes(
-      path.extname(document.fileName).toLowerCase(),
-    )
+    ![
+      ".js",
+      ".jsx",
+      ".ts",
+      ".tsx",
+      ".mjs",
+      ".cjs",
+      ".mts",
+      ".cts",
+      ".toml",
+      ".xml",
+      ".svg",
+    ].includes(path.extname(document.fileName).toLowerCase())
   ) {
     clearAnalysis();
     return;
@@ -402,7 +412,12 @@ async function analyzeDocument(
       ]),
     });
     // A newer run owns the diagnostics once the document has moved on.
-    if (document.isClosed || document.version !== documentVersion) return;
+    if (
+      !isCurrent() ||
+      document.isClosed ||
+      document.version !== documentVersion
+    )
+      return;
     const sourceLength = sourceSnapshot.length;
     const fileDiagnostics = findings
       .filter(
@@ -430,8 +445,31 @@ async function analyzeDocument(
         diagnostic.source = "Cleanser";
         return diagnostic;
       });
+    analysisSnapshots.set(documentKey, {
+      version: documentVersion,
+      sourceHash,
+      config: modules.resolveFileConfig(
+        config,
+        relative.split(path.sep).join("/"),
+      ),
+      diagnosticKeys: new Set(
+        fileDiagnostics.map((diagnostic) =>
+          JSON.stringify([
+            diagnostic.code,
+            document.offsetAt(diagnostic.range.start),
+            document.offsetAt(diagnostic.range.end),
+          ]),
+        ),
+      ),
+    });
     diagnostics.set(document.uri, fileDiagnostics);
   } catch (error) {
+    if (
+      !isCurrent() ||
+      document.isClosed ||
+      document.version !== documentVersion
+    )
+      return;
     clearAnalysis();
     output.appendLine("Analysis error: " + error.message);
   }
@@ -508,11 +546,13 @@ async function activate(context) {
   context.subscriptions.push(statusItem);
   const diagnostics = vscode.languages.createDiagnosticCollection("cleanser");
   const analysisTimers = new Map();
+  const analysisGenerations = new Map();
   const analysisSnapshots = new Map();
   context.subscriptions.push(diagnostics, {
     dispose() {
       for (const timer of analysisTimers.values()) clearTimeout(timer);
       analysisTimers.clear();
+      analysisGenerations.clear();
       analysisSnapshots.clear();
     },
   });
@@ -520,6 +560,8 @@ async function activate(context) {
     if (document.uri.scheme !== "file" || !isSupported(document)) return;
     const key = document.uri.toString();
     clearTimeout(analysisTimers.get(key));
+    const generation = Symbol();
+    analysisGenerations.set(key, generation);
     const timer = setTimeout(() => {
       analysisTimers.delete(key);
       void analyzeDocument(
@@ -528,6 +570,7 @@ async function activate(context) {
         diagnostics,
         output,
         analysisSnapshots,
+        () => analysisGenerations.get(key) === generation,
       );
     }, delay);
     analysisTimers.set(key, timer);
@@ -559,9 +602,13 @@ async function activate(context) {
   );
   for (const event of ["onDidChange", "onDidCreate", "onDidDelete"]) {
     context.subscriptions.push(
-      approvalConfigWatcher[event](
-        () => void updateStatus(vscode.window.activeTextEditor),
-      ),
+      approvalConfigWatcher[event](() => {
+        for (const document of vscode.workspace.textDocuments) {
+          analysisSnapshots.delete(document.uri.toString());
+          scheduleAnalysis(document);
+        }
+        void updateStatus(vscode.window.activeTextEditor);
+      }),
     );
   }
   context.subscriptions.push(approvalConfigWatcher);
@@ -572,6 +619,7 @@ async function activate(context) {
     }
     clearTimeout(analysisTimers.get(document.uri.toString()));
     analysisTimers.delete(document.uri.toString());
+    analysisGenerations.delete(document.uri.toString());
     diagnostics.delete(document.uri);
     analysisSnapshots.delete(document.uri.toString());
   });
@@ -665,7 +713,7 @@ async function activate(context) {
         return;
       }
       const source = document.getText();
-      const diskSource = new TextDecoder().decode(
+      const diskSource = new TextDecoder("utf-8", { fatal: true }).decode(
         await vscode.workspace.fs.readFile(document.uri),
       );
       if (diskSource !== source) {
@@ -726,7 +774,7 @@ async function activate(context) {
         return;
       }
 
-      const latestDiskSource = new TextDecoder().decode(
+      const latestDiskSource = new TextDecoder("utf-8", { fatal: true }).decode(
         await vscode.workspace.fs.readFile(document.uri),
       );
       if (
@@ -768,11 +816,23 @@ async function activate(context) {
   );
 
   const explanationProvider = vscode.languages.registerCodeActionsProvider(
-    ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+    [
+      "javascript",
+      "javascriptreact",
+      "typescript",
+      "typescriptreact",
+      "toml",
+      "xml",
+      "svg",
+    ],
     {
-      provideCodeActions(document, range, actionContext) {
+      provideCodeActions(document, _range, actionContext) {
         return actionContext.diagnostics
-          .filter((diagnostic) => typeof diagnostic.code === "string")
+          .filter(
+            (diagnostic) =>
+              diagnostic.source === "Cleanser" &&
+              typeof diagnostic.code === "string",
+          )
           .flatMap((diagnostic) => {
             const actions = [];
             const start = document.offsetAt(diagnostic.range.start);
@@ -781,16 +841,18 @@ async function activate(context) {
             const snapshot = analysisSnapshots.get(document.uri.toString());
             const snapshotIsCurrent =
               snapshot?.version === document.version &&
+              snapshot.diagnosticKeys.has(
+                JSON.stringify([diagnostic.code, start, end]),
+              ) &&
               snapshot.sourceHash ===
                 createHash("sha256").update(source, "utf8").digest("hex");
             const fix = snapshotIsCurrent
-              ? modules.getSafeQuickFix(
+              ? modules.createSafeFixPlan(
                   source,
                   document.fileName,
-                  diagnostic.code,
-                  start,
-                  end,
-                )
+                  [{ ruleId: diagnostic.code, start, end }],
+                  snapshot.config,
+                ).fixes[0]
               : undefined;
             if (fix) {
               const fixAction = new vscode.CodeAction(
@@ -992,7 +1054,7 @@ async function activate(context) {
           return;
         }
         const source = document.getText();
-        const diskSource = new TextDecoder().decode(
+        const diskSource = new TextDecoder("utf-8", { fatal: true }).decode(
           await vscode.workspace.fs.readFile(document.uri),
         );
         if (source !== diskSource) {
@@ -1007,9 +1069,9 @@ async function activate(context) {
           config,
           changedFiles: [normalized],
         });
-        const latestDiskSource = new TextDecoder().decode(
-          await vscode.workspace.fs.readFile(document.uri),
-        );
+        const latestDiskSource = new TextDecoder("utf-8", {
+          fatal: true,
+        }).decode(await vscode.workspace.fs.readFile(document.uri));
         if (
           document.version !== version ||
           document.isDirty ||
@@ -1087,15 +1149,16 @@ async function activate(context) {
           return;
         }
 
-        const currentDiskSource = new TextDecoder().decode(
-          await vscode.workspace.fs.readFile(document.uri),
-        );
+        const currentDiskSource = new TextDecoder("utf-8", {
+          fatal: true,
+        }).decode(await vscode.workspace.fs.readFile(document.uri));
         if (
           document.version !== version ||
           document.isDirty ||
           currentDiskSource !== source ||
           !(await stillAllowed(document, plan)) ||
-          document.version !== version
+          document.version !== version ||
+          document.isDirty
         ) {
           void vscode.window.showInformationMessage(
             "Cleanser: the file changed while the preview was open. No fixes were applied; run the command again.",

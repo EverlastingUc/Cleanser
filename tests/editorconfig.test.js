@@ -158,3 +158,38 @@ test("EditorConfig matches numeric brace ranges and rejects excessive ranges", (
     /range exceeds/,
   );
 });
+
+test("nested EditorConfig respects root and unsets inherited properties", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-nested-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, "src"));
+  await fs.writeFile(
+    path.join(root, ".editorconfig"),
+    "root = true\n[*]\nindent_size = 4\nend_of_line = crlf\n",
+  );
+  await fs.writeFile(
+    path.join(root, "src", ".editorconfig"),
+    "[*.js]\nindent_size = unset\n",
+  );
+  let configs = await loadEditorConfigs(root);
+  let resolved = resolveEditorConfigs(configs, root, "src/a.js");
+  assert.equal(resolved.formatting.indentation, undefined);
+  assert.equal(resolved.formatting.normalize_line_endings, "crlf");
+  await fs.writeFile(
+    path.join(root, "src", ".editorconfig"),
+    "root = true\n[*]\nindent_size = 2\ncharset = utf-8\n",
+  );
+  configs = await loadEditorConfigs(root);
+  resolved = resolveEditorConfigs(configs, root, "src/a.js");
+  assert.equal(resolved.formatting.indentation, 2);
+  assert.equal(resolved.formatting.normalize_line_endings, undefined);
+});
+
+test("unsupported effective EditorConfig charsets are rejected", () => {
+  const config = parseEditorConfig("[*.js]\ncharset = latin1\n");
+  assert.throws(
+    () => resolveEditorConfig(config, "a.js"),
+    /Unsupported EditorConfig charset/,
+  );
+  assert.doesNotThrow(() => resolveEditorConfig(config, "a.ts"));
+});

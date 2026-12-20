@@ -2,7 +2,7 @@
 
 Cleanser exposes a public JavaScript and TypeScript API at `cleanser/plugin-api`. Use it when a project needs additional source checks that are specific to its conventions.
 
-The API validates rule and plugin descriptors, freezes the resulting definitions, runs rules against source text, validates finding ranges, and returns deterministic findings. It does **not** register rules in the built-in `cleanser analyze` command or discover plugins automatically.
+The API validates rule and plugin descriptors, freezes the resulting definitions, runs rules against source text, validates finding ranges, and returns deterministic findings. Plugins can run in the CLI through the explicit `--trust-plugin=MODULE` option. Cleanser does not discover or execute plugins automatically.
 
 ## Runnable example
 

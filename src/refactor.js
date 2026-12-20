@@ -2,6 +2,7 @@ import { allowsRuleFix } from "./approval-policy.js";
 import { loadConfig } from "./config.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import { decodeUtf8, readCachedText } from "./file-cache.js";
 import path from "node:path";
 import {
   analyzeProject,
@@ -150,7 +151,7 @@ export async function previewProjectSafeFixes({
     if (changedPathSet && !changedPathSet.has(relativePath)) continue;
     if (!(await isSafeProjectFile(absoluteRoot, candidate))) continue;
 
-    const source = await fs.readFile(candidate, "utf8");
+    const source = await readCachedText(candidate);
     sourceByRelativePath.set(relativePath, source);
     sourceOverrides.set(path.normalize(path.resolve(candidate)), source);
   }
@@ -260,7 +261,7 @@ export async function applyProjectSafeFixes({
   }
 
   const io = {
-    readFile: (filePath) => fs.readFile(filePath, "utf8"),
+    readFile: async (filePath) => decodeUtf8(await fs.readFile(filePath)),
     stat: (filePath) => fs.stat(filePath),
     isSafeProjectFile,
     createBackup,
@@ -362,7 +363,7 @@ export async function applyProjectSafeFixes({
         await recheckPolicy(
           plan.files.find((f) => f.filePath === item.relativePath),
         );
-        await io.writeAtomically(
+        const replaced = await io.writeAtomically(
           item.filePath,
           item.updated,
           item.mode,
@@ -372,9 +373,14 @@ export async function applyProjectSafeFixes({
               (await io.readFile(item.filePath)) !== item.original
             )
               throw new Error("Source changed before replacement.");
+            await recheckPolicy(
+              plan.files.find((f) => f.filePath === item.relativePath),
+            );
             return true;
           },
         );
+        if (replaced === false)
+          throw new Error("Refactoring replacement was refused.");
         written.push(item);
       }
     } catch (error) {
@@ -388,7 +394,16 @@ export async function applyProjectSafeFixes({
           if (current !== item.updated) {
             throw new Error("File changed after Cleanser wrote it.");
           }
-          await io.writeAtomically(item.filePath, item.original, item.mode);
+          const restored = await io.writeAtomically(
+            item.filePath,
+            item.original,
+            item.mode,
+            async () =>
+              (await io.isSafeProjectFile(absoluteRoot, item.filePath)) &&
+              (await io.readFile(item.filePath)) === item.updated,
+          );
+          if (restored === false)
+            throw new Error("Rollback replacement was refused.");
         } catch (rollbackError) {
           rollbackErrors.push(`${item.relativePath}: ${rollbackError.message}`);
         }

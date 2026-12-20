@@ -244,3 +244,42 @@ test("read-only clean checks do not create per-run history", async () => {
     assert.deepEqual(await listCleanupHistory({ root }), []);
   });
 });
+
+test("automatic snapshots record both UTF-8 hashes and byte counts", async () => {
+  await withProject(async (root) => {
+    const { createHash } = await import("node:crypto");
+    assert.equal(runCli(["init"], root).status, 0);
+    const original = 'const greeting="नमस्ते"';
+    await fs.writeFile(path.join(root, "sample.js"), original);
+    await cleanProject({ root, config: await loadConfig(root) });
+    const [run] = await listCleanupHistory({ root });
+    const directory = path.join(root, ".cleanser-history", run.id);
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(directory, "manifest.json"), "utf8"),
+    );
+    const entry = manifest.files.find((file) => file.filePath === "sample.js");
+    assert.ok(entry);
+    for (const version of ["original", "formatted"]) {
+      const content = await fs.readFile(
+        path.join(directory, entry[version + "Path"]),
+      );
+      assert.equal(entry[version + "Bytes"], content.length);
+      assert.equal(
+        entry[version + "Sha256"],
+        createHash("sha256").update(content).digest("hex"),
+      );
+      if (version === "original")
+        assert.equal(content.toString("utf8"), original);
+    }
+    await fs.writeFile(path.join(directory, entry.formattedPath), "tampered");
+    await assert.rejects(
+      restoreHistorySnapshot({
+        root,
+        filePath: "sample.js",
+        runId: run.id,
+        version: "formatted",
+      }),
+      /checksum mismatch/,
+    );
+  });
+});

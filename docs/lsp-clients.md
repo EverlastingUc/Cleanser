@@ -84,9 +84,9 @@ The selector covers common JavaScript, TypeScript, JSON, CSS, HTML, YAML, and Ma
 
 ## Capabilities and limitations
 
-- The server provides diagnostics for open JavaScript and TypeScript documents, including unsaved edits, and returns versioned safe quick-fix edits where a rule supports them.
+- The server provides diagnostics for open JavaScript and TypeScript documents, TOML, XML, SVG and other supported analysis formats, including unsaved editor text. It returns versioned safe quick-fix edits where a rule supports them.
 - Formatting is available for files included by the project's Cleanser configuration and supported formatter adapters. The exact file set is controlled by `.cleanser.clns` or `.cleanser.json`.
-- Diagnostics are published for JavaScript and TypeScript; the broader formatting support does not imply analyzer diagnostics for every format.
+- See the [formatter and analysis matrix](formatter-support.md) for exact coverage.
 - Analysis waits 250 ms after document changes but scans the workspace. An analysis already in progress cannot be interrupted, and files that do not yet exist on disk are not analyzed.
 - The server does not write source files. The editor applies formatting edits and quick fixes returned by the server.
 

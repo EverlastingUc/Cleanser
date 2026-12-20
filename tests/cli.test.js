@@ -846,7 +846,7 @@ test("interactive clean defaults to decline and writes only approved files", asy
     assert.match(result.stdout, /Approve \[SAFE\/HIGH\] a\.js\? \[y\/N\] yes/);
     assert.match(result.stdout, /Approve \[SAFE\/HIGH\] b\.js\? \[y\/N\] no/);
     assert.match(result.stdout, /CLEAN  a\.js/);
-    assert.match(result.stdout, /NOPE  b\.js: change declined/);
+    assert.match(result.stdout, /DECLINED  b\.js: change declined/);
     assert.notEqual(await fs.readFile(first, "utf8"), originals[0]);
     assert.equal(await fs.readFile(second, "utf8"), originals[1]);
     assert.equal(
@@ -868,7 +868,7 @@ test("interactive clean with closed input safely declines every change", async (
 
     const result = runCli(["clean", "--interactive"], root, "");
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /NOPE  sample\.js: change declined/);
+    assert.match(result.stdout, /DECLINED  sample\.js: change declined/);
     assert.equal(await fs.readFile(file, "utf8"), original);
     await assert.rejects(fs.access(path.join(root, ".cleanser-backups")));
   });
@@ -927,5 +927,29 @@ test("init respects an active Cleanser project write lock", async () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Another Cleanser write operation holds/);
     await assert.rejects(fs.access(path.join(root, CONFIG_FILE)));
+  });
+});
+
+test("clean, refactor, verify and snapshots refuse malformed UTF-8 source", async () => {
+  await withTempProject(async (root) => {
+    assert.equal(runCli(["init"], root).status, 0);
+    const file = path.join(root, "bad.js");
+    const bytes = Buffer.concat([
+      Buffer.from('const item="'),
+      Buffer.from([0xff]),
+      Buffer.from('"'),
+    ]);
+    await fs.writeFile(file, bytes);
+    for (const args of [
+      ["clean"],
+      ["refactor"],
+      ["verify", "--format=json"],
+      ["snapshot", "--update"],
+    ]) {
+      const result = runCli(args, root);
+      assert.notEqual(result.status, 0, args.join(" "));
+      assert.match(result.stdout + result.stderr, /not valid UTF-8/);
+      assert.deepEqual(await fs.readFile(file), bytes);
+    }
   });
 });

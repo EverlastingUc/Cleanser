@@ -12,4 +12,4 @@ body:
     id: proposal
     attributes:
       label: Proposed behaviour
-      description: Cleanser is formatting-only. Features that rename identifiers or remove code are out of scope.
+      description: Describe the expected behavior, safety constraints, and a minimal example.

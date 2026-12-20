@@ -291,7 +291,7 @@ Prints each rule ID, severity, and description.
         "Usage:",
         "  cleanser verify [--format=json] [--compiler]",
         "",
-        "Formats each configured file twice in memory; --compiler also compares TypeScript-emitted JavaScript syntax trees for JS/TS files. No files are written.",
+        "Checks repeatability, idempotence and source equivalence in memory. --compiler also compares TypeScript-emitted JavaScript syntax trees for JS/TS files. No files are written.",
       ].join("\n"),
     );
     return;
@@ -523,7 +523,7 @@ Prints each rule ID, severity, and description.
   }
 
   console.log(`
-Cleanser ${VERSION} — clean code, preserve intent.
+Cleanser ${VERSION} — offline formatting and static analysis.
 
 Usage:
   cleanser init       Create a starter .cleanser.clns file
@@ -563,11 +563,10 @@ Usage:
   cleanser config     Show the effective project configuration
   cleanser audit      Inspect project files and dependencies (read-only)
   cleanser git        Inspect status, changes, diffs, history, and blame
-  cleanser history    List original formatter backups
+  cleanser history    List and verify formatter backups and snapshots
   cleanser restore    Restore a backed-up file with explicit confirmation
   cleanser undo       Undo a cleanup run (--run=ID --yes) or restore one backup
   cleanser redo       Reapply a verified cleanup run (--run=ID --yes)
-  cleanser history    Verify saved snapshots with --verify
   cleanser rules      List the built-in analysis rules
   cleanser --version  Print the installed version
   cleanser --help     Show help
@@ -1450,10 +1449,12 @@ async function run() {
   if (command === "doctor") {
     const config = await loadConfig();
     const files = await collectProjectFiles(process.cwd(), config);
-    const majorVersion = Number(process.versions.node.split(".")[0]);
-    if (majorVersion < 20) {
+    const [majorVersion, minorVersion] = process.versions.node
+      .split(".")
+      .map(Number);
+    if (majorVersion < 20 || (majorVersion === 20 && minorVersion < 11)) {
       console.error(
-        `Node.js ${process.versions.node} is unsupported; Cleanser requires Node.js 20 or newer.`,
+        `Node.js ${process.versions.node} is unsupported; Cleanser requires Node.js 20.11 or newer.`,
       );
       process.exitCode = 1;
       return;
@@ -2237,7 +2238,8 @@ async function run() {
       );
     } else if (result.status === "not-approved") {
       skipped++;
-      if (!parsed.quiet) printStatus("NOPE", `${name}: change declined`, "33");
+      if (!parsed.quiet)
+        printStatus("DECLINED", `${name}: change declined`, "33");
     } else if (result.status === "unchanged") {
       if (!parsed.quiet) printStatus("OK", name, "32");
     } else {
