@@ -2278,3 +2278,248 @@ test("commented code requires valid code syntax and ignores prose", async () => 
     );
   });
 });
+
+test("boolean simplification preserves runtime coercion, short circuiting and effects", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "let calls = 0;",
+      "function hit() { calls++; return 2; }",
+      "function run() {",
+      "  const a = (hit() > 1) === true;",
+      "  const b = false || (hit() < 1);",
+      "  const c = !!(hit() === 2);",
+      "  const d = hit() ? false : false;",
+      "  const e = hit() ? true : false;",
+      "  const f = 2 === true;",
+      "  const g = !!hit();",
+      "  const h = (hit() > 0) && false;",
+      "  return!true;",
+      "}",
+      "console.log(run(), calls);",
+    ].join("\n");
+    const file = path.join(root, "boolean.js");
+    await fs.writeFile(file, source);
+    const rules = ["redundant-ternary", "redundant-boolean-expression"];
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => rules.includes(f.ruleId));
+    assert.equal(findings.length, 6);
+    const plan = createSafeFixPlan(source, file, findings);
+    assert.equal(plan.fixes.length, 6);
+    const changed = applySafeFixPlan(source, plan);
+    for (const input of [source, changed]) {
+      const run = spawnSync(process.execPath, ["-e", input], {
+        encoding: "utf8",
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stdout, "false 7\n");
+    }
+    assert.equal(
+      getSafeQuickFix(
+        "!/* keep */true",
+        file,
+        "redundant-boolean-expression",
+        0,
+        14,
+      ),
+      undefined,
+    );
+    assert.equal(
+      createSafeFixPlan(source, file, findings, { rule_approvals: {} }).fixes
+        .length,
+      0,
+    );
+    assert.throws(() => applySafeFixPlan(source + "\n", plan), /stale/);
+  });
+});
+
+test("object shorthand handles quoted and literal computed keys, but not proto or dynamic keys", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "const name = 5, __proto__ = null;",
+      'const obj = { "name": name, ["name"]: name, name: (name), __proto__: __proto__, ["__proto__"]: __proto__, [String("name")]: name };',
+      "console.log(JSON.stringify(obj), Object.getPrototypeOf(obj));",
+    ].join("\n");
+    const file = path.join(root, "object.js");
+    await fs.writeFile(file, source);
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "object-shorthand");
+    assert.equal(findings.length, 3);
+    const plan = createSafeFixPlan(source, file, findings);
+    assert.equal(plan.fixes.length, 3);
+    const changed = applySafeFixPlan(source, plan);
+    const run = (value) =>
+      spawnSync(process.execPath, ["-e", value], { encoding: "utf8" });
+    assert.equal(run(changed).status, 0);
+    assert.equal(run(source).stdout, run(changed).stdout);
+    await fs.writeFile(file, changed);
+    assert.equal(
+      (await analyzeProject({ root, config: DEFAULT_CONFIG })).filter(
+        (f) => f.ruleId === "object-shorthand",
+      ).length,
+      0,
+    );
+    const commented = 'const o = { ["name" /* keep */]: name };';
+    assert.equal(
+      getSafeQuickFix(
+        commented,
+        file,
+        "object-shorthand",
+        commented.indexOf("["),
+        commented.indexOf(" }"),
+      ),
+      undefined,
+    );
+  });
+});
+
+test("empty object spreads merge safe removal ranges and leave iterator spreads review-only", async () => {
+  await withProject(async (root) => {
+    const source = [
+      'const obj = { ...{}, ...null, a: 1, ...[], ...false, b: 2, ...void 0, ..."" , };',
+      "const nested = { ...{ ...{} } };",
+      "const keep = { ...{/* keep */}, x: 1 };",
+      "const arr = [...[]];",
+      "console.log(JSON.stringify(obj), JSON.stringify(nested), JSON.stringify(keep), JSON.stringify(arr));",
+    ].join("\n");
+    const file = path.join(root, "spreads.js");
+    await fs.writeFile(file, source);
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "empty-spread");
+    assert.equal(findings.length, 9);
+    const plan = createSafeFixPlan(source, file, findings);
+    assert.equal(plan.conflicts.length, 0);
+    assert.equal(plan.fixes.length, 4);
+    const changed = applySafeFixPlan(source, plan);
+    const run = (text) =>
+      spawnSync(process.execPath, ["-e", text], { encoding: "utf8" });
+    assert.equal(run(changed).status, 0);
+    assert.equal(run(changed).stdout, run(source).stdout);
+    assert.match(changed, /\/\* keep \*\//);
+    assert.match(changed, /\[\.\.\.\[\]\]/);
+    await fs.writeFile(file, changed);
+    const remaining = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "empty-spread");
+    assert.equal(remaining.length, 2);
+    assert.equal(createSafeFixPlan(changed, file, remaining).fixes.length, 0);
+    const iterator =
+      "Array.prototype[Symbol.iterator] = function* () { yield 7; }; console.log([...[]][0]);";
+    const iteratorRun = run(iterator);
+    assert.equal(iteratorRun.status, 0, iteratorRun.stderr);
+    assert.equal(iteratorRun.stdout, "7\n");
+    const unsafe = "const a = [...[]];";
+    assert.equal(
+      getSafeQuickFix(
+        unsafe,
+        file,
+        "empty-spread",
+        unsafe.indexOf("..."),
+        unsafe.indexOf("];"),
+      ),
+      undefined,
+    );
+  });
+});
+
+test("import grouping handles same-line, CRLF and CR boundaries without reordering", async () => {
+  await withProject(async (root) => {
+    for (const newline of ["\n", "\r\n", "\r"]) {
+      const source = [
+        'import "node:fs";import "package";',
+        'import "#alias";',
+        'import "./local.js";',
+        'import "./another.js";',
+      ].join(newline);
+      const file = path.join(root, "imports.ts");
+      await fs.writeFile(file, source);
+      const findings = (
+        await analyzeProject({ root, config: DEFAULT_CONFIG })
+      ).filter((f) => f.ruleId === "import-grouping");
+      assert.equal(findings.length, 3);
+      const plan = createSafeFixPlan(source, file, findings);
+      assert.equal(plan.fixes.length, 3);
+      const changed = applySafeFixPlan(source, plan);
+      assert.equal(
+        changed,
+        [
+          'import "node:fs";',
+          'import "package";',
+          'import "#alias";',
+          'import "./local.js";' + newline + 'import "./another.js";',
+        ].join(newline + newline),
+      );
+      await fs.writeFile(file, changed);
+      assert.equal(
+        (await analyzeProject({ root, config: DEFAULT_CONFIG })).filter(
+          (f) => f.ruleId === "import-grouping",
+        ).length,
+        0,
+      );
+    }
+    const split =
+      'import "node:fs";\n\nimport "package";\n\nimport "node:path";';
+    const splitFile = path.join(root, "imports.ts");
+    await fs.writeFile(splitFile, split);
+    const splitFindings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "import-grouping");
+    assert.equal(splitFindings.length, 1);
+    assert.match(splitFindings[0].message, /split/);
+    assert.equal(
+      createSafeFixPlan(split, splitFile, splitFindings).fixes.length,
+      0,
+    );
+    const commented = 'import "node:fs"; // keep\nimport "package";';
+    const start = commented.indexOf('"package"');
+    assert.equal(
+      getSafeQuickFix(
+        commented,
+        "imports.ts",
+        "import-grouping",
+        start,
+        start + 9,
+      ),
+      undefined,
+    );
+  });
+});
+
+test("relative code import consistency includes reexports, dynamic imports, require and type imports", async () => {
+  await withProject(async (root) => {
+    const fixtures = {
+      "reexport.ts":
+        'export { value } from "./a.js"; export { other } from "./b";',
+      "dynamic.ts": 'import("./a.js"); import("./b");',
+      "require.cjs": 'require("./a.js"); require("./b");',
+      "types.ts": 'type A = import("./a.js").A; type B = import("./b").B;',
+      "equals.ts": 'import A = require("./a.js"); import B = require("./b");',
+      "assets.ts": 'import "./a.css"; import "./b";',
+      "shadow.js":
+        'function run(require) { require("./a.js"); require("./b"); }',
+      "consistent.ts": 'import "./a.js"; export * from "./b.ts";',
+      "dynamic-expression.ts": 'import("./a.js"); import(name);',
+    };
+    for (const [file, source] of Object.entries(fixtures))
+      await fs.writeFile(path.join(root, file), source);
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "relative-import-consistency");
+    assert.deepEqual(findings.map((f) => f.filePath).sort(), [
+      "dynamic.ts",
+      "equals.ts",
+      "reexport.ts",
+      "require.cjs",
+      "types.ts",
+    ]);
+    for (const finding of findings)
+      assert.equal(
+        createSafeFixPlan(fixtures[finding.filePath], finding.filePath, [
+          finding,
+        ]).fixes.length,
+        0,
+      );
+  });
+});

@@ -323,8 +323,8 @@
       "id": 46,
       "name": "Boolean expression simplification",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer identifies boolean true/false ternaries and VS Code can apply a comment-free boolean-preserving fix; broader boolean algebra simplification is not implemented."
+      "status": "Implemented",
+      "notes": "Simplifies JS/TS boolean ternaries, literal negation, redundant double negation, strict comparisons with boolean literals, and boolean logical identities when syntax guarantees equivalent runtime values. Fixes preserve evaluation, coercion, and comments; uncertain values and general algebraic transformations remain unchanged."
     },
     {
       "id": 47,
@@ -400,15 +400,15 @@
       "id": 57,
       "name": "Unnecessary object property detection",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer suggests shorthand for matching identifier keys and values, excluding __proto__. VS Code offers a quick fix when no comment separates the key and value."
+      "status": "Implemented",
+      "notes": "Detects redundant object property assignments expressible as shorthand, including identifier keys, quoted keys, constant computed string keys and parenthesized matching bindings. Guarded fixes preserve comments, exclude __proto__, and reject dynamic keys and differing bindings."
     },
     {
       "id": 58,
       "name": "Unnecessary spread operation detection",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer flags empty array/object literal spreads as review suggestions. VS Code removes a comment-free empty spread when it is the only array element or object property; other spread redundancy cases are not analyzed."
+      "status": "Implemented",
+      "notes": "Detects empty literal object spreads, including nested empty spreads, empty arrays and strings, primitive literals and side-effect-free void expressions. Removes comment-free compatible runs without disturbing neighboring properties or commas. Array/argument iterator spreads remain review-only because custom iterators can change behavior."
     },
     {
       "id": 59,
@@ -435,8 +435,8 @@
       "id": 62,
       "name": "Import grouping",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "Reports missing blank lines at top-level import boundaries across built-in, package, alias, and relative groups. VS Code offers a comment-free fix that inserts a blank line without changing import order."
+      "status": "Implemented",
+      "notes": "Groups consecutive top-level imports visually by built-in, package, project alias and relative specifiers. Guarded whitespace fixes cover same-line imports and LF, CRLF and CR boundaries; split groups and comments requiring review are reported, and module order is never changed."
     },
     {
       "id": 63,
@@ -463,8 +463,8 @@
       "id": 66,
       "name": "Relative import consistency",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "Reports mixed extensionful and extensionless relative import styles in one file; leaves paths unchanged because TypeScript resolution may depend on them."
+      "status": "Implemented",
+      "notes": "Reports mixed extensionful and extensionless relative JS/TS code paths per file across static imports, re-exports, dynamic literal imports, import types, import-equals and unshadowed require calls. Excludes non-code assets and unresolved expressions, and leaves paths unchanged to preserve runtime resolution."
     },
     {
       "id": 67,

@@ -56,6 +56,37 @@ Rule approvals and snapshot validation apply to these fixes like other analyzer
 edits. This is bounded static detection, not a proof of general program
 equivalence.
 
+## Conservative boolean and object simplifications
+
+`redundant-ternary` and `redundant-boolean-expression` recognize boolean
+ternaries, literal negation, redundant boolean coercion, comparisons with
+boolean literals, and logical identity operations. The simplifier retains
+evaluation of expressions with possible effects and requires a syntactically
+guaranteed boolean before removing coercion. It does not assume a TypeScript
+annotation proves a value's runtime type.
+
+`object-shorthand` recognizes matching identifiers, quoted and constant
+computed string keys, and parenthesized matching values. Dynamic keys and
+`__proto__` remain unchanged. `empty-spread` recognizes object spreads that
+copy no enumerable own properties, including consecutive and nested empty
+literal spreads. Object fixes remove only comment-free ranges and their
+associated commas. Array and argument spreads with empty literals remain
+review-only because modified iterators can yield values or perform other work.
+
+## Import groups and relative paths
+
+`import-grouping` separates consecutive built-in, package, project-alias, and
+relative imports with blank lines. It handles imports on the same line and
+preserves existing line ending styles. Split groups are review candidates;
+an automatic fix never reorders module evaluation or moves comments.
+
+`relative-import-consistency` reports mixed extensionful and extensionless
+relative code specifiers in a file, including re-exports, dynamic literal
+imports, import types, import-equals, and unshadowed CommonJS require calls.
+Non-code assets and unresolved dynamic expressions are excluded. These
+findings are informational: module-resolution settings can require mixed
+styles, so no paths are rewritten.
+
 ## Review and replay cleanup runs
 
 ```sh

@@ -207,7 +207,13 @@ const RULES = Object.freeze([
   {
     id: "redundant-ternary",
     severity: "info",
-    description: "This ternary returns a boolean equivalent to its condition.",
+    description: "This ternary has boolean branches that can be simplified.",
+  },
+  {
+    id: "redundant-boolean-expression",
+    severity: "info",
+    description:
+      "A boolean operation can be simplified without changing evaluation.",
   },
   {
     id: "prefer-template-literal",
@@ -236,7 +242,7 @@ const RULES = Object.freeze([
     id: "empty-spread",
     severity: "info",
     description:
-      "An empty array or object literal is spread without adding any entries.",
+      "A spread has a statically empty set of literal entries; iterator behavior may require review.",
   },
   {
     id: "hardcoded-api-key",
@@ -541,7 +547,7 @@ function compareText(left, right) {
 }
 
 function importGroup(specifier) {
-  if (specifier.startsWith(".")) return "relative";
+  if (isRelativeSpecifier(specifier)) return "relative";
   if (
     specifier.startsWith("#") ||
     specifier.startsWith("@/") ||
@@ -552,6 +558,214 @@ function importGroup(specifier) {
   return BUILTIN_MODULES.has(specifier.replace(/^node:/, ""))
     ? "builtin"
     : "package";
+}
+
+function isRelativeSpecifier(specifier) {
+  return /^(?:\.\.?)(?:\/|$)/u.test(specifier);
+}
+
+function importSeparatorHasBlankLine(separator) {
+  return /\n[\t ]*\n/u.test(separator.replace(/\r\n|[\r\u2028\u2029]/gu, "\n"));
+}
+
+function unwrapParentheses(node) {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  return node;
+}
+
+function shorthandIdentifier(node) {
+  if (!ts.isPropertyAssignment(node)) return undefined;
+  const value = unwrapParentheses(node.initializer);
+  const key = ts.isComputedPropertyName(node.name)
+    ? unwrapParentheses(node.name.expression)
+    : node.name;
+  return ts.isIdentifier(value) &&
+    (ts.isIdentifier(node.name) || ts.isStringLiteral(key)) &&
+    key.text === value.text &&
+    key.text !== "__proto__"
+    ? value
+    : undefined;
+}
+
+function emptySpreadKind(node, depth = 0) {
+  if (depth > 32 || (!ts.isSpreadAssignment(node) && !ts.isSpreadElement(node)))
+    return undefined;
+  const value = unwrapParentheses(node.expression);
+  if (ts.isSpreadElement(node)) {
+    return (ts.isArrayLiteralExpression(value) &&
+      value.elements.length === 0) ||
+      (ts.isStringLiteralLike(value) && value.text === "")
+      ? "iterator"
+      : undefined;
+  }
+  // CopyDataProperties ignores nullish values and copies only own enumerable
+  // keys. These literal values have none, even with modified prototypes.
+  return (ts.isObjectLiteralExpression(value) &&
+    value.properties.every(
+      (property) => emptySpreadKind(property, depth + 1) === "object",
+    )) ||
+    (ts.isArrayLiteralExpression(value) && value.elements.length === 0) ||
+    (ts.isStringLiteralLike(value) && value.text === "") ||
+    ts.isNumericLiteral(value) ||
+    ts.isBigIntLiteral(value) ||
+    [
+      ts.SyntaxKind.NullKeyword,
+      ts.SyntaxKind.TrueKeyword,
+      ts.SyntaxKind.FalseKeyword,
+    ].includes(value.kind) ||
+    (ts.isVoidExpression(value) && isPureLiteralExpression(value.expression))
+    ? "object"
+    : undefined;
+}
+
+function emptyObjectSpreadFix(node, sourceFile) {
+  if (
+    emptySpreadKind(node) !== "object" ||
+    !ts.isObjectLiteralExpression(node.parent)
+  )
+    return undefined;
+  const properties = node.parent.properties;
+  const source = sourceFile.text;
+  const clean = (property) =>
+    emptySpreadKind(property) === "object" &&
+    !/\/\/|\/\*/u.test(source.slice(property.getFullStart(), property.end));
+  if (!clean(node)) return undefined;
+  let first = properties.indexOf(node);
+  let last = first;
+  const gapIsComma = (left, right) =>
+    /^\s*,\s*$/u.test(source.slice(left.end, right.getStart(sourceFile)));
+  while (
+    first > 0 &&
+    clean(properties[first - 1]) &&
+    gapIsComma(properties[first - 1], properties[first])
+  )
+    first--;
+  while (
+    last + 1 < properties.length &&
+    clean(properties[last + 1]) &&
+    gapIsComma(properties[last], properties[last + 1])
+  )
+    last++;
+  let start = properties[first].getStart(sourceFile);
+  let end = properties[last].end;
+  if (last + 1 < properties.length) {
+    if (!gapIsComma(properties[last], properties[last + 1])) return undefined;
+    end = properties[last + 1].getStart(sourceFile);
+  } else {
+    const tail = source.slice(end, node.parent.end - 1);
+    if (!/^\s*,?\s*$/u.test(tail)) return undefined;
+    end = node.parent.end - 1;
+    if (first > 0) {
+      if (!gapIsComma(properties[first - 1], properties[first]))
+        return undefined;
+      start = properties[first - 1].end;
+    }
+  }
+  return { start, end, newText: "", title: "Remove empty object spread" };
+}
+
+const BOOLEAN_COMPARISONS = new Set([
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InKeyword,
+  ts.SyntaxKind.InstanceOfKeyword,
+]);
+
+function booleanLiteral(node) {
+  node = unwrapParentheses(node);
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
+  return undefined;
+}
+
+// Syntax, not an assertion or a potentially inaccurate TypeScript annotation,
+// must guarantee the runtime boolean result before removing coercion.
+function isBooleanExpression(node) {
+  node = unwrapParentheses(node);
+  if (
+    booleanLiteral(node) !== undefined ||
+    (ts.isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.ExclamationToken)
+  )
+    return true;
+  if (ts.isBinaryExpression(node)) {
+    return (
+      BOOLEAN_COMPARISONS.has(node.operatorToken.kind) ||
+      ([
+        ts.SyntaxKind.AmpersandAmpersandToken,
+        ts.SyntaxKind.BarBarToken,
+      ].includes(node.operatorToken.kind) &&
+        isBooleanExpression(node.left) &&
+        isBooleanExpression(node.right))
+    );
+  }
+  return (
+    ts.isConditionalExpression(node) &&
+    isBooleanExpression(node.whenTrue) &&
+    isBooleanExpression(node.whenFalse)
+  );
+}
+
+function booleanSimplification(node, sourceFile, ruleId) {
+  const text = (expression) => expression.getText(sourceFile);
+  const grouped = (expression) => "(" + text(expression) + ")";
+  if (ruleId === "redundant-ternary" && ts.isConditionalExpression(node)) {
+    const yes = booleanLiteral(node.whenTrue);
+    const no = booleanLiteral(node.whenFalse);
+    if (yes === undefined || no === undefined) return undefined;
+    if (yes === no) {
+      if (isPureLiteralExpression(node.condition)) return "(" + yes + ")";
+      // void preserves evaluation but avoids TypeScript's unused-comma warning.
+      return "(void " + grouped(node.condition) + ", " + yes + ")";
+    }
+    return yes ? "!!" + grouped(node.condition) : "!" + grouped(node.condition);
+  }
+  if (ruleId !== "redundant-boolean-expression") return undefined;
+  if (
+    ts.isPrefixUnaryExpression(node) &&
+    node.operator === ts.SyntaxKind.ExclamationToken
+  ) {
+    const operand = unwrapParentheses(node.operand);
+    const literal = booleanLiteral(operand);
+    if (literal !== undefined) return "(" + !literal + ")";
+    if (
+      ts.isPrefixUnaryExpression(operand) &&
+      operand.operator === ts.SyntaxKind.ExclamationToken &&
+      isBooleanExpression(operand.operand)
+    )
+      return grouped(operand.operand);
+  }
+  if (ts.isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    for (const [literalNode, other] of [
+      [node.left, node.right],
+      [node.right, node.left],
+    ]) {
+      const literal = booleanLiteral(literalNode);
+      if (literal === undefined || !isBooleanExpression(other)) continue;
+      if (
+        operator === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+        operator === ts.SyntaxKind.ExclamationEqualsEqualsToken
+      ) {
+        return literal === (operator === ts.SyntaxKind.EqualsEqualsEqualsToken)
+          ? grouped(other)
+          : "!" + grouped(other);
+      }
+      // Identity operations preserve both the returned boolean and evaluation.
+      if (
+        (operator === ts.SyntaxKind.AmpersandAmpersandToken && literal) ||
+        (operator === ts.SyntaxKind.BarBarToken && !literal)
+      )
+        return grouped(other);
+    }
+  }
+  return undefined;
 }
 
 function isTypeOnlyImportDeclaration(node) {
@@ -993,25 +1207,16 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
     }
   }
 
-  if (
-    ruleId === "object-shorthand" &&
-    ts.isPropertyAssignment(candidate) &&
-    ts.isIdentifier(candidate.name) &&
-    ts.isIdentifier(candidate.initializer) &&
-    candidate.name.text === candidate.initializer.text &&
-    candidate.name.text !== "__proto__" &&
-    !hasCommentTrivia(
-      sourceFile,
-      candidate.name.end,
-      candidate.initializer.getStart(sourceFile),
-    )
-  ) {
-    return {
-      start: candidate.getStart(sourceFile),
-      end: candidate.getEnd(),
-      newText: candidate.name.getText(sourceFile),
-      title: "Use object property shorthand",
-    };
+  if (ruleId === "object-shorthand") {
+    const value = shorthandIdentifier(candidate);
+    if (value && !/\/\/|\/\*/u.test(candidate.getText(sourceFile))) {
+      return {
+        start: candidate.getStart(sourceFile),
+        end: candidate.end,
+        newText: value.getText(sourceFile),
+        title: "Use object property shorthand",
+      };
+    }
   }
 
   if (
@@ -1069,19 +1274,24 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   }
 
   if (
-    ruleId === "redundant-ternary" &&
-    ts.isConditionalExpression(candidate) &&
-    !hasCommentTrivia(sourceFile, candidate.getStart(sourceFile), candidate.end)
+    ruleId === "redundant-ternary" ||
+    ruleId === "redundant-boolean-expression"
   ) {
-    const whenTrue = candidate.whenTrue.kind === ts.SyntaxKind.TrueKeyword;
-    const whenFalse = candidate.whenFalse.kind === ts.SyntaxKind.TrueKeyword;
-    if (whenTrue !== whenFalse) {
-      const condition = candidate.condition.getText(sourceFile);
+    const replacement = booleanSimplification(candidate, sourceFile, ruleId);
+    if (
+      replacement !== undefined &&
+      candidate.getStart(sourceFile) === start &&
+      candidate.end === end &&
+      !/\/\/|\/\*/u.test(candidate.getText(sourceFile))
+    ) {
       return {
-        start: candidate.getStart(sourceFile),
-        end: candidate.getEnd(),
-        newText: whenTrue ? `!!(${condition})` : `!(${condition})`,
-        title: "Simplify boolean conditional",
+        start,
+        end,
+        newText: replacement,
+        title:
+          ruleId === "redundant-ternary"
+            ? "Simplify boolean conditional"
+            : "Simplify boolean expression",
       };
     }
   }
@@ -1204,6 +1414,8 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
       currentIndex > 0 &&
       ts.isImportDeclaration(previous) &&
       ts.isImportDeclaration(current) &&
+      ts.isStringLiteralLike(previous.moduleSpecifier) &&
+      ts.isStringLiteralLike(current.moduleSpecifier) &&
       importGroup(previous.moduleSpecifier.text) !==
         importGroup(current.moduleSpecifier.text)
     ) {
@@ -1211,16 +1423,19 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
         previous.end,
         current.getStart(sourceFile),
       );
-      const lineBreak = separator.match(/\r\n|\r|\n/u)?.[0];
+      const lineBreak = separator.match(/\r\n|[\r\n\u2028\u2029]/u)?.[0];
       if (
-        lineBreak &&
-        /^[\t \r\n]*$/u.test(separator) &&
-        !/\r?\n\s*\r?\n/u.test(separator)
+        /^[\t \r\n\u2028\u2029]*$/u.test(separator) &&
+        !importSeparatorHasBlankLine(separator)
       ) {
+        const newline =
+          lineBreak ?? source.match(/\r\n|[\r\n\u2028\u2029]/u)?.[0] ?? "\n";
         return {
           start: previous.end,
           end: current.getStart(sourceFile),
-          newText: separator.replace(lineBreak, lineBreak + lineBreak),
+          newText: lineBreak
+            ? separator.replace(lineBreak, lineBreak + lineBreak)
+            : newline + newline,
           title: "Separate import groups",
         };
       }
@@ -1345,19 +1560,10 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
 
   if (
     ruleId === "empty-spread" &&
-    (ts.isSpreadElement(candidate) || ts.isSpreadAssignment(candidate)) &&
-    ((ts.isArrayLiteralExpression(candidate.parent) &&
-      candidate.parent.elements.length === 1) ||
-      (ts.isObjectLiteralExpression(candidate.parent) &&
-        candidate.parent.properties.length === 1)) &&
-    !hasCommentTrivia(sourceFile, candidate.getStart(sourceFile), candidate.end)
+    candidate.getStart(sourceFile) === start &&
+    candidate.end === end
   ) {
-    return {
-      start: candidate.getStart(sourceFile),
-      end: candidate.getEnd(),
-      newText: "",
-      title: "Remove empty spread",
-    };
+    return emptyObjectSpreadFix(candidate, sourceFile);
   }
 
   return undefined;
@@ -3131,71 +3337,115 @@ function analyzeTree(sourceFile, root, checker, findings) {
     );
   }
 
-  const imports = sourceFile.statements.filter(ts.isImportDeclaration);
-  let hasExtensionfulRelativeImport = false;
-  let hasExtensionlessRelativeImport = false;
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    const specifier = statement.moduleSpecifier.text;
-    if (specifier.startsWith(".")) {
-      const pathPart = specifier.split(/[?#]/, 1)[0];
+  const relativeModulePaths = [];
+  function collectModulePaths(node) {
+    let specifier;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (ts.isExternalModuleReference(node)) {
+      specifier = node.expression;
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument)
+    ) {
+      specifier = node.argument.literal;
+    } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+      if (
+        node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) &&
+          node.expression.text === "require" &&
+          !(
+            checker.getSymbolAtLocation(node.expression)?.declarations ?? []
+          ).some(
+            (declaration) => !declaration.getSourceFile().isDeclarationFile,
+          ))
+      )
+        specifier = node.arguments[0];
+    }
+    if (
+      specifier &&
+      ts.isStringLiteralLike(specifier) &&
+      isRelativeSpecifier(specifier.text)
+    ) {
+      const pathPart = specifier.text.split(/[?#]/, 1)[0];
       if (/\/(?:\.|\.\.|)\//u.test(pathPart)) {
         push(
           "import-path-normalization",
-          statement.moduleSpecifier,
+          specifier,
           "This relative path contains an interior dot or empty segment; verify that normalization preserves symlink and resolver behavior.",
         );
       }
-      if (path.posix.extname(pathPart)) hasExtensionfulRelativeImport = true;
-      else hasExtensionlessRelativeImport = true;
-    }
-  }
-  if (hasExtensionfulRelativeImport && hasExtensionlessRelativeImport) {
-    const candidate = imports.find(
-      (statement) =>
-        statement.moduleSpecifier.text.startsWith(".") &&
-        !path.posix.extname(statement.moduleSpecifier.text.split(/[?#]/, 1)[0]),
-    );
-    if (candidate) {
-      push(
-        "relative-import-consistency",
-        candidate.moduleSpecifier,
-        "This file mixes relative imports with and without extensions; module-resolution settings may require that mix, so Cleanser does not rewrite paths.",
-      );
-    }
-  }
-  for (let index = 1; index < sourceFile.statements.length; index++) {
-    const previous = sourceFile.statements[index - 1];
-    const current = sourceFile.statements[index];
-    if (!ts.isImportDeclaration(previous) || !ts.isImportDeclaration(current)) {
-      continue;
-    }
-    const previousSpecifier = previous.moduleSpecifier.text;
-    const currentSpecifier = current.moduleSpecifier.text;
-    if (
-      isTypeOnlyImport(previous) &&
-      isTypeOnlyImport(current) &&
-      compareText(previousSpecifier, currentSpecifier) > 0
-    ) {
-      push(
-        "import-order",
-        current.moduleSpecifier,
-        "Consecutive type-only imports are out of lexical order; no import is reordered automatically.",
-      );
-    }
-    if (importGroup(previousSpecifier) !== importGroup(currentSpecifier)) {
-      const between = sourceFile.text.slice(
-        previous.end,
-        current.getStart(sourceFile),
-      );
-      if (!/\r?\n\s*\r?\n/u.test(between)) {
-        push(
-          "import-grouping",
-          current.moduleSpecifier,
-          "Add a blank line between these import groups while preserving their current evaluation order.",
-        );
+      const extension = path.posix.extname(pathPart).toLowerCase();
+      // Asset imports often require explicit extensions; only compare code paths.
+      if (!extension || ANALYZABLE_EXTENSIONS.has(extension)) {
+        relativeModulePaths.push({ specifier, extension });
       }
     }
+    ts.forEachChild(node, collectModulePaths);
+  }
+  collectModulePaths(sourceFile);
+  if (
+    relativeModulePaths.some((entry) => entry.extension) &&
+    relativeModulePaths.some((entry) => !entry.extension)
+  ) {
+    push(
+      "relative-import-consistency",
+      relativeModulePaths.find((entry) => !entry.extension).specifier,
+      "This file mixes relative code imports with and without extensions; module-resolution settings may require that mix, so Cleanser does not rewrite paths.",
+    );
+  }
+  const seenImportGroups = new Set();
+  for (let index = 0; index < sourceFile.statements.length; index++) {
+    const previous = sourceFile.statements[index - 1];
+    const current = sourceFile.statements[index];
+    if (!ts.isImportDeclaration(current)) {
+      seenImportGroups.clear();
+      continue;
+    }
+    if (!ts.isStringLiteralLike(current.moduleSpecifier)) {
+      seenImportGroups.clear();
+      continue;
+    }
+    const currentSpecifier = current.moduleSpecifier.text;
+    const currentGroup = importGroup(currentSpecifier);
+    if (
+      previous &&
+      ts.isImportDeclaration(previous) &&
+      ts.isStringLiteralLike(previous.moduleSpecifier)
+    ) {
+      const previousSpecifier = previous.moduleSpecifier.text;
+      if (
+        isTypeOnlyImport(previous) &&
+        isTypeOnlyImport(current) &&
+        compareText(previousSpecifier, currentSpecifier) > 0
+      ) {
+        push(
+          "import-order",
+          current.moduleSpecifier,
+          "Consecutive type-only imports are out of lexical order; no import is reordered automatically.",
+        );
+      }
+      if (importGroup(previousSpecifier) !== currentGroup) {
+        const between = sourceFile.text.slice(
+          previous.end,
+          current.getStart(sourceFile),
+        );
+        if (!importSeparatorHasBlankLine(between)) {
+          push(
+            "import-grouping",
+            current.moduleSpecifier,
+            "Add a blank line between these import groups while preserving their current evaluation order.",
+          );
+        } else if (seenImportGroups.has(currentGroup)) {
+          push(
+            "import-grouping",
+            current.moduleSpecifier,
+            "This import group is split across the import block; review ordering manually because reordering may change module execution.",
+          );
+        }
+      }
+    }
+    seenImportGroups.add(currentGroup);
   }
 
   function hasRedundantPrimitiveAnnotation(node) {
@@ -3623,12 +3873,7 @@ function analyzeTree(sourceFile, root, checker, findings) {
           push(ruleId, target),
         );
       }
-      if (
-        ts.isIdentifier(node.name) &&
-        node.name.text !== "__proto__" &&
-        ts.isIdentifier(node.initializer) &&
-        node.name.text === node.initializer.text
-      ) {
+      if (shorthandIdentifier(node)) {
         push(
           "object-shorthand",
           node,
@@ -3640,18 +3885,20 @@ function analyzeTree(sourceFile, root, checker, findings) {
       }
     }
 
-    if (
-      (ts.isSpreadElement(node) &&
-        ts.isArrayLiteralExpression(node.expression) &&
-        node.expression.elements.length === 0) ||
-      (ts.isSpreadAssignment(node) &&
-        ts.isObjectLiteralExpression(node.expression) &&
-        node.expression.properties.length === 0)
-    ) {
+    const spreadKind = emptySpreadKind(node);
+    let enclosingObjectSpread;
+    if (spreadKind && ts.isObjectLiteralExpression(node.parent)) {
+      let outer = node.parent.parent;
+      while (ts.isParenthesizedExpression(outer)) outer = outer.parent;
+      enclosingObjectSpread = emptySpreadKind(outer);
+    }
+    if (spreadKind && enclosingObjectSpread !== "object") {
       push(
         "empty-spread",
         node,
-        "This spread adds no literal entries; Cleanser reports it for review and does not rewrite the expression.",
+        spreadKind === "iterator"
+          ? "This spread has no literal entries; review because an overridden iterator may yield values or have side effects."
+          : "This object spread copies no own enumerable properties.",
       );
     }
 
@@ -3945,17 +4192,18 @@ function analyzeTree(sourceFile, root, checker, findings) {
     }
 
     if (
-      ts.isConditionalExpression(node) &&
-      node.whenTrue.kind === ts.SyntaxKind.TrueKeyword &&
-      node.whenFalse.kind === ts.SyntaxKind.FalseKeyword
+      booleanSimplification(node, sourceFile, "redundant-ternary") !== undefined
     ) {
       push("redundant-ternary", node);
-    } else if (
-      ts.isConditionalExpression(node) &&
-      node.whenTrue.kind === ts.SyntaxKind.FalseKeyword &&
-      node.whenFalse.kind === ts.SyntaxKind.TrueKeyword
+    }
+    if (
+      booleanSimplification(
+        node,
+        sourceFile,
+        "redundant-boolean-expression",
+      ) !== undefined
     ) {
-      push("redundant-ternary", node);
+      push("redundant-boolean-expression", node);
     }
 
     if (
