@@ -12,7 +12,7 @@ The catalogue currently contains 337 canonical features and four duplicate entri
 2. Verify existing Implemented entries with positive, negative and edge-case evidence. Record unsupported behavior and retain a traceable result for each feature.
 3. Run the full test, formatting, type, coverage, dependency audit and VS Code packaging checks. Require successful CI on supported Node.js versions across Linux, macOS and Windows.
 4. Exercise installation, CLI and editor workflows on representative projects. Verify recovery, permissions, privacy and performance against documented limits.
-5. Reconcile the catalogue and evidence register, then run `npm run roadmap:release`. Publish a stable release only after the release criteria and the feature gates pass.
+5. Reconcile the catalogue and evidence register, then run `npm run roadmap:release` on the exact commit you intend to tag. You can use **Actions → Package Cleanser release → Run workflow** on the intended branch before tagging, or run the command locally. The manual workflow does not publish a release. Stable-release VSIX uploads recheck the roadmap at the release tag; prerelease packaging is unchanged. Publish a stable release only after the release criteria and feature gates pass.
 
 ## Workstreams
 
