@@ -73,6 +73,14 @@ test("LSP initializes and returns AST-verified formatting edits", async () => {
     messages.length > 0
       ? Promise.resolve(messages.shift())
       : new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+  const readResponse = async () => {
+    // Diagnostics notifications can arrive while a request is running.
+    let message;
+    do {
+      message = await readMessage();
+    } while (message.id === undefined && typeof message.method === "string");
+    return message;
+  };
   const writeMessage = (message) => child.stdin.write(encodeMessage(message));
 
   try {
@@ -115,7 +123,7 @@ test("LSP initializes and returns AST-verified formatting edits", async () => {
         options: { tabSize: 2, insertSpaces: true },
       },
     });
-    const formatted = await readMessage();
+    const formatted = await readResponse();
     assert.equal(formatted.id, 2);
     assert.match(formatted.result[0].newText, /const value = 2;/);
     assert.equal(await fs.readFile(filePath, "utf8"), source);
@@ -133,7 +141,7 @@ test("LSP initializes and returns AST-verified formatting edits", async () => {
         options: { tabSize: 2, insertSpaces: true },
       },
     });
-    const rangeFormatted = await readMessage();
+    const rangeFormatted = await readResponse();
     assert.equal(rangeFormatted.id, 4);
     assert.equal(rangeFormatted.result.length, 1);
     assert.match(rangeFormatted.result[0].newText, / = 2;/);

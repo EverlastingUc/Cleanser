@@ -71,7 +71,7 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #126 **Missing documentation detection**. JSDoc coverage checks exported functions, classes, interfaces, type aliases, enums, and variables; other declaration forms and languages remain outside scope.
 - #130 **Invalid JSDoc detection**. Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated.
 - #135 **Commented-out code detection**. Conservative syntax-shaped comment patterns flag likely disabled code; this heuristic can miss or misclassify prose.
-- #136 **Documentation link validation**. Partial: local Markdown links are checked offline; remote URLs are not requested or validated.
+- #136 **Documentation link validation**. Local Markdown inline and reference links (including images and unused reference definitions) are checked offline, with escaped delimiters, percent-encoded paths and fragments, and project-boundary checks. Remote URLs are not requested or validated; heading anchors use the existing scanned Markdown heading model.
 - #139 **Markdown heading consistency**. ATX and Setext headings are checked for level jumps; generated heading semantics are not fully modeled.
 - #140 **Documentation coverage reporting**. Project audit reports Markdown document, heading and local-link counts, plus distinct linked and unlinked documents. These counts describe link structure rather than content quality.
 

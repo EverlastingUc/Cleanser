@@ -115,3 +115,183 @@ test("documentation coverage counts distinct cross-document links and excludes s
   assert.equal(summary.linkedDocumentCount, 1);
   assert.equal(summary.unlinkedDocumentCount, 2);
 });
+
+test("resolves full, collapsed, shortcut and image references in source order", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-references-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, "guide.md"), "# Setup\n");
+  await fs.writeFile(
+    path.join(root, "README.md"),
+    [
+      "# Guide",
+      "[Full][Some   Label] [some label][] [SOME LABEL]",
+      "[Missing anchor][bad] ![Missing image][asset]",
+      "[Plain text] [undefined][unknown]",
+      "",
+      "[some label]: guide.md#setup",
+      "[SOME LABEL]: missing.md",
+      "[bad]: guide.md#missing",
+      "[asset]: absent.png",
+      "[unused]: still-missing.md",
+      "[external]: https://example.invalid",
+      "",
+      "[Remote][external]",
+    ].join("\r\n"),
+  );
+  const { findings, summary } = await auditMarkdownDocuments({
+    root,
+    files: ["README.md", "guide.md"],
+  });
+  assert.deepEqual(
+    findings.map(({ ruleId, line, column }) => [ruleId, line, column]),
+    [
+      ["broken-document-reference", 3, 1],
+      ["broken-document-link", 3, 23],
+      ["broken-document-link", 10, 1],
+    ],
+  );
+  assert.equal(summary.localLinkCount, 6);
+  assert.equal(summary.linkedDocumentCount, 1);
+});
+
+test("handles escaped and nested destinations and ignores code and escaped link syntax", async (t) => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser-escaped-links-"),
+  );
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, "guide (v2).md"), "# Start\n");
+  await fs.writeFile(path.join(root, "guide(v2).md"), "# Start\n");
+  await fs.writeFile(
+    path.join(root, "README.md"),
+    [
+      "# Project",
+      String.raw`[a \] label](guide\(v2\).md#start)`,
+      "[nested](guide(v2).md#start)",
+      "[angle](<guide (v2).md#start>)",
+      String.raw`\[escaped](missing.md)`,
+      "`[inline code](missing.md)`",
+      "",
+      "    [indented code](missing.md)",
+      "",
+      "```md",
+      "[fenced](missing.md)",
+      "[fake]: missing.md",
+      "```",
+      "",
+      "[multiline",
+      "label](guide(v2).md#absent)",
+    ].join("\n"),
+  );
+  const { findings, summary } = await auditMarkdownDocuments({
+    root,
+    files: ["README.md", "guide (v2).md", "guide(v2).md"],
+  });
+  assert.deepEqual(
+    findings.map(({ ruleId, line, column }) => [ruleId, line, column]),
+    [["broken-document-reference", 15, 1]],
+  );
+  assert.equal(summary.localLinkCount, 4);
+  assert.equal(summary.linkedDocumentCount, 2);
+});
+
+test("splits URL delimiters before decoding and rejects malformed encodings and out-of-root paths", async (t) => {
+  const parent = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser-link-paths-"),
+  );
+  t.after(() => fs.rm(parent, { recursive: true, force: true }));
+  const root = path.join(parent, "project");
+  await fs.mkdir(root);
+  await fs.writeFile(path.join(parent, "outside.md"), "# Outside\n");
+  await fs.writeFile(path.join(root, "guide #1.md"), "# Setup Here\n");
+  await fs.writeFile(
+    path.join(root, "README.md"),
+    [
+      "# Project",
+      "[encoded](guide%20%231.md#setup%2Dhere)",
+      "[query](guide%20%231.md?cache=%23x#setup-here)",
+      "[missing anchor](guide%20%231.md#absent)",
+      "[literal parent](../outside.md)",
+      "[encoded parent](%2e%2e%2foutside.md)",
+      "[malformed](invalid%ZZ.md)",
+      "[null](invalid%00.md)",
+      "[remote](https://example.invalid/invalid%ZZ.md)",
+      "[protocol relative](//example.invalid/absent.md)",
+    ].join("\n"),
+  );
+  const { findings, summary } = await auditMarkdownDocuments({
+    root,
+    files: ["README.md", "guide #1.md"],
+  });
+  assert.deepEqual(
+    findings.map(({ ruleId, line }) => [ruleId, line]),
+    [
+      ["broken-document-reference", 4],
+      ["broken-document-link", 5],
+      ["broken-document-link", 6],
+      ["broken-document-link", 7],
+      ["broken-document-link", 8],
+    ],
+  );
+  assert.equal(summary.localLinkCount, 7);
+  assert.equal(summary.linkedDocumentCount, 1);
+});
+
+test(
+  "encoded question marks remain part of a filename where supported",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), "cleanser-link-query-"),
+    );
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.writeFile(path.join(root, "guide?.md"), "# Heading\n");
+    await fs.writeFile(
+      path.join(root, "README.md"),
+      "[link](guide%3F.md#heading)",
+    );
+    const { findings, summary } = await auditMarkdownDocuments({
+      root,
+      files: ["README.md", "guide?.md"],
+    });
+    assert.deepEqual(findings, []);
+    assert.equal(summary.linkedDocumentCount, 1);
+  },
+);
+
+test("does not follow symbolic links to targets outside the project", async (t) => {
+  const parent = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser-link-symlink-"),
+  );
+  t.after(() => fs.rm(parent, { recursive: true, force: true }));
+  const root = path.join(parent, "project");
+  await fs.mkdir(root);
+  await fs.writeFile(path.join(parent, "outside.md"), "# Outside\n");
+  try {
+    await fs.symlink(
+      path.join(parent, "outside.md"),
+      path.join(root, "linked.md"),
+      "file",
+    );
+  } catch (error) {
+    if (
+      process.platform === "win32" &&
+      ["EPERM", "EACCES"].includes(error.code)
+    ) {
+      t.skip("Windows does not grant symbolic link creation privileges");
+      return;
+    }
+    throw error;
+  }
+  await fs.writeFile(
+    path.join(root, "README.md"),
+    "[link][ref]\n\n[ref]: linked.md",
+  );
+  const { findings } = await auditMarkdownDocuments({
+    root,
+    files: ["README.md"],
+  });
+  assert.deepEqual(
+    findings.map(({ ruleId, line }) => [ruleId, line]),
+    [["broken-document-link", 1]],
+  );
+});

@@ -72,43 +72,66 @@ function parseHeadings(source) {
   return headings;
 }
 
-// Extract inline links and reference definitions outside fenced and inline code.
-function markdownTargets(source) {
+// Reuse the bundled Markdown parser for escaped delimiters, nested destinations,
+// reference labels and code contexts. Keep unused definitions checked as before.
+async function markdownTargets(source) {
+  const { parsers } = await import("prettier/plugins/markdown");
+  const tree = await parsers.markdown.parse(source, { originalText: source });
+  const definitions = new Map();
+  const references = [];
   const targets = [];
-  let fence;
-  let offset = 0;
-  for (const raw of source.match(/[^\r\n]*(?:\r\n|\r|\n|$)/gu) ?? []) {
-    const line = raw.replace(/(?:\r\n|\r|\n)$/u, "");
-    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
-    if (fence) {
-      if (
-        marker &&
-        marker[0] === fence[0] &&
-        marker.length >= fence.length &&
-        line.trim() === marker
-      )
-        fence = undefined;
-    } else if (marker) {
-      fence = marker;
-    } else {
-      const visible = line.replace(/(`+).*?\1/gu, (match) =>
-        " ".repeat(match.length),
-      );
-      const inline =
-        /!?\[[^\]\n]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+["'][^"']*["'])?\s*\)/gu;
-      const definition = /^ {0,3}\[[^\]]+\]:\s*(<[^>]+>|[^\s]+)/gu;
-      for (const pattern of [inline, definition]) {
-        for (const match of visible.matchAll(pattern)) {
-          targets.push({
-            target: match[1].replace(/^<|>$/gu, ""),
-            index: offset + match.index,
-          });
-        }
+  const pending = [tree];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    const index = node.position?.start.offset;
+    if (index !== undefined) {
+      if (node.type === "definition" && !definitions.has(node.identifier)) {
+        definitions.set(node.identifier, { target: node.url, index });
+      } else if (node.type === "link" || node.type === "image") {
+        targets.push({ target: node.url, index });
+      } else if (
+        node.type === "linkReference" ||
+        node.type === "imageReference"
+      ) {
+        references.push({ identifier: node.identifier, index });
       }
     }
-    offset += raw.length;
+    if (node.children) {
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        pending.push(node.children[i]);
+      }
+    }
   }
-  return targets;
+  const used = new Set();
+  for (const { identifier, index } of references) {
+    const definition = definitions.get(identifier);
+    if (!definition) continue;
+    used.add(identifier);
+    targets.push({ target: definition.target, index });
+  }
+  for (const [identifier, definition] of definitions) {
+    if (!used.has(identifier)) targets.push(definition);
+  }
+  return targets.sort((a, b) => a.index - b.index);
+}
+
+function parseLocalTarget(target) {
+  // URL delimiters must be interpreted before percent-decoding. Encoded
+  // delimiters in a filename are ordinary path characters, not separators.
+  const hashIndex = target.indexOf("#");
+  const beforeFragment = hashIndex < 0 ? target : target.slice(0, hashIndex);
+  const queryIndex = beforeFragment.indexOf("?");
+  const rawPath =
+    queryIndex < 0 ? beforeFragment : beforeFragment.slice(0, queryIndex);
+  const rawFragment = hashIndex < 0 ? "" : target.slice(hashIndex + 1);
+  try {
+    const linkedPath = decodeURIComponent(rawPath);
+    const fragment = decodeURIComponent(rawFragment);
+    if (linkedPath.includes("\0") || fragment.includes("\0")) return undefined;
+    return { linkedPath, fragment };
+  } catch {
+    return undefined;
+  }
 }
 
 async function hasSafeTarget(root, targetPath) {
@@ -139,7 +162,7 @@ async function hasSafeTarget(root, targetPath) {
 }
 
 function createFinding(filePath, source, offset, ruleId, message) {
-  const location = source.slice(0, offset).split(/\r?\n/);
+  const location = source.slice(0, offset).split(/\r\n|\r|\n/);
   return {
     filePath,
     line: location.length,
@@ -185,33 +208,25 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
       previousLevel = heading.level;
     }
 
-    for (const match of markdownTargets(document.source)) {
+    for (const match of await markdownTargets(document.source)) {
       const target = match.target;
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) continue;
       linkCount++;
 
-      let decodedTarget;
-      try {
-        decodedTarget = decodeURIComponent(target);
-      } catch {
-        decodedTarget = target;
-      }
-      const hashIndex = decodedTarget.indexOf("#");
-      const queryIndex = decodedTarget.indexOf("?");
-      const pathEnd = [hashIndex, queryIndex]
-        .filter((index) => index >= 0)
-        .reduce(
-          (minimum, index) => Math.min(minimum, index),
-          decodedTarget.length,
+      const parsed = parseLocalTarget(target);
+      if (!parsed) {
+        findings.push(
+          createFinding(
+            document.filePath,
+            document.source,
+            match.index,
+            "broken-document-link",
+            "Local Markdown link target contains invalid URL encoding or a null character.",
+          ),
         );
-      const linkedPath = decodedTarget.slice(0, pathEnd);
-      const fragment =
-        hashIndex >= 0
-          ? decodedTarget.slice(
-              hashIndex + 1,
-              queryIndex > hashIndex ? queryIndex : undefined,
-            )
-          : "";
+        continue;
+      }
+      const { linkedPath, fragment } = parsed;
       const targetPath = linkedPath
         ? path.resolve(path.dirname(absolutePath), linkedPath)
         : absolutePath;

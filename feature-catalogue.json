@@ -954,7 +954,7 @@
       "name": "Documentation link validation",
       "category": "Documentation and Comment Analysis",
       "status": "Partial",
-      "notes": "Partial: local Markdown links are checked offline; remote URLs are not requested or validated."
+      "notes": "Local Markdown inline and reference links (including images and unused reference definitions) are checked offline, with escaped delimiters, percent-encoded paths and fragments, and project-boundary checks. Remote URLs are not requested or validated; heading anchors use the existing scanned Markdown heading model."
     },
     {
       "id": 137,

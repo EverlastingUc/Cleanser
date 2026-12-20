@@ -73,3 +73,12 @@ The project audit reports Markdown document and heading counts, local link
 counts, and the number of documents linked from another scanned document.
 Unlinked documents include entry points such as the README. These counts
 describe the scanned link structure and do not measure content quality.
+
+Local link validation supports inline links and images, full, collapsed and
+shortcut references, and unused reference definitions. Each resolved reference
+use counts once; an unused definition counts once. Duplicate definitions use
+the first definition, and undefined reference syntax is treated as Markdown
+text. Code examples are excluded. URL paths and fragments are decoded separately;
+malformed encodings, missing local targets, symlinks and targets outside the
+project are reported. Heading fragments are checked against scanned Markdown
+documents. Remote URLs are skipped without network requests.
