@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 254 are labelled Implemented and 83 Partial. These labels do not establish independent runtime verification. All 83 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 255 are labelled Implemented and 82 Partial. These labels do not establish independent runtime verification. All 82 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -64,7 +64,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 - #158 **Type checking integration**. The read-only typecheck command uses the TypeScript project config, reports deterministic compiler diagnostics, forces noEmit, and supports JSON output. Project-reference build orchestration and non-TypeScript compiler integrations are not implemented.
 - #159 **Compiler output comparison**. Optional verify --compiler compares TypeScript-emitted JavaScript syntax trees for JS/TS files without running code; it does not resolve project dependencies or run a full compiler build.
-- #186 **Crash recovery**. Atomic replacement prevents partially written individual files, original backups remain available, and a process crash leaves an explicit lock file; automatic transaction journal replay is not implemented.
 
 ### E. Language formatting and analysis
 

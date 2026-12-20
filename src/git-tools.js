@@ -143,7 +143,9 @@ export async function commitCleanFiles({
     (filePath) =>
       !filePaths.includes(filePath) &&
       filePath !== ".cleanser-backups" &&
-      !filePath.startsWith(".cleanser-backups/"),
+      !filePath.startsWith(".cleanser-backups/") &&
+      filePath !== ".cleanser-journal" &&
+      !filePath.startsWith(".cleanser-journal/"),
   );
   if (unexpected.length > 0) {
     throw new Error(

@@ -14,6 +14,7 @@ const SKIPPED_DIRECTORIES = new Set([
   ".git",
   "node_modules",
   ".cleanser-history",
+  ".cleanser-journal",
 ]);
 const BUILD_DIRECTORIES = new Set([
   "build",
@@ -35,6 +36,7 @@ const REQUIRED_IGNORE_ENTRIES = [
   "coverage",
   ".cleanser-backups",
   ".cleanser-history",
+  ".cleanser-journal",
 ];
 const SOURCE_EXTENSIONS = new Set([
   ".js",
@@ -134,6 +136,7 @@ const AUDIT_GRAPH_CONFIG = {
       ".nuxt/**",
       ".cleanser-backups/**",
       ".cleanser-history/**",
+      ".cleanser-journal/**",
     ],
   },
   safety: { protected_paths: [] },
@@ -1424,6 +1427,7 @@ function isBackupFile(name, relative) {
   return (
     relative.startsWith(".cleanser-backups/") ||
     relative.startsWith(".cleanser-history/") ||
+    relative.startsWith(".cleanser-journal/") ||
     /\.(?:bak|backup|old|orig)$/i.test(name) ||
     /~$/.test(name)
   );

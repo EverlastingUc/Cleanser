@@ -81,6 +81,7 @@ export const DEFAULT_CONFIG = deepFreeze({
       ".git/**",
       ".cleanser-backups/**",
       ".cleanser-history/**",
+      ".cleanser-journal/**",
     ],
   },
   analysis: {

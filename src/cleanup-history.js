@@ -11,6 +11,7 @@ const RESERVED_SEGMENTS = new Set([
   ".git",
   "node_modules",
   ".cleanser-backups",
+  ".cleanser-journal",
   HISTORY_DIRECTORY,
 ]);
 

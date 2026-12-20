@@ -2,6 +2,7 @@ import { cleanupExtensions, inspectLanguage } from "./polyglot.js";
 import { compareXmlContent, inspectData } from "./data-analysis.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createCleanupHistoryRun } from "./cleanup-history.js";
+import os from "node:os";
 import fs from "node:fs/promises";
 import path from "node:path";
 import prettier from "prettier";
@@ -9,6 +10,7 @@ import { resolveEditorConfigs } from "./editorconfig.js";
 import { classifyChange, classifyConfidence } from "./risk.js";
 import { assertCleanWorkingTree } from "./git-tools.js";
 import { readCachedText } from "./file-cache.js";
+import { JOURNAL_DIRECTORY, beginTransaction } from "./transaction-journal.js";
 import {
   allowsAutomaticFormatting,
   approvalStatus,
@@ -805,6 +807,7 @@ export function isProtectedProjectPath(relativePath, config) {
           ".git",
           ".cleanser-backups",
           ".cleanser-history",
+          JOURNAL_DIRECTORY,
         ].includes(segment),
       ) ||
     (config?.safety?.protected_paths ?? []).some((pattern) =>
@@ -900,7 +903,8 @@ export async function collectProjectFiles(root, config, { signal } = {}) {
         entry.name === "node_modules" ||
         entry.name === ".git" ||
         entry.name === ".cleanser-backups" ||
-        entry.name === ".cleanser-history"
+        entry.name === ".cleanser-history" ||
+        entry.name === JOURNAL_DIRECTORY
       ) {
         continue;
       }
@@ -1769,6 +1773,11 @@ async function cleanProjectOperation({
     }
   }
 
+  const transaction =
+    write && approvedChanges.length > 0
+      ? await beginTransaction({ root: absoluteRoot, items: approvedChanges })
+      : undefined;
+
   const written = [];
   try {
     for (const item of prepared) {
@@ -1913,14 +1922,18 @@ async function cleanProjectOperation({
         );
       }
     }
+    if (rollbackErrors.length === 0)
+      await transaction?.commit().catch(() => {});
     const rollbackSummary =
       rollbackErrors.length > 0
-        ? ` Rollback could not restore: ${rollbackErrors.join("; ")}. Original backups remain in .cleanser-backups.`
+        ? ` Rollback could not restore: ${rollbackErrors.join("; ")}. Original backups remain in .cleanser-backups; run \`cleanser recover\` to inspect the transaction journal.`
         : written.length > 0
           ? " Previously written files were restored to their original contents."
           : " No files had been changed.";
     throw new Error(`${error.message}${rollbackSummary}`, { cause: error });
   }
+
+  await transaction?.commit();
 
   const order = new Map(files.map((filePath, index) => [filePath, index]));
   return results.sort(
@@ -1956,6 +1969,7 @@ async function createProjectLock(root) {
     await lock.writeFile(
       JSON.stringify({
         pid: process.pid,
+        host: os.hostname(),
         token,
         startedAt: new Date().toISOString(),
       }),

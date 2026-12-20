@@ -295,6 +295,7 @@ export async function loadEditorConfigs(projectRoot) {
           "node_modules",
           ".cleanser-history",
           ".cleanser-backups",
+          ".cleanser-journal",
         ].includes(entry.name)
       )
         continue;

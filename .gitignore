@@ -1,6 +1,7 @@
 node_modules/
 .cleanser-backups/
 .cleanser-history/
+.cleanser-journal/
 coverage/
 *.vsix
 npm-debug.log*

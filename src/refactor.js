@@ -1,3 +1,4 @@
+import { beginTransaction } from "./transaction-journal.js";
 import { allowsRuleFix } from "./approval-policy.js";
 import { loadConfig } from "./config.js";
 import { createHash } from "node:crypto";
@@ -345,6 +346,15 @@ export async function applyProjectSafeFixes({
       await io.createBackup(absoluteRoot, item.filePath, item.original);
     }
 
+    const transaction = await beginTransaction({
+      root: absoluteRoot,
+      items: prepared.map(({ filePath, original, updated, mode }) => ({
+        filePath,
+        original,
+        formatted: updated,
+        mode,
+      })),
+    });
     const written = [];
     try {
       for (const item of prepared) {
@@ -408,9 +418,11 @@ export async function applyProjectSafeFixes({
           rollbackErrors.push(`${item.relativePath}: ${rollbackError.message}`);
         }
       }
+      if (rollbackErrors.length === 0)
+        await transaction.commit().catch(() => {});
       const rollbackSummary =
         rollbackErrors.length > 0
-          ? ` Rollback could not restore: ${rollbackErrors.join("; ")}. Original backups remain in .cleanser-backups.`
+          ? ` Rollback could not restore: ${rollbackErrors.join("; ")}. Original backups remain in .cleanser-backups; run \`cleanser recover\` to inspect the transaction journal.`
           : written.length > 0
             ? " Previously written files were restored to their original contents."
             : " No files had been changed.";
@@ -419,6 +431,8 @@ export async function applyProjectSafeFixes({
         { cause: error },
       );
     }
+
+    await transaction.commit();
 
     return {
       appliedFiles: prepared.map((item) => item.relativePath),

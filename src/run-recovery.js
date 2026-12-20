@@ -11,6 +11,7 @@ import {
   writeAtomically,
 } from "./cleaner.js";
 import { loadConfig } from "./config.js";
+import { beginTransaction } from "./transaction-journal.js";
 
 async function readRun(root, runId) {
   const run = (await listCleanupHistory({ root })).find(
@@ -86,6 +87,15 @@ export async function replayRun({
       item.mode = (await fs.stat(item.target)).mode;
       prepared.push(item);
     }
+    const transaction = await beginTransaction({
+      root,
+      items: prepared.map(({ target, before, after, mode }) => ({
+        filePath: target,
+        original: before,
+        formatted: after,
+        mode,
+      })),
+    });
     try {
       for (const item of prepared) {
         await guard(item, item.before);
@@ -109,14 +119,18 @@ export async function replayRun({
           failures.push(item.filePath);
         }
       }
+      if (failures.length === 0) await transaction.commit().catch(() => {});
       throw new Error(
         error.message +
           (failures.length
-            ? " Rollback needs review: " + failures.join(", ")
+            ? " Rollback needs review: " +
+              failures.join(", ") +
+              ". Run `cleanser recover` to inspect the transaction journal."
             : " All previous writes rolled back."),
         { cause: error },
       );
     }
+    await transaction.commit();
     return { direction, runId, files: written.map((item) => item.filePath) };
   });
 }

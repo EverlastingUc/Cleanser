@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 import { replayRun, verifyHistory } from "./run-recovery.js";
+import {
+  inspectTransaction,
+  recoverTransaction,
+} from "./transaction-recovery.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -566,6 +570,7 @@ Usage:
   cleanser audit      Inspect project files and dependencies (read-only)
   cleanser git        Inspect status, changes, diffs, history, and blame
   cleanser history    List and verify formatter backups and snapshots
+  cleanser recover    Inspect or resolve an interrupted write transaction
   cleanser restore    Restore a backed-up file with explicit confirmation
   cleanser undo       Undo a cleanup run (--run=ID --yes) or restore one backup
   cleanser redo       Reapply a verified cleanup run (--run=ID --yes)
@@ -685,6 +690,26 @@ function parseArguments(args) {
     )
       throw new Error("Expected cleanser symbols");
     return { command: "symbols", help: !!options.length };
+  }
+  if (inputCommand === "recover") {
+    const modes = ["--rollback", "--forward", "--discard"];
+    const chosen = options.filter((option) => modes.includes(option));
+    const unknown = options.filter(
+      (option) => !modes.includes(option) && option !== "--yes",
+    );
+    if (
+      unknown.length > 0 ||
+      chosen.length > 1 ||
+      (chosen.length === 1 && !options.includes("--yes")) ||
+      (chosen.length === 0 && options.length > 0)
+    )
+      throw new Error(
+        "Expected cleanser recover [--rollback|--forward|--discard --yes]",
+      );
+    return {
+      command: "recover",
+      recoverMode: chosen[0]?.slice(2),
+    };
   }
   if (
     inputCommand === "history" &&
@@ -2087,6 +2112,21 @@ async function run() {
     console.log(
       parsed.json ? JSON.stringify(result, null, 2) : result.markdown,
     );
+    return;
+  }
+  if (command === "recover") {
+    if (!parsed.recoverMode) {
+      console.log(JSON.stringify(await inspectTransaction(), null, 2));
+      return;
+    }
+    const discard = parsed.recoverMode === "discard";
+    const result = await recoverTransaction({
+      direction: discard ? undefined : parsed.recoverMode,
+      discard,
+      confirmed: true,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.conflicts?.length > 0) process.exitCode = 1;
     return;
   }
   if (parsed.replay) {

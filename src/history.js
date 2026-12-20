@@ -99,6 +99,7 @@ async function restoreBackupOperation({ root = process.cwd(), filePath } = {}) {
   if (
     segments.includes(BACKUP_DIRECTORY) ||
     segments.includes(".cleanser-history") ||
+    segments.includes(".cleanser-journal") ||
     segments.includes(".git") ||
     segments.includes("node_modules")
   ) {
@@ -166,6 +167,7 @@ async function restoreHistorySnapshotOperation({
   if (
     segments.includes(BACKUP_DIRECTORY) ||
     segments.includes(".cleanser-history") ||
+    segments.includes(".cleanser-journal") ||
     segments.includes(".git") ||
     segments.includes("node_modules")
   ) {

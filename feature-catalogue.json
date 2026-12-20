@@ -1303,8 +1303,8 @@
       "id": 186,
       "name": "Crash recovery",
       "category": "Advanced Safety System",
-      "status": "Partial",
-      "notes": "Atomic replacement prevents partially written individual files, original backups remain available, and a process crash leaves an explicit lock file; automatic transaction journal replay is not implemented."
+      "status": "Implemented",
+      "notes": "A crash-safe write-ahead transaction journal (.cleanser-journal) records every file's original and formatted content with checksums before the first write in clean, safe-fix apply and run undo/redo. `cleanser recover` inspects an interrupted transaction, and --rollback, --forward or --discard with --yes resolve it explicitly; files edited after the crash are never overwritten, stale locks from dead local processes are cleared, and new writes are refused until the transaction is resolved."
     },
     {
       "id": 187,

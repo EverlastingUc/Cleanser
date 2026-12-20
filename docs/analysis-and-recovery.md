@@ -94,3 +94,20 @@ project are reported. Heading fragments are checked against scanned Markdown
 documents, including explicit HTML `id` attributes and legacy `<a name>` anchors. The audit skips remote URLs by default.
 
 To check one public link, run `cleanser audit --check-link=https://example.org/guide` with the exact canonical URL present in the Markdown. This sends a single HTTPS HEAD request to that destination. The checker rejects credentials, query strings, fragments, custom ports, IP literals and non-public IPv4 destinations. It pins the checked DNS address, sets a five-second deadline and follows zero redirects. HTTP 404 and 410 indicate missing documents. Other failures, redirects, IPv6-only hosts and unsupported HEAD requests remain unverified. No cookies, source text or response bodies are needed. Use the option only for links you intend to contact.
+
+## Crash recovery
+
+Every multi-file write (`clean`, applying safe fixes, and run `undo`/`redo`) records a transaction in `.cleanser-journal/` before the first project file is touched. The journal holds each file's original and new content with SHA-256 checksums, and its manifest is renamed into place only after every snapshot is on disk. A journal directory without a manifest therefore means no project file was ever written.
+
+A finished or fully rolled-back operation deletes its journal. After a crash, `kill -9` or power loss, the journal and `.cleanser.lock` remain, and further writes are refused until you resolve the transaction:
+
+```sh
+cleanser recover                      # show per-file state: untouched, written, diverged
+cleanser recover --rollback --yes     # restore the original content of written files
+cleanser recover --forward --yes      # finish the remaining writes
+cleanser recover --discard --yes      # drop the journal without touching any file
+```
+
+Recovery changes a file only while its bytes still match the journal exactly. A file edited after the crash is reported as `diverged`, left untouched, and keeps the journal alive (exit code 1) until you decide; `--discard` then closes it. Leftover `.cleanser-tmp-*` files for journaled targets are removed.
+
+Recovery clears `.cleanser.lock` only when it names a dead process on the same host. A live process, another host or an unreadable owner is left for you to resolve. Process IDs can be reused, so check that no Cleanser process is running before confirming. Journals that fail a checksum or contain paths outside the project are rejected rather than trusted. Recovery works on text snapshots and does not run any project code.

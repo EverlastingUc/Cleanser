@@ -3372,24 +3372,24 @@
       "id": 186,
       "name": "Crash recovery",
       "category": "Advanced Safety System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Atomic replacement prevents partially written individual files, original backups remain available, and a process crash leaves an explicit lock file; automatic transaction journal replay is not implemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented; individually-tested",
+      "catalogueScopeNotes": "A crash-safe write-ahead transaction journal (.cleanser-journal) records every file's original and formatted content with checksums before the first write in clean, safe-fix apply and run undo/redo. `cleanser recover` inspects an interrupted transaction, and --rollback, --forward or --discard with --yes resolve it explicitly; files edited after the crash are never overwritten, stale locks from dead local processes are cleared, and new writes are refused until the transaction is resolved.",
       "sourceEvidence": [
+        "src/transaction-journal.js",
+        "src/transaction-recovery.js",
         "src/cleaner.js",
-        "src/risk.js",
-        "src/history.js",
-        "src/hooks.js"
+        "src/refactor.js",
+        "src/run-recovery.js",
+        "src/cli.js"
       ],
       "testEvidence": [
+        "tests/transaction-recovery.test.js",
         "tests/cleaner.test.js",
-        "tests/risk.test.js",
-        "tests/history.test.js",
-        "tests/hooks.test.js",
-        "tests/watcher.test.js"
+        "tests/policy-recovery.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused regression fixtures cover the described scope, including a real SIGKILL between writes. External services and editor hosts require separate verification.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 187,
