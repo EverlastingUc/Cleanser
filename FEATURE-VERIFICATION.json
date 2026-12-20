@@ -673,17 +673,13 @@
       "id": 29,
       "name": "Duplicate code detection",
       "category": "Code Quality Detection",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "feature-tested; remains Partial",
-      "catalogueScopeNotes": "AST fingerprints detect exact and alpha-renamed function-body duplicates within and across project files. An opt-in, bounded statement-similarity heuristic also reports near duplicates; it can omit matches and does not prove equivalence.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/dependency-graph.js",
-        "src/control-flow.js"
-      ],
-      "testEvidence": ["tests/analyzer.test.js"],
-      "evidenceGranularity": "isolated AST-fingerprint regression assertions for alpha-renamed bodies, same-file matches, and literal/property preservation; pending CI",
-      "runtimeVerification": "pending-ci"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Bounded structural comparison detects duplicate and renamed JS/TS functions across files. Configurable minimum size, generated-code exclusions, overlapping match suppression and opt-in near matches are tested. Findings never trigger extraction.",
+      "sourceEvidence": ["src/analyzer.js", "src/config.js"],
+      "testEvidence": ["tests/analyzer.test.js", "tests/config.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 30,
@@ -1759,23 +1755,12 @@
       "id": 101,
       "name": "Function relationship mapping",
       "category": "Code Structure Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/control-flow.js",
-        "src/dependency-graph.js",
-        "src/metrics.js",
-        "src/symbols.js"
-      ],
-      "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/metrics.test.js",
-        "tests/symbols.test.js"
-      ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "The symbols JSON and Mermaid call graph share bounded static JS/TS resolution across included modules. Imported aliases, destructured functions, class methods and recursive calls resolve to deterministic nodes. Dynamic or external targets can remain unknown.",
+      "sourceEvidence": ["src/symbols.js", "src/cli.js"],
+      "testEvidence": ["tests/symbols.test.js", "tests/cli.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -1826,23 +1811,12 @@
       "id": 105,
       "name": "Call graph generation",
       "category": "Code Structure Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/control-flow.js",
-        "src/dependency-graph.js",
-        "src/metrics.js",
-        "src/symbols.js"
-      ],
-      "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/metrics.test.js",
-        "tests/symbols.test.js"
-      ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "The symbols JSON and Mermaid call graph share bounded static JS/TS resolution across included modules. Imported aliases, destructured functions, class methods and recursive calls resolve to deterministic nodes. Dynamic or external targets can remain unknown.",
+      "sourceEvidence": ["src/symbols.js", "src/cli.js"],
+      "testEvidence": ["tests/symbols.test.js", "tests/cli.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -1891,46 +1865,24 @@
       "id": 108,
       "name": "Variable scope analysis",
       "category": "Code Structure Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/control-flow.js",
-        "src/dependency-graph.js",
-        "src/metrics.js",
-        "src/symbols.js"
-      ],
-      "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/metrics.test.js",
-        "tests/symbols.test.js"
-      ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Compiler symbols distinguish module and script environments, hoisted and block bindings, parameters, destructuring, closures, loops and catch scopes. Reports include initialization, assignments, last lexical use and possible escapes. Runtime lifetimes are not inferred.",
+      "sourceEvidence": ["src/symbols.js", "src/cli.js"],
+      "testEvidence": ["tests/symbols.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
       "runtimeVerification": "focused_tests"
     },
     {
       "id": 109,
       "name": "Variable lifetime analysis",
       "category": "Code Structure Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/control-flow.js",
-        "src/dependency-graph.js",
-        "src/metrics.js",
-        "src/symbols.js"
-      ],
-      "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/metrics.test.js",
-        "tests/symbols.test.js"
-      ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Compiler symbols distinguish module and script environments, hoisted and block bindings, parameters, destructuring, closures, loops and catch scopes. Reports include initialization, assignments, last lexical use and possible escapes. Runtime lifetimes are not inferred.",
+      "sourceEvidence": ["src/symbols.js", "src/cli.js"],
+      "testEvidence": ["tests/symbols.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -1998,21 +1950,16 @@
       "id": 113,
       "name": "Unused file detection",
       "category": "Project Cleanup",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Audit reports JavaScript/TypeScript modules unreachable from resolvable package metadata entrypoints and supported direct package-script commands (node, nodejs, tsx, ts-node, bun, deno run). Shell wrappers, npm-script recursion, dynamic commands, framework conventions, and non-JS assets are not inferred, so findings remain informational candidates only.",
-      "sourceEvidence": [
-        "src/project-audit.js",
-        "src/cleaner.js",
-        "src/dependency-graph.js"
-      ],
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Audit traces static module imports from package metadata and script roots in nested packages, protects conventional test, framework and generated paths and marks uncertain findings for manual review. Unsupported package roots suppress candidates.",
+      "sourceEvidence": ["src/project-audit.js", "src/dependency-graph.js"],
       "testEvidence": [
         "tests/project-audit.test.js",
-        "tests/cleaner.test.js",
         "tests/dependency-graph.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 114,
@@ -2058,21 +2005,13 @@
       "id": 116,
       "name": "Orphaned configuration detection",
       "category": "Project Cleanup",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Read-only audit reports root tsconfig.json or jsconfig.json as informational candidates only when matching sources, recognized TypeScript tools, and (for TypeScript) project references are absent. Editor-only, generated, and external-tool usage cannot be inferred.",
-      "sourceEvidence": [
-        "src/project-audit.js",
-        "src/cleaner.js",
-        "src/dependency-graph.js"
-      ],
-      "testEvidence": [
-        "tests/project-audit.test.js",
-        "tests/cleaner.test.js",
-        "tests/dependency-graph.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Read-only configuration review considers matching sources, nested scripts, installed and declared tools, inherited TypeScript settings, references and framework markers. Shared and dynamic configurations can suppress findings.",
+      "sourceEvidence": ["src/project-audit.js"],
+      "testEvidence": ["tests/project-audit.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 117,
@@ -2158,21 +2097,13 @@
       "id": 121,
       "name": "Unused test file detection",
       "category": "Project Cleanup",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The read-only audit reports JS/TS files named *.test.*, *.spec.*, or under __tests__ when no common test or suite call is present. Dynamic test registration and other language runners are not detected.",
-      "sourceEvidence": [
-        "src/project-audit.js",
-        "src/cleaner.js",
-        "src/dependency-graph.js"
-      ],
-      "testEvidence": [
-        "tests/project-audit.test.js",
-        "tests/cleaner.test.js",
-        "tests/dependency-graph.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Audit checks JS/TS test conventions and literal Node, Jest, Mocha and Vitest discovery settings. It protects suites, imported helpers, aliases and possible dynamic registration. The result is an informational candidate only.",
+      "sourceEvidence": ["src/project-audit.js"],
+      "testEvidence": ["tests/project-audit.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 122,
@@ -2408,15 +2339,20 @@
       "id": 136,
       "name": "Documentation link validation",
       "category": "Documentation and Comment Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Local Markdown inline and reference links (including images and unused reference definitions) are checked offline, with escaped delimiters, percent-encoded paths and fragments, and project-boundary checks. Remote URLs are not requested or validated; heading anchors use the existing scanned Markdown heading model.",
-      "sourceEvidence": ["src/documentation-audit.js", "src/project-audit.js"],
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Offline Markdown validation covers inline, image and reference links, duplicate heading slugs, HTML anchors, escaped paths, invalid fragments and symlink boundaries. One exact public HTTPS link may be checked explicitly with a timeout and zero redirects.",
+      "sourceEvidence": [
+        "src/documentation-audit.js",
+        "src/documentation-url.js",
+        "src/project-audit.js",
+        "src/cli.js"
+      ],
       "testEvidence": [
         "tests/documentation-audit.test.js",
         "tests/project-audit.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover inline and reference links, escaped and encoded destinations, heading references, code exclusion, source locations and project-boundary checks. Remote URLs remain unverified.",
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -2877,23 +2813,18 @@
       "id": 162,
       "name": "Regression test execution",
       "category": "Testing and Verification",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Regression cases run with npm test, but no separate baseline or historical snapshot regression runner is provided.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Named immutable regression baselines compare formatted digests and diagnostic signatures. Explicit creation, CI exit codes and JSON differences are tested with temporary fixtures. The runner does not execute project scripts.",
       "sourceEvidence": [
-        "src/typecheck.js",
-        "src/compiler-compare.js",
-        "src/verification.js",
-        "src/watcher.js"
+        "src/regression.js",
+        "src/snapshots.js",
+        "src/cleaner.js",
+        "src/cli.js"
       ],
-      "testEvidence": [
-        "tests/typecheck.test.js",
-        "tests/compiler-compare.test.js",
-        "tests/cleaner.test.js",
-        "tests/watcher.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": ["tests/regression.test.js", "tests/snapshots.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 163,
@@ -5265,25 +5196,17 @@
       "id": 294,
       "name": "GitHub Actions",
       "category": "GitHub and CI/CD",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "The read-only consumer action validates project directories, installs locked runtime dependencies with lifecycle scripts disabled, supports optional npm download caching and verification, and gates reporting and publishing behind explicit inputs.",
       "sourceEvidence": [
         "action.yml",
-        "src/cli.js",
-        "src/pull-request-report.js",
-        "scripts/prepare-sarif.js",
-        "scripts/pr-comment.cjs",
+        "scripts/validate-action-project.js",
         ".github/workflows/test.yml"
       ],
-      "testEvidence": [
-        "tests/action.test.js",
-        "tests/pr-comment.test.js",
-        "tests/prepare-sarif.test.js",
-        "tests/cli.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "base action passed workflow run 50004815933; optional PR comment publishing awaits the current commit CI and is not live-published by repository CI"
+      "testEvidence": ["tests/action.test.js", "tests/prepare-sarif.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 295,
@@ -5331,22 +5254,22 @@
       "id": 297,
       "name": "Pull request reports",
       "category": "GitHub and CI/CD",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Reports resolve one Git base commit and scope changed paths, findings and severity summaries to the selected project. Deterministic JSON and Markdown share data. The opt-in publisher preserves identical reports and rejects conflicting managed comments.",
       "sourceEvidence": [
         "src/pull-request-report.js",
         "src/git-tools.js",
-        "action.yml",
-        "scripts/pr-comment.cjs"
+        "scripts/pr-comment.cjs",
+        "action.yml"
       ],
       "testEvidence": [
+        "tests/git-tools.test.js",
         "tests/pr-comment.test.js",
-        "tests/action.test.js",
-        "tests/git-tools.test.js"
+        "tests/action.test.js"
       ],
-      "evidenceGranularity": "focused tests cover bot-comment creation, safe upsert behavior, size limits, and action wiring; live GitHub comment creation requires caller permissions",
-      "runtimeVerification": "pending CI for the optional pull-request comment path"
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 298,
@@ -5433,23 +5356,12 @@
       "id": 303,
       "name": "Automatic issue reporting",
       "category": "GitHub and CI/CD",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The consumer action can opt into a bot-managed aggregate issue on default-branch pushes. Lifecycle and redaction are tested against a mock GitHub client. Live publication remains unverified.",
-      "sourceEvidence": [
-        "src/ci.js",
-        "src/pull-request-report.js",
-        "src/git-tools.js",
-        "scripts/finding-issue.cjs",
-        "action.yml"
-      ],
-      "testEvidence": [
-        "tests/ci.test.js",
-        "tests/git-tools.test.js",
-        "tests/cli.test.js",
-        "tests/action.test.js"
-      ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Opt-in aggregate issue synchronization covers creation, updates, deduplication, resolution, redaction, permission failures and rate limits. Publication is tested with mock clients only.",
+      "sourceEvidence": ["scripts/finding-issue.cjs", "action.yml"],
+      "testEvidence": ["tests/action.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -5631,24 +5543,21 @@
       "id": 312,
       "name": "Streaming output",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The CLI emits analysis as backpressure-aware NDJSON after collecting and sorting findings. Project analysis still buffers results.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "NDJSON emits findings per file after compiler and graph indexing. It waits for each write, checks per-file and record limits, reports interrupted output and emits a terminal summary or error to stderr. Trusted plugin results follow built-in analysis.",
       "sourceEvidence": [
-        "src/file-cache.js",
-        "src/cleaner.js",
         "src/analyzer.js",
-        "src/watcher.js",
-        "src/cli.js"
+        "src/cli.js",
+        "src/analysis-stream.js",
+        "src/extensions.js"
       ],
       "testEvidence": [
-        "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js",
-        "tests/extension-cli.test.js"
+        "tests/analysis-stream.test.js",
+        "tests/extension-cli.test.js",
+        "tests/analyzer.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "Slow writer, early output before a later input error, closed pipe, summary and parity with buffered findings. Project indexes and one file of diagnostics remain resident.",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -6287,29 +6196,18 @@
       "id": 337,
       "name": "Interactive playground",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The playground command serves a loopback-only in-memory formatter for JavaScript, TypeScript, JSX, JSON, CSS, HTML, YAML, and Markdown with a 1 MB request limit; it is not deployed as a public site.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "The offline loopback playground offers in-memory editing, language and formatting selection, verified previews, diffs, syntax feedback, accessible status, reset controls and request limits. Public hosting is intentionally excluded.",
       "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
-        "src/language-adapters.js",
         "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js"
+        "src/cleaner.js",
+        "src/data-analysis.js",
+        "src/ast-explorer.js"
       ],
-      "testEvidence": [
-        "tests/metrics.test.js",
-        "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": ["tests/playground.test.js"],
+      "evidenceGranularity": "Focused tests exercise the documented scope. Host and platform coverage are tracked separately.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 338,

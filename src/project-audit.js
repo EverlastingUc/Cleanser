@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
 import YAML from "yaml";
-import { isSafeProjectFile } from "./cleaner.js";
+import { isSafeProjectFile, matchesPattern } from "./cleaner.js";
 import { auditMarkdownDocuments } from "./documentation-audit.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { detectProjectFrameworks } from "./framework-detection.js";
@@ -47,7 +47,7 @@ const SOURCE_EXTENSIONS = new Set([
   ".cts",
 ]);
 const TEST_FILE_PATTERN =
-  /(?:^|\/)(?:__tests__\/.*|.*\.(?:test|spec)\.[cm]?[jt]sx?)$/i;
+  /(?:^|\/)(?:__tests__\/.*|test\/.*|test(?:-.*)?\.[cm]?[jt]sx?|.*[.-](?:test|spec)\.[cm]?[jt]sx?)$/i;
 const TEST_CALL_NAMES = new Set([
   "test",
   "it",
@@ -195,6 +195,7 @@ function collectExternalImports(sourceText, fileName) {
   );
   const imports = new Set();
   const references = new Set();
+  const moduleUrls = new Set();
   let dynamicCount = 0;
   let firstDynamic;
   function staticString(node, depth = 0) {
@@ -232,7 +233,91 @@ function collectExternalImports(sourceText, fileName) {
     }
   }
 
+  // Only use a dynamic prefix as evidence against removal. It cannot
+  // establish a missing dependency or resolve a module for execution.
+  const choices = new Map();
+  function rememberChoices(node) {
+    if (
+      !ts.isIdentifier(node.name) ||
+      !node.initializer ||
+      !ts.isVariableDeclarationList(node.parent) ||
+      !(node.parent.flags & ts.NodeFlags.Const)
+    )
+      return;
+    const value = node.initializer;
+    const alternatives = ts.isConditionalExpression(value)
+      ? [value.whenTrue, value.whenFalse]
+      : [value];
+    const names = alternatives
+      .map((item) => staticString(item))
+      .filter(
+        (name) => name && name.length <= 214 && NPM_PACKAGE_NAME.test(name),
+      );
+    if (names.length) {
+      const key = node.name.text;
+      const previous = choices.get(key) ?? new Set();
+      for (const name of names) if (previous.size < 16) previous.add(name);
+      choices.set(key, previous);
+    }
+  }
+
+  function possiblePackage(node, depth = 0) {
+    if (!node || depth > 32) return;
+    if (ts.isParenthesizedExpression(node))
+      return possiblePackage(node.expression, depth + 1);
+    if (ts.isTemplateExpression(node)) {
+      if (node.head.text.includes("/")) addPrefix(node.head.text);
+      else if (
+        node.head.text === "" &&
+        node.templateSpans[0].literal.text.startsWith("/")
+      )
+        addChoice(node.templateSpans[0].expression);
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.PlusToken
+    ) {
+      if (ts.isStringLiteralLike(node.left)) addPrefix(node.left.text);
+      else if (
+        ts.isIdentifier(node.left) &&
+        ts.isStringLiteralLike(node.right) &&
+        node.right.text.startsWith("/")
+      )
+        addChoice(node.left);
+      else possiblePackage(node.left, depth + 1);
+    }
+  }
+
+  function addPrefix(prefix) {
+    const name = PACKAGE_REFERENCE_PREFIX.exec(prefix)?.[1];
+    if (name && prefix.startsWith(name + "/")) add(name, false);
+  }
+
+  function addChoice(identifier) {
+    if (ts.isIdentifier(identifier))
+      for (const name of choices.get(identifier.text) ?? []) add(name, false);
+  }
+
   function visit(node) {
+    if (ts.isVariableDeclaration(node)) rememberChoices(node);
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "URL" &&
+      node.arguments?.length === 2
+    ) {
+      const [target, base] = node.arguments;
+      if (
+        ts.isStringLiteralLike(target) &&
+        /^\.{1,2}\//.test(target.text) &&
+        ts.isPropertyAccessExpression(base) &&
+        base.name.text === "url" &&
+        ts.isMetaProperty(base.expression) &&
+        base.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+        base.expression.name.text === "meta"
+      )
+        moduleUrls.add(target.text);
+    }
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
@@ -274,7 +359,10 @@ function collectExternalImports(sourceText, fileName) {
             value,
             runtimeImport && ts.isStringLiteralLike(node.arguments[0]),
           );
-        } else recordDynamic(node);
+        } else {
+          possiblePackage(node.arguments[0]);
+          recordDynamic(node);
+        }
       }
     }
     ts.forEachChild(node, visit);
@@ -284,9 +372,135 @@ function collectExternalImports(sourceText, fileName) {
   return {
     imports,
     references,
+    moduleUrls,
     dynamicCount,
     firstDynamic,
     parseIncomplete: sourceFile.parseDiagnostics.length > 0,
+  };
+}
+
+// Discover evidence without importing project modules or evaluating config code.
+async function workspaceEvidence(root, projectFiles, manifest) {
+  const packages = new Map([[".", manifest]]),
+    metadata = new Map();
+  const patterns = [],
+    inherited = new Set(),
+    configData = new Map();
+  const budget = evidenceBudget();
+  let malformed = 0;
+  function addPatterns(dir, values) {
+    for (let pattern of Array.isArray(values) ? values : [values]) {
+      if (
+        typeof pattern !== "string" ||
+        pattern.startsWith("!") ||
+        pattern.length > 200 ||
+        patterns.length >= 128 ||
+        (pattern.match(/\*/g)?.length ?? 0) > 5 ||
+        pattern.split("/").includes("..")
+      )
+        continue;
+      pattern = pattern.replace(/^<rootDir>\//, "");
+      const group = pattern.match(/\{([a-z0-9,]+)\}/i);
+      if (group) {
+        for (const ext of group[1].split(",").slice(0, 12))
+          if (patterns.length < 128)
+            patterns.push(path.posix.join(dir, pattern.replace(group[0], ext)));
+      } else patterns.push(path.posix.join(dir, pattern));
+    }
+  }
+  for (const file of projectFiles) {
+    if (file.split("/").includes(".cleanser-backups")) continue;
+    const name = path.posix.basename(file),
+      dir = path.posix.dirname(file);
+    const nested = name === "package.json" && dir !== ".";
+    const runner =
+      /^(?:(?:jest|vitest|vite)\.config\.[cm]?[jt]s|jest\.config\.json|\.mocharc\.(?:json|ya?ml))$/i.test(
+        name,
+      );
+    const tsconfig = /^(?:ts|js)config(?:\..+)?\.json$/i.test(name);
+    if (!nested && !runner && !tsconfig) continue;
+    const text = await budget.readEvidence(root, file);
+    if (!nested) metadata.set(file, text);
+    if (nested) packages.set(dir, null);
+    if (text === undefined) continue;
+    if (nested) {
+      try {
+        const value = JSON.parse(text);
+        if (isPlainObject(value)) packages.set(dir, value);
+        else malformed++;
+      } catch {
+        malformed++;
+      }
+    } else if (tsconfig) {
+      const parsed = ts.parseConfigFileTextToJson(file, text);
+      if (parsed.error || !isPlainObject(parsed.config)) {
+        malformed++;
+        continue;
+      }
+      const value = parsed.config;
+      configData.set(file, value);
+      for (const ref of [
+        value.extends,
+        ...(Array.isArray(value.references)
+          ? value.references.map((r) => r?.path)
+          : []),
+      ].flat()) {
+        if (typeof ref !== "string") continue;
+        const target = path.posix.join(dir, ref);
+        inherited.add(target);
+        inherited.add(target + ".json");
+        inherited.add(path.posix.join(target, "tsconfig.json"));
+      }
+    } else if (/\.ya?ml$/i.test(name)) {
+      try {
+        addPatterns(dir, YAML.parse(text, { maxAliasCount: 0 })?.spec);
+      } catch {
+        malformed++;
+      }
+    } else {
+      // Literal string lists only. Dynamic runner configuration stays unknown.
+      const tree = ts.createSourceFile(
+        file,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      function inspect(node) {
+        if (
+          ts.isPropertyAssignment(node) &&
+          (["testMatch", "spec"].includes(node.name.text) ||
+            (node.name.text === "include" &&
+              (/vitest/.test(name) ||
+                node.parent.parent?.name?.text === "test")))
+        ) {
+          const init = node.initializer;
+          for (const item of ts.isArrayLiteralExpression(init)
+            ? init.elements
+            : [init])
+            if (ts.isStringLiteralLike(item)) addPatterns(dir, item.text);
+        }
+        ts.forEachChild(node, inspect);
+      }
+      inspect(tree);
+    }
+  }
+  for (const [dir, value] of packages) {
+    addPatterns(dir, value?.jest?.testMatch);
+    addPatterns(dir, value?.mocha?.spec);
+  }
+  function owner(file) {
+    let dir = path.posix.dirname(file);
+    while (dir !== "." && !packages.has(dir)) dir = path.posix.dirname(dir);
+    return dir;
+  }
+  return {
+    packages,
+    owner,
+    patterns,
+    configData,
+    inherited,
+    metadata,
+    incomplete: budget.skipped + malformed,
   };
 }
 
@@ -298,12 +512,55 @@ function containsRecognizedTestCall(sourceText, fileName) {
     true,
   );
   if (sourceFile.parseDiagnostics.length > 0) return true;
+  const aliases = new Set(TEST_CALL_NAMES);
+  for (const statement of sourceFile.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      if (!statement.importClause) return true;
+      const clause = statement.importClause;
+      if (clause.isTypeOnly) continue;
+      if (clause.name) aliases.add(clause.name.text);
+      const names = clause.namedBindings;
+      if (names && ts.isNamespaceImport(names)) aliases.add(names.name.text);
+      if (names && ts.isNamedImports(names))
+        for (const item of names.elements)
+          if (!item.isTypeOnly) aliases.add(item.name.text);
+    }
+    if (ts.isVariableStatement(statement))
+      for (const declaration of statement.declarationList.declarations) {
+        const call = declaration.initializer;
+        if (
+          call &&
+          ts.isCallExpression(call) &&
+          ts.isIdentifier(call.expression) &&
+          call.expression.text === "require"
+        ) {
+          if (ts.isIdentifier(declaration.name))
+            aliases.add(declaration.name.text);
+          else
+            for (const item of declaration.name.elements)
+              if (item.name) aliases.add(item.name.text);
+        }
+        if (
+          call &&
+          ts.isIdentifier(call) &&
+          aliases.has(call.text) &&
+          ts.isIdentifier(declaration.name)
+        )
+          aliases.add(declaration.name.text);
+      }
+  }
   let found = false;
   function visit(node) {
     if (found) return;
     if (ts.isCallExpression(node)) {
       const expression = node.expression;
-      if (ts.isIdentifier(expression) && TEST_CALL_NAMES.has(expression.text)) {
+      // Imported helpers, computed registration and side-effect loads may register tests.
+      if (
+        ts.isElementAccessExpression(expression) ||
+        expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(expression) &&
+          (aliases.has(expression.text) || expression.text === "require"))
+      ) {
         found = true;
         return;
       }
@@ -311,7 +568,7 @@ function containsRecognizedTestCall(sourceText, fileName) {
         ts.isPropertyAccessExpression(expression) &&
         (TEST_CALL_NAMES.has(expression.name.text) ||
           (ts.isIdentifier(expression.expression) &&
-            TEST_CALL_NAMES.has(expression.expression.text)))
+            aliases.has(expression.expression.text)))
       ) {
         found = true;
         return;
@@ -571,6 +828,7 @@ async function addUnusedDependencyCandidates({
   root,
   manifest,
   dependencies,
+  workspace,
   lockfile,
   projectFiles,
   sourceReferences,
@@ -601,7 +859,10 @@ async function addUnusedDependencyCandidates({
   let incompleteCount = incompleteSourceCount;
   let dynamicScripts = 0;
 
-  const nestedManifests = [];
+  const nestedManifests = [...workspace.packages.entries()]
+    .filter(([dir, value]) => dir !== "." && value)
+    .map(([, value]) => value);
+  incompleteCount += workspace.incomplete;
   const configurationFiles = [];
   for (const relative of projectFiles) {
     // Do not treat stored backups as current dependency usage.
@@ -610,28 +871,16 @@ async function addUnusedDependencyCandidates({
     for (const [pattern, names] of IMPLICIT_TOOL_REFERENCES) {
       if (pattern.test(basename)) for (const name of names) used.add(name);
     }
-    if (relative !== manifestRelative && basename === "package.json") {
-      const source = await readEvidence(root, relative);
-      if (source === undefined) continue;
-      try {
-        const value = JSON.parse(source);
-        if (isPlainObject(value)) nestedManifests.push(value);
-        else incompleteCount++;
-      } catch {
-        incompleteCount++;
-      }
-    } else {
-      const scriptFile =
-        /\.(?:sh|bash|zsh|ps1|cmd|bat)$/i.test(basename) ||
-        /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(relative);
-      if (
-        scriptFile ||
-        CONFIGURATION_FILE.test(basename) ||
-        DEPENDENCY_CONFIGURATION_FILE.test(basename) ||
-        /\.(?:vue|svelte|astro|css|scss|sass|less|html|mdx)$/i.test(basename)
-      ) {
-        configurationFiles.push({ relative, scriptFile });
-      }
+    const scriptFile =
+      /\.(?:sh|bash|zsh|ps1|cmd|bat)$/i.test(basename) ||
+      /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(relative);
+    if (
+      scriptFile ||
+      CONFIGURATION_FILE.test(basename) ||
+      DEPENDENCY_CONFIGURATION_FILE.test(basename) ||
+      /\.(?:vue|svelte|astro|css|scss|sass|less|html|mdx)$/i.test(basename)
+    ) {
+      configurationFiles.push({ relative, scriptFile });
     }
   }
 
@@ -712,7 +961,9 @@ async function addUnusedDependencyCandidates({
   }
 
   for (const { relative, scriptFile } of configurationFiles) {
-    const source = await readEvidence(root, relative);
+    const source = workspace.metadata.has(relative)
+      ? workspace.metadata.get(relative)
+      : await readEvidence(root, relative);
     if (source === undefined) continue;
     if (scriptFile) recordScript(source);
     else scanDependencyText(source, configurationReferences, undefined, used);
@@ -753,6 +1004,9 @@ async function addUnusedDependencyCandidates({
 }
 
 async function addPackageFindings({
+  workspace,
+  uncertain,
+  moduleUrls,
   manifest,
   lockfile,
   root,
@@ -809,6 +1063,11 @@ async function addPackageFindings({
     for (const name of evidence.references) {
       if (dependencies.has(name)) sourceReferences.add(name);
     }
+    for (const target of evidence.moduleUrls) {
+      const file = path.posix.join(path.posix.dirname(relative), target);
+      if (!file.startsWith("../")) moduleUrls.add(file);
+    }
+    if (evidence.dynamicCount) uncertain.add(workspace.owner(relative));
     dynamicCount += evidence.dynamicCount;
     if (!firstDynamic && evidence.firstDynamic) {
       firstDynamic = { filePath: relative, ...evidence.firstDynamic };
@@ -879,6 +1138,7 @@ async function addPackageFindings({
   await addUnusedDependencyCandidates({
     root,
     manifest: manifestValue,
+    workspace,
     dependencies,
     lockfile,
     projectFiles,
@@ -956,11 +1216,19 @@ function packageScriptEntrypointValues(scripts) {
     /(?:^|[;&|]\s*)(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s+)*)?(?:node(?:\.exe)?|nodejs|tsx|ts-node|bun(?:\s+run)?|deno\s+run)\s+(?:--[A-Za-z][\w-]*(?:=[^\s;&|]+)?\s+)*(?:"([^"\r\n]+\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts))"|'([^'\r\n]+\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts))'|([^\s"'$*?<>;&|]+\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts)))(?=\s|$)/gi;
   for (const command of Object.values(scripts)) {
     if (typeof command !== "string") continue;
+    // Every script is already a root, so recursive npm run chains terminate
+    // without expansion. Only unwrap literal environment and shell wrappers.
+    const script = command
+      .replace(/^(?:bash|sh|zsh)\s+-c\s+(['"])(.*)\1$/, "$2")
+      .replace(
+        /(^|[;&|]\s*)(?:env|cross-env)\s+(?=[A-Za-z_][A-Za-z0-9_]*=)/g,
+        "$1",
+      );
     const pattern = new RegExp(
       entrypointPattern.source,
       entrypointPattern.flags,
     );
-    for (const match of command.matchAll(pattern)) {
+    for (const match of script.matchAll(pattern)) {
       const entrypoint = match[1] ?? match[2] ?? match[3];
       if (entrypoint) values.push(entrypoint);
     }
@@ -998,6 +1266,8 @@ function packageEntrypointValues(manifest) {
   }
 
   addExportPaths(manifest.exports);
+  if (isPlainObject(manifest.browser)) addExportPaths(manifest.browser);
+  if (JSON.stringify(manifest.exports ?? {}).includes("*")) values.push("*");
   values.push(...packageScriptEntrypointValues(manifest.scripts));
   return [...new Set(values)];
 }
@@ -1042,43 +1312,97 @@ function resolvePackageEntrypoint(value, graphNodes) {
   return candidates.find((candidate) => graphNodes.has(candidate));
 }
 
-async function addUnusedModuleCandidates({ root, manifest, findings }) {
-  const entrypointValues = packageEntrypointValues(manifest);
-  if (entrypointValues.length === 0) return;
-
+async function addUnusedModuleCandidates({
+  root,
+  workspace,
+  findings,
+  testFiles,
+  uncertain,
+  moduleUrls,
+}) {
+  if (findings.some((item) => item.ruleId === "package-source-incomplete"))
+    return;
+  const roots = new Map();
+  for (const [dir, manifest] of workspace.packages) {
+    if (!manifest) continue;
+    if (
+      Object.values(manifest.scripts ?? {}).some(
+        (command) =>
+          typeof command === "string" && /\$|%[a-z_]+%/i.test(command),
+      )
+    )
+      uncertain.add(dir);
+    const values = packageEntrypointValues(manifest);
+    if (values.length) roots.set(dir, values);
+  }
+  if (!roots.size) return;
   const graph = await buildDependencyGraph({
     root,
     config: AUDIT_GRAPH_CONFIG,
   });
-  const graphNodes = new Set(graph.nodes);
-  const entrypoints = entrypointValues.map((value) =>
-    resolvePackageEntrypoint(value, graphNodes),
-  );
-  if (entrypoints.length === 0 || entrypoints.some((item) => !item)) return;
-
-  const reachable = new Set();
-  const pending = [...entrypoints];
-  const adjacency = new Map(graph.nodes.map((node) => [node, []]));
-  for (const edge of graph.edges) {
-    if (edge.targetPath) adjacency.get(edge.sourcePath)?.push(edge.targetPath);
+  const nodes = new Set(graph.nodes),
+    pending = [],
+    eligible = new Set();
+  for (const [dir, values] of roots) {
+    const entrypoints = values.map((value) => {
+      if (path.win32.isAbsolute(value) || value.split(/[\\/]/).includes(".."))
+        return;
+      const resolved = resolvePackageEntrypoint(
+        path.posix.join(dir, value),
+        nodes,
+      );
+      if (resolved && workspace.owner(resolved) === dir) return resolved;
+    });
+    if (entrypoints.every(Boolean)) {
+      eligible.add(dir);
+      for (const entry of entrypoints) pending.push(entry);
+    }
   }
-  while (pending.length > 0) {
+  const tests = new Set(testFiles);
+  const adjacency = new Map();
+  for (const file of graph.nodes) {
+    adjacency.set(file, []);
+    const local = path.posix.relative(workspace.owner(file), file);
+    if (
+      !eligible.has(workspace.owner(file)) ||
+      tests.has(file) ||
+      moduleUrls.has(file) ||
+      /(?:^|\/)(?:__tests__|tests?|specs?|__generated__|generated|dist|build|coverage|out|target|\.next|\.nuxt)(?:\/|$)|\.(?:generated|gen|d|config|setup)\.[cm]?[jt]sx?$/i.test(
+        local,
+      ) ||
+      /^(?:src\/)?(?:(?:pages|routes|api)\/|app\/(?:.*\/)?(?:page|layout|route|error|loading|template|not-found|default)\.|(?:middleware|instrumentation|main|server|index)\.)/i.test(
+        local,
+      )
+    )
+      pending.push(file);
+  }
+  for (const edge of graph.edges) {
+    if (edge.targetPath) adjacency.get(edge.sourcePath).push(edge.targetPath);
+    else uncertain.add(workspace.owner(edge.sourcePath));
+  }
+  const reachable = new Set();
+  while (pending.length) {
     const current = pending.pop();
     if (reachable.has(current)) continue;
     reachable.add(current);
-    pending.push(...(adjacency.get(current) ?? []));
+    for (const next of adjacency.get(current)) pending.push(next);
   }
-
-  const testFilePattern = /(?:^|[./_-])(?:test|spec)(?:[./_-]|$)/i;
   for (const filePath of graph.nodes) {
-    if (reachable.has(filePath) || testFilePattern.test(filePath)) continue;
-    findings.push(
-      finding(
+    if (reachable.has(filePath)) continue;
+    const dir = workspace.owner(filePath);
+    const limited = uncertain.has(dir) || workspace.incomplete > 0;
+    findings.push({
+      ...finding(
         filePath,
         "unused-module-candidate",
-        "No local import path from the declared package entrypoints reaches this module. Dynamic imports, framework conventions, and direct script use may not be detected; review before removal.",
+        "No local import path from the declared package entrypoints reaches this module. Dynamic imports, framework conventions, and direct script use may not be detected; review before removal." +
+          (limited
+            ? " Dynamic or incomplete references reduce confidence."
+            : ""),
       ),
-    );
+      confidence: limited ? "low" : "static",
+      packageRoot: dir,
+    });
   }
 }
 
@@ -1185,73 +1509,146 @@ async function addUnusedAssetCandidates({
 
 async function addOrphanedConfigurationCandidates({
   root,
-  configurationFiles,
+  workspace,
   sourceFiles,
-  manifest,
+  projectFiles,
   findings,
 }) {
-  const rootConfigurationNames = new Set(
-    configurationFiles.filter((filePath) => !filePath.includes("/")),
-  );
-  if (rootConfigurationNames.size === 0) return;
-
-  const sourceExtensions = new Set(
-    sourceFiles.map((filePath) => path.posix.extname(filePath).toLowerCase()),
-  );
-  const hasTypeScriptSources = [".ts", ".tsx", ".mts", ".cts"].some(
-    (extension) => sourceExtensions.has(extension),
-  );
-  const hasJavaScriptSources = [".js", ".jsx", ".mjs", ".cjs"].some(
-    (extension) => sourceExtensions.has(extension),
-  );
-  const scripts = Object.values(manifest?.scripts ?? {})
-    .filter((script) => typeof script === "string")
-    .join("\n");
-  const declaredDependencies = getDependencySections(manifest);
-  const usesTypeScriptTool =
-    /\b(?:tsc|vue-tsc|ts-node|tsx)\b|tsconfig\.json/i.test(scripts) ||
-    ["typescript", "vue-tsc", "ts-node", "tsx"].some((name) =>
-      declaredDependencies.has(name),
-    );
-
-  if (rootConfigurationNames.has("tsconfig.json") && !usesTypeScriptTool) {
-    const config = await readJsonFile(path.join(root, "tsconfig.json"));
-    const referencedProjects = config.value?.references;
-    const coversJavaScript =
-      config.value?.compilerOptions?.allowJs === true ||
-      config.value?.compilerOptions?.checkJs === true;
-    if (
-      !config.error &&
-      config.exists &&
-      !hasTypeScriptSources &&
-      !(coversJavaScript && hasJavaScriptSources) &&
-      (!Array.isArray(referencedProjects) || referencedProjects.length === 0)
-    ) {
-      findings.push(
-        finding(
-          "tsconfig.json",
-          "orphaned-configuration-candidate",
-          "No matching TypeScript sources, declared TypeScript tooling, or project references were found; editor-only, generated, and external-tool usage may still depend on this config.",
-        ),
-      );
-    }
+  if (workspace.incomplete) return;
+  const scripts = [],
+    tools = new Set();
+  for (const value of workspace.packages.values()) {
+    for (const name of getDependencySections(value).keys()) tools.add(name);
+    for (const command of Object.values(value?.scripts ?? {}))
+      if (typeof command === "string") scripts.push(command);
   }
-
-  if (
-    rootConfigurationNames.has("jsconfig.json") &&
-    !hasJavaScriptSources &&
-    !/jsconfig\.json/i.test(scripts)
-  ) {
-    const config = await readJsonFile(path.join(root, "jsconfig.json"));
-    if (!config.error && config.exists) {
-      findings.push(
-        finding(
-          "jsconfig.json",
-          "orphaned-configuration-candidate",
-          "No JavaScript sources or package script references were found; editor-only, generated, and external-tool usage may still depend on this config.",
-        ),
-      );
+  const commands = scripts.join("\n");
+  const configs = [...workspace.configData.keys()];
+  const allConfigs = projectFiles.filter((f) =>
+    /^(?:(?:eslint|babel|webpack|vite|vitest|jest)\.config\.[\w]+|\.(?:eslint|babel)rc(?:\.[\w]+)?)$/i.test(
+      path.posix.basename(f),
+    ),
+  );
+  // A mentioned name, inherited config or shared tool is enough to withhold a finding.
+  const families = [
+    [
+      /^tsconfig(?:\..+)?\.json$/i,
+      ["typescript", "ts-node", "tsx", "vue-tsc"],
+      /\b(?:tsc|vue-tsc|ts-node|tsx)\b/i,
+      /\.[cm]?tsx?$/i,
+    ],
+    [/^jsconfig\.json$/i, [], /jsconfig\.json/i, /\.[cm]?jsx?$/i],
+    [
+      /^(?:eslint\.|\.eslintrc)/i,
+      ["eslint"],
+      /\beslint\b/i,
+      /\.[cm]?[jt]sx?$/i,
+    ],
+    [
+      /^(?:babel\.|\.babelrc)/i,
+      ["@babel/core", "babel-core"],
+      /\bbabel\b/i,
+      /\.[cm]?[jt]sx?$/i,
+    ],
+    [
+      /^(?:vite|vitest|jest|webpack)\./i,
+      ["vite", "vitest", "jest", "webpack"],
+      /\b(?:vite|vitest|jest|webpack)\b/i,
+      /\.[cm]?[jt]sx?$/i,
+    ],
+  ];
+  const sources = sourceFiles.filter(
+    (file) =>
+      !file.split("/").includes(".cleanser-backups") &&
+      !CONFIGURATION_FILE.test(path.posix.basename(file)) &&
+      !DEPENDENCY_CONFIGURATION_FILE.test(path.posix.basename(file)),
+  );
+  const framework = projectFiles.some((file) =>
+    /\.(?:vue|astro|svelte)$|(?:^|\/)(?:angular\.json|next\.config\.|nuxt\.config\.)/i.test(
+      file,
+    ),
+  );
+  if (framework) return;
+  const installed = new Map();
+  for (const file of [...configs, ...allConfigs]) {
+    if (file.split("/").includes(".cleanser-backups")) continue;
+    const name = path.posix.basename(file),
+      dir = path.posix.dirname(file);
+    const family = families.find(([pattern]) => pattern.test(name));
+    if (
+      !family ||
+      workspace.inherited.has(file) ||
+      commands.includes(name) ||
+      family[2].test(commands)
+    )
+      continue;
+    if (/(?:^|[-.])(base|shared|preset)(?:[-.]|$)/i.test(name)) continue;
+    const value = workspace.configData.get(file);
+    if (
+      value?.extends ||
+      value?.references?.length ||
+      value?.files?.length ||
+      value?.include?.length ||
+      value?.compilerOptions?.plugins?.length
+    )
+      continue;
+    const js =
+      value?.compilerOptions?.allowJs === true ||
+      value?.compilerOptions?.checkJs === true;
+    if (
+      sources.some(
+        (f) =>
+          (dir === "." || f.startsWith(dir + "/")) &&
+          (family[3].test(f) || (js && /\.[cm]?jsx?$/i.test(f))),
+      )
+    )
+      continue;
+    if (family[1].some((tool) => tools.has(tool))) continue;
+    let present = false;
+    for (const tool of family[1]) {
+      for (const base of new Set([".", workspace.owner(file)])) {
+        const target = path.posix.join(base, "node_modules", tool);
+        if (!installed.has(target)) {
+          let current = root,
+            exists = true;
+          for (const segment of target.split("/")) {
+            current = path.join(current, segment);
+            const stat = await fs.lstat(current).catch((error) => {
+              if (error.code !== "ENOENT") throw error;
+            });
+            if (!stat) {
+              exists = false;
+              break;
+            }
+            // A link may supply the tool, but its target must never be traversed.
+            if (stat.isSymbolicLink()) break;
+          }
+          installed.set(target, exists);
+        }
+        if (installed.get(target)) present = true;
+      }
     }
+    if (present) continue;
+    // Only consider simple data files. Executable settings may have side effects.
+    if (!value) {
+      if (/\.[cm]?[jt]s$/i.test(name)) continue;
+      const loaded = await readJsonFile(path.join(root, file));
+      if (
+        !isPlainObject(loaded.value) ||
+        loaded.value.extends ||
+        loaded.value.plugins ||
+        loaded.value.overrides ||
+        loaded.value.presets
+      )
+        continue;
+    }
+    findings.push(
+      finding(
+        file,
+        "orphaned-configuration-candidate",
+        "No matching sources, tool installation, script or supported project reference was detected. External and editor-only consumers may still need this configuration.",
+      ),
+    );
   }
 }
 
@@ -1277,7 +1674,7 @@ async function existsAsDirectory(root, name) {
   }
 }
 
-export async function auditProject({ root = process.cwd() } = {}) {
+export async function auditProject({ root = process.cwd(), checkLink } = {}) {
   const absoluteRoot = path.resolve(root);
   const rootStats = await fs.stat(absoluteRoot).catch((error) => {
     throw new Error(
@@ -1294,7 +1691,6 @@ export async function auditProject({ root = process.cwd() } = {}) {
   const markdownFiles = [];
   const sourceFiles = [];
   const testFiles = [];
-  const configurationFiles = [];
   const assets = [];
   const projectFiles = [];
   const assetReferenceFiles = [];
@@ -1416,7 +1812,6 @@ export async function auditProject({ root = process.cwd() } = {}) {
         );
       }
       const isConfigurationFile = CONFIGURATION_FILE.test(entry.name);
-      if (isConfigurationFile) configurationFiles.push(fileRelative);
       if (stats.size > 0 || isConfigurationFile) {
         const digest = await hashFile(absolutePath);
         if (isConfigurationFile) {
@@ -1452,11 +1847,30 @@ export async function auditProject({ root = process.cwd() } = {}) {
     );
   }
 
+  const manifest = await readJsonFile(path.join(absoluteRoot, "package.json"));
+  const workspace = await workspaceEvidence(
+    absoluteRoot,
+    projectFiles,
+    manifest.value,
+  );
+  const uncertain = new Set();
+  const moduleUrls = new Set();
+  for (const file of sourceFiles) {
+    if (
+      !TEST_FILE_PATTERN.test(file) &&
+      workspace.patterns.some((pattern) => matchesPattern(file, pattern))
+    )
+      testFiles.push(file);
+  }
+  const testBudget = evidenceBudget();
   for (const filePath of testFiles) {
     const absolutePath = path.join(absoluteRoot, filePath);
     if (!(await isSafeProjectFile(absoluteRoot, filePath))) continue;
-    const source = await fs.readFile(absolutePath, "utf8");
-    if (!containsRecognizedTestCall(source, absolutePath)) {
+    const source = await testBudget.readEvidence(absoluteRoot, filePath);
+    if (
+      source !== undefined &&
+      !containsRecognizedTestCall(source, absolutePath)
+    ) {
       findings.push(
         finding(
           filePath,
@@ -1467,8 +1881,10 @@ export async function auditProject({ root = process.cwd() } = {}) {
     }
   }
 
-  const manifest = await readJsonFile(path.join(absoluteRoot, "package.json"));
   await addPackageFindings({
+    workspace,
+    uncertain,
+    moduleUrls,
     manifest,
     lockfile: await readJsonFile(path.join(absoluteRoot, "package-lock.json")),
     root: absoluteRoot,
@@ -1478,7 +1894,10 @@ export async function auditProject({ root = process.cwd() } = {}) {
   });
   await addUnusedModuleCandidates({
     root: absoluteRoot,
-    manifest: manifest.value,
+    workspace,
+    uncertain,
+    moduleUrls,
+    testFiles,
     findings,
   });
   await addUnusedAssetCandidates({
@@ -1489,16 +1908,17 @@ export async function auditProject({ root = process.cwd() } = {}) {
     findings,
   });
   await addOrphanedConfigurationCandidates({
+    workspace,
+    projectFiles,
     root: absoluteRoot,
-    configurationFiles,
     sourceFiles,
-    manifest: manifest.value,
     findings,
   });
 
   const documentation = await auditMarkdownDocuments({
     root: absoluteRoot,
     files: markdownFiles,
+    checkLink,
   });
   findings.push(...documentation.findings);
   summary.documentation = documentation.summary;
@@ -1532,17 +1952,19 @@ export async function auditProject({ root = process.cwd() } = {}) {
   }
 
   const gitignorePath = path.join(absoluteRoot, ".gitignore");
-  const ignorePatterns = await fs
-    .readFile(gitignorePath, "utf8")
-    .then((source) =>
-      source
-        .split(/\r?\n/)
-        .filter((line) => line.trim() && !line.trim().startsWith("#")),
-    )
-    .catch((error) => {
-      if (error.code === "ENOENT") return [];
-      throw error;
-    });
+  const ignorePatterns = (await isSafeProjectFile(absoluteRoot, gitignorePath))
+    ? await fs
+        .readFile(gitignorePath, "utf8")
+        .then((source) =>
+          source
+            .split(/\r?\n/)
+            .filter((line) => line.trim() && !line.trim().startsWith("#")),
+        )
+        .catch((error) => {
+          if (error.code === "ENOENT") return [];
+          throw error;
+        })
+    : [];
   for (const directory of REQUIRED_IGNORE_ENTRIES) {
     if (
       (await existsAsDirectory(absoluteRoot, directory)) &&

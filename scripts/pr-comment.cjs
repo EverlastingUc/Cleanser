@@ -52,14 +52,21 @@ async function upsertCleanserPullRequestComment({
   if (!Array.isArray(comments)) {
     throw new TypeError("GitHub returned an invalid issue-comment collection.");
   }
-  const existing = comments.find(
+  const matching = comments.filter(
     (comment) =>
       comment.user?.login === BOT_LOGIN &&
       typeof comment.body === "string" &&
-      comment.body.includes(COMMENT_MARKER),
+      comment.body.startsWith(COMMENT_MARKER + "\n"),
   );
 
+  if (matching.length > 1)
+    throw new Error(
+      "Multiple bot-owned Cleanser reports. Resolve duplicates before publishing.",
+    );
+  const [existing] = matching;
   if (existing) {
+    if (existing.body === body)
+      return { commentId: existing.id, updated: false, unchanged: true };
     await github.rest.issues.updateComment({
       owner,
       repo,

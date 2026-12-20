@@ -54,3 +54,111 @@ test("destructured var bindings use their function scope and let bindings remain
   assert.equal(scope("value").kind, "function");
   assert.equal(scope("local").kind, "block");
 });
+
+async function symbolsFixture(t, files) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cl-call-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const [file, source] of Object.entries(files))
+    await fs.writeFile(path.join(root, file), source);
+  return { root, config };
+}
+
+test("project call graph shares cross-file, method, alias, recursive and unknown targets with Mermaid", async (t) => {
+  const { renderProjectCallGraph } = await import("../src/symbols.js");
+  const options = await symbolsFixture(t, {
+    "a.ts":
+      "export function repeat(){ repeat(); } export class Worker { run(){ repeat(); } }",
+    "b.ts": `import * as api from "./a.js";
+ const {repeat: again} = api;
+ const alias = again;
+ function one(){ two(); again(); alias(); new api.Worker().run(); }
+ function two(){ one(); one(); }
+ function dynamic(f:any){f(); api[f]();}
+ one();`,
+  });
+  const result = await projectSymbols(options);
+  const graph = renderProjectCallGraph(result);
+  const id = (name) => result.symbols.find((s) => s.name === name).id;
+  const targets = (name) =>
+    result.calls
+      .filter((c) => c.from === id(name))
+      .map((c) => result.symbols[c.to]?.name ?? null);
+  assert.deepEqual(targets("repeat"), ["repeat"]);
+  assert.deepEqual(targets("one"), [
+    "two",
+    "repeat",
+    "repeat",
+    "run",
+    "Worker",
+  ]);
+  assert.deepEqual(targets("run"), ["repeat"]);
+  assert.deepEqual(targets("dynamic"), [null, null]);
+  assert.deepEqual(targets("two"), ["one", "one"]);
+  assert.equal(
+    graph.split(`function${id("two")} --> function${id("one")}`).length,
+    2,
+  );
+  assert.ok(graph.includes(`function${id("one")} --> function${id("repeat")}`));
+  assert.ok(graph.includes("-.-> unknown"));
+  assert.equal(renderProjectCallGraph(await projectSymbols(options)), graph);
+  for (const key of [
+    "files",
+    "bytes",
+    "symbols",
+    "calls",
+    "references",
+    "scopes",
+  ]) {
+    await assert.rejects(
+      projectSymbols({ ...options, limits: { [key]: 1 } }),
+      new RegExp("limit exceeded: " + key),
+    );
+  }
+  await assert.rejects(
+    projectSymbols({ ...options, limits: { symbols: NaN } }),
+    /Invalid symbol limit/,
+  );
+});
+
+test("symbol lifetimes distinguish module and global environments, catch and loop bindings, writes, closures and escapes", async (t) => {
+  const options = await symbolsFixture(t, {
+    "global.js": "var globalValue = 1;",
+    "module.ts": `export function outer({start}:{start:number}){
+  let value = start;
+  let later;
+  later = 3;
+  try { for(let i=0;i<3;i++){value+=i;} } catch(error){ const message=error; }
+  {let value=9; value++;}
+  function inner(){return value;}
+  return inner;
+}`,
+  });
+  const { scopes, symbols } = await projectSymbols(options);
+  const find = (name) => symbols.find((s) => s.name === name);
+  assert.deepEqual(
+    scopes.filter((s) => s.kind === "file").map((s) => s.environment),
+    ["global", "module"],
+  );
+  assert.equal(find("globalValue").hoisted, true);
+  assert.equal(scopes[find("error").scope].kind, "catch");
+  assert.equal(scopes[find("i").scope].loop, true);
+  assert.equal(find("later").initialization, null);
+  assert.deepEqual(
+    find("later").assignments.map((a) => a.line),
+    [4],
+  );
+  assert.equal(find("start").initialization.line, 1);
+  const [outer, shadow] = symbols.filter((s) => s.name === "value");
+  assert.equal(outer.initialization.line, 2);
+  assert.equal(outer.lastReference.line, 7);
+  assert.equal(outer.captured, true);
+  assert.equal(outer.possibleEscape, true);
+  assert.equal(shadow.captured, false);
+  assert.deepEqual(
+    outer.assignments.map((a) => a.line),
+    [5],
+  );
+  assert.equal(outer.references[0].access, "read-write");
+  assert.equal(shadow.lastReference.line, 6);
+  assert.equal(shadow.possibleEscape, false);
+});

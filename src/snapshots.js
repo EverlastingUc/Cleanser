@@ -75,18 +75,8 @@ async function readExistingSnapshot(snapshotPath) {
   }
 }
 
-async function runFormatSnapshotOperation({
-  config,
-  root = process.cwd(),
-  update = false,
-} = {}) {
-  if (typeof update !== "boolean") {
-    throw new TypeError("Snapshot update must be a boolean.");
-  }
-  const absoluteRoot = path.resolve(root);
-  const snapshotPath = path.join(absoluteRoot, SNAPSHOT_FILE);
-  const existing = await readExistingSnapshot(snapshotPath);
-  const actualFiles = {};
+export async function formattedDigests(absoluteRoot, config, sources) {
+  const actualFiles = Object.create(null);
   for (const absolutePath of await collectProjectFiles(absoluteRoot, config)) {
     const filePath = path
       .relative(absoluteRoot, absolutePath)
@@ -96,6 +86,7 @@ async function runFormatSnapshotOperation({
       throw new Error(`Unsafe source path: ${filePath}`);
     }
     const source = await readCachedText(absolutePath);
+    sources?.set(absolutePath, source);
     const fileConfig = resolveFileConfig(config, filePath);
     const formatted = await formatSource(source, absolutePath, fileConfig);
     if (source !== formatted) {
@@ -118,6 +109,21 @@ async function runFormatSnapshotOperation({
       compareText(left, right),
     ),
   );
+  return sortedFiles;
+}
+
+async function runFormatSnapshotOperation({
+  config,
+  root = process.cwd(),
+  update = false,
+} = {}) {
+  if (typeof update !== "boolean") {
+    throw new TypeError("Snapshot update must be a boolean.");
+  }
+  const absoluteRoot = path.resolve(root);
+  const snapshotPath = path.join(absoluteRoot, SNAPSHOT_FILE);
+  const existing = await readExistingSnapshot(snapshotPath);
+  const sortedFiles = await formattedDigests(absoluteRoot, config);
   const snapshot = {
     format: SNAPSHOT_FORMAT,
     version: SNAPSHOT_VERSION,

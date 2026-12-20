@@ -449,3 +449,20 @@ test("accepts explicit aggressive mode and rejects unknown modes", async () => {
     await assert.rejects(loadConfig(root), /safe.*aggressive/);
   });
 });
+
+test("duplicate comparison size is a bounded integer", async () => {
+  await withConfig(
+    "cleanser:\n  analysis:\n    duplicate_min_statements: 8\n",
+    async (root) =>
+      assert.equal(
+        (await loadConfig(root)).analysis.duplicate_min_statements,
+        8,
+      ),
+  );
+  for (const value of ["3", "5.5", "65", "null"])
+    await withConfig(
+      "cleanser:\n  analysis:\n    duplicate_min_statements: " + value + "\n",
+      async (root) =>
+        assert.rejects(loadConfig(root), /duplicate_min_statements/),
+    );
+});

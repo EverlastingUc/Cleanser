@@ -204,8 +204,8 @@
       "id": 29,
       "name": "Duplicate code detection",
       "category": "Code Quality Detection",
-      "status": "Partial",
-      "notes": "AST fingerprints detect exact and alpha-renamed function-body duplicates within and across project files. An opt-in, bounded statement-similarity heuristic also reports near duplicates; it can omit matches and does not prove equivalence."
+      "status": "Implemented",
+      "notes": "Bounded structural comparison detects duplicate and renamed JS/TS functions across files. Configurable minimum size, generated-code exclusions, overlapping match suppression and opt-in near matches are tested. Findings never trigger extraction."
     },
     {
       "id": 30,
@@ -708,8 +708,8 @@
       "id": 101,
       "name": "Function relationship mapping",
       "category": "Code Structure Analysis",
-      "status": "Partial",
-      "notes": "The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls."
+      "status": "Implemented",
+      "notes": "The symbols JSON and Mermaid call graph share bounded static JS/TS resolution across included modules. Imported aliases, destructured functions, class methods and recursive calls resolve to deterministic nodes. Dynamic or external targets can remain unknown."
     },
     {
       "id": 102,
@@ -736,8 +736,8 @@
       "id": 105,
       "name": "Call graph generation",
       "category": "Code Structure Analysis",
-      "status": "Partial",
-      "notes": "The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls."
+      "status": "Implemented",
+      "notes": "The symbols JSON and Mermaid call graph share bounded static JS/TS resolution across included modules. Imported aliases, destructured functions, class methods and recursive calls resolve to deterministic nodes. Dynamic or external targets can remain unknown."
     },
     {
       "id": 106,
@@ -757,15 +757,15 @@
       "id": 108,
       "name": "Variable scope analysis",
       "category": "Code Structure Analysis",
-      "status": "Partial",
-      "notes": "The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage."
+      "status": "Implemented",
+      "notes": "Compiler symbols distinguish module and script environments, hoisted and block bindings, parameters, destructuring, closures, loops and catch scopes. Reports include initialization, assignments, last lexical use and possible escapes. Runtime lifetimes are not inferred."
     },
     {
       "id": 109,
       "name": "Variable lifetime analysis",
       "category": "Code Structure Analysis",
-      "status": "Partial",
-      "notes": "The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage."
+      "status": "Implemented",
+      "notes": "Compiler symbols distinguish module and script environments, hoisted and block bindings, parameters, destructuring, closures, loops and catch scopes. Reports include initialization, assignments, last lexical use and possible escapes. Runtime lifetimes are not inferred."
     },
     {
       "id": 110,
@@ -792,8 +792,8 @@
       "id": 113,
       "name": "Unused file detection",
       "category": "Project Cleanup",
-      "status": "Partial",
-      "notes": "Audit reports JavaScript/TypeScript modules unreachable from resolvable package metadata entrypoints and supported direct package-script commands (node, nodejs, tsx, ts-node, bun, deno run). Shell wrappers, npm-script recursion, dynamic commands, framework conventions, and non-JS assets are not inferred, so findings remain informational candidates only."
+      "status": "Implemented",
+      "notes": "Audit traces static module imports from package metadata and script roots in nested packages, protects conventional test, framework and generated paths and marks uncertain findings for manual review. Unsupported package roots suppress candidates."
     },
     {
       "id": 114,
@@ -813,8 +813,8 @@
       "id": 116,
       "name": "Orphaned configuration detection",
       "category": "Project Cleanup",
-      "status": "Partial",
-      "notes": "Read-only audit reports root tsconfig.json or jsconfig.json as informational candidates only when matching sources, recognized TypeScript tools, and (for TypeScript) project references are absent. Editor-only, generated, and external-tool usage cannot be inferred."
+      "status": "Implemented",
+      "notes": "Read-only configuration review considers matching sources, nested scripts, installed and declared tools, inherited TypeScript settings, references and framework markers. Shared and dynamic configurations can suppress findings."
     },
     {
       "id": 117,
@@ -848,8 +848,8 @@
       "id": 121,
       "name": "Unused test file detection",
       "category": "Project Cleanup",
-      "status": "Partial",
-      "notes": "The read-only audit reports JS/TS files named *.test.*, *.spec.*, or under __tests__ when no common test or suite call is present. Dynamic test registration and other language runners are not detected."
+      "status": "Implemented",
+      "notes": "Audit checks JS/TS test conventions and literal Node, Jest, Mocha and Vitest discovery settings. It protects suites, imported helpers, aliases and possible dynamic registration. The result is an informational candidate only."
     },
     {
       "id": 122,
@@ -953,8 +953,8 @@
       "id": 136,
       "name": "Documentation link validation",
       "category": "Documentation and Comment Analysis",
-      "status": "Partial",
-      "notes": "Local Markdown inline and reference links (including images and unused reference definitions) are checked offline, with escaped delimiters, percent-encoded paths and fragments, and project-boundary checks. Remote URLs are not requested or validated; heading anchors use the existing scanned Markdown heading model."
+      "status": "Implemented",
+      "notes": "Offline Markdown validation covers inline, image and reference links, duplicate heading slugs, HTML anchors, escaped paths, invalid fragments and symlink boundaries. One exact public HTTPS link may be checked explicitly with a timeout and zero redirects."
     },
     {
       "id": 137,
@@ -1135,8 +1135,8 @@
       "id": 162,
       "name": "Regression test execution",
       "category": "Testing and Verification",
-      "status": "Partial",
-      "notes": "Regression cases run with npm test, but no separate baseline or historical snapshot regression runner is provided."
+      "status": "Implemented",
+      "notes": "Named immutable regression baselines compare formatted digests and diagnostic signatures. Explicit creation, CI exit codes and JSON differences are tested with temporary fixtures. The runner does not execute project scripts."
     },
     {
       "id": 163,
@@ -2059,8 +2059,8 @@
       "id": 294,
       "name": "GitHub Actions",
       "category": "GitHub and CI/CD",
-      "status": "Partial",
-      "notes": "This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included."
+      "status": "Implemented",
+      "notes": "The read-only consumer action validates project directories, installs locked runtime dependencies with lifecycle scripts disabled, supports optional npm download caching and verification, and gates reporting and publishing behind explicit inputs."
     },
     {
       "id": 295,
@@ -2080,8 +2080,8 @@
       "id": 297,
       "name": "Pull request reports",
       "category": "GitHub and CI/CD",
-      "status": "Partial",
-      "notes": "pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write."
+      "status": "Implemented",
+      "notes": "Reports resolve one Git base commit and scope changed paths, findings and severity summaries to the selected project. Deterministic JSON and Markdown share data. The opt-in publisher preserves identical reports and rejects conflicting managed comments."
     },
     {
       "id": 298,
@@ -2122,8 +2122,8 @@
       "id": 303,
       "name": "Automatic issue reporting",
       "category": "GitHub and CI/CD",
-      "status": "Partial",
-      "notes": "The consumer action can opt into a bot-managed aggregate issue on default-branch pushes. Lifecycle and redaction are tested against a mock GitHub client. Live publication remains unverified."
+      "status": "Implemented",
+      "notes": "Opt-in aggregate issue synchronization covers creation, updates, deduplication, resolution, redaction, permission failures and rate limits. Publication is tested with mock clients only."
     },
     {
       "id": 304,
@@ -2185,8 +2185,8 @@
       "id": 312,
       "name": "Streaming output",
       "category": "Performance and Scalability",
-      "status": "Partial",
-      "notes": "The CLI emits analysis as backpressure-aware NDJSON after collecting and sorting findings. Project analysis still buffers results."
+      "status": "Implemented",
+      "notes": "NDJSON emits findings per file after compiler and graph indexing. It waits for each write, checks per-file and record limits, reports interrupted output and emits a terminal summary or error to stderr. Trusted plugin results follow built-in analysis."
     },
     {
       "id": 313,
@@ -2360,8 +2360,8 @@
       "id": 337,
       "name": "Interactive playground",
       "category": "Reporting, Extensibility and Community",
-      "status": "Partial",
-      "notes": "The playground command serves a loopback-only in-memory formatter for JavaScript, TypeScript, JSX, JSON, CSS, HTML, YAML, and Markdown with a 1 MB request limit; it is not deployed as a public site."
+      "status": "Implemented",
+      "notes": "The offline loopback playground offers in-memory editing, language and formatting selection, verified previews, diffs, syntax feedback, accessible status, reset controls and request limits. Public hosting is intentionally excluded."
     },
     {
       "id": 338,

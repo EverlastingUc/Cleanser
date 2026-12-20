@@ -860,3 +860,171 @@ test("installed manifest symlinks cannot supply executable aliases", async () =>
     );
   });
 });
+
+test("module candidates respect package boundaries, recursive scripts, framework roots and uncertainty", async () => {
+  await withProject(async (root) => {
+    await fixtureFiles(root, {
+      "package.json": {
+        main: "start.js",
+        browser: { "./start.js": "./web.js" },
+        scripts: {
+          a: "npm run b",
+          b: "npm run a && node task.js",
+          run: "sh -c 'node helper.js'",
+          dev: "env FOO=1 node service.js",
+        },
+      },
+      "start.js": "import(name);",
+      "web.js": "export {};",
+      "helper.js": "",
+      "service.js": "",
+      "task.js": "",
+      "app/shop/page.ts": 'import "../../render.js"',
+      "render.js": "",
+      "generated/model.js": "",
+      "root-orphan.js": "",
+      "packages/one/package.json": {
+        exports: { ".": { import: "./index.js" } },
+        bin: { test: "./cli.js" },
+      },
+      "packages/one/index.js": 'export * from "./dep.js";',
+      "packages/one/cli.js": "",
+      "packages/one/dep.js": "",
+      "packages/one/unreferenced.js": "",
+      "packages/broken/package.json": { main: "absent.js" },
+      "packages/broken/static.js": "",
+      "packages/other/package.json": {},
+      "packages/other/unknown.js": "",
+      "packages/one/dist/cache.js": "",
+    });
+    const candidates = (await auditProject({ root })).findings.filter(
+      (f) => f.ruleId === "unused-module-candidate",
+    );
+    assert.deepEqual(
+      candidates.map((f) => [f.filePath, f.packageRoot, f.confidence]),
+      [
+        ["packages/one/unreferenced.js", "packages/one", "static"],
+        ["root-orphan.js", ".", "low"],
+      ],
+    );
+    assert.ok(candidates.every((f) => f.severity === "info"));
+  });
+});
+
+test("test discovery respects static runner settings, imported helpers and possible dynamic registration", async () => {
+  await withProject(async (root) => {
+    await fixtureFiles(root, {
+      "package.json": { jest: { testMatch: ["<rootDir>/integration/*.js"] } },
+      "integration/empty.js": "// no tests",
+      "vitest.config.ts":
+        'export default {test:{include:["fixtures/*.{js,ts}"]}};',
+      "fixtures/empty.ts": "export {};",
+      ".mocharc.json": { spec: ["checks/*.js"] },
+      "checks/empty.js": "",
+      "test/unit.js": 'const {it:run}=require("mocha"); run("test",()=>{});',
+      "test/empty.js": "// only a comment",
+      "one.spec.ts":
+        'import {test as check} from "vitest"; check.each([1])("case",()=>{});',
+      "two.test.ts": 'import {register} from "./helper"; register();',
+      "three.spec.ts": 'import "./setup.js";',
+      "four.test.ts":
+        'import {it as check} from "@jest/globals"; check.only("test",()=>{});',
+      "five.spec.ts": 'runner[name]("test", run);',
+      "test-alias.js": 'import runner from "node:test"; runner("test",()=>{});',
+    });
+    const candidates = (await auditProject({ root })).findings.filter(
+      (f) => f.ruleId === "test-file-without-tests",
+    );
+    assert.deepEqual(
+      candidates.map((f) => f.filePath),
+      [
+        "checks/empty.js",
+        "fixtures/empty.ts",
+        "integration/empty.js",
+        "test/empty.js",
+      ],
+    );
+  });
+});
+
+test("nested orphan checks protect shared, inherited, referenced, installed and framework configurations", async () => {
+  await withProject(async (root) => {
+    await fixtureFiles(root, {
+      "tsconfig.json": { references: [{ path: "./lib" }] },
+      "lib/tsconfig.json": {},
+      "tsconfig.base.json": {},
+      "custom/tsconfig.json": {},
+      "app/tsconfig.json": { extends: "../custom/tsconfig.json" },
+      "dead/tsconfig.json": {},
+      "dead/.eslintrc.json": {},
+      "dead/.babelrc": {},
+      "installed/tsconfig.json": {},
+      "installed/package.json": {},
+      "installed/node_modules/typescript/package.json": {},
+      "nested/package.json": {
+        scripts: { start: "command --config jsconfig.json" },
+      },
+      "nested/jsconfig.json": {},
+    });
+    const candidates = async () =>
+      (await auditProject({ root })).findings
+        .filter((f) => f.ruleId === "orphaned-configuration-candidate")
+        .map((f) => f.filePath);
+    assert.deepEqual(await candidates(), [
+      "dead/.babelrc",
+      "dead/.eslintrc.json",
+      "dead/tsconfig.json",
+    ]);
+    await fixtureFiles(root, {
+      "dead/component.vue": "<template>hello</template>",
+    });
+    assert.deepEqual(await candidates(), []);
+  });
+});
+
+test("dynamic package subpaths and module-relative worker URLs protect review candidates", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        main: "main.js",
+        dependencies: {
+          one: "1",
+          "@tools/two": "1",
+          three: "1",
+          four: "1",
+          unused: "1",
+        },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "main.js"),
+      [
+        'const pkg = flag ? "one" : "@tools/two";',
+        'require.resolve(pkg + "/out/" + language + ".wasm");',
+        "import(`three/${name}`);",
+        'const alt = "four"; require(`${alt}/dist/${name}`);',
+        'require("unused" + suffix);',
+        'require("not-declared/" + name);',
+        'new Worker(new URL("./worker.js", import.meta.url));',
+        'new URL("./orphan.js", "https://example.invalid/");',
+      ].join("\n"),
+    );
+    await fs.writeFile(path.join(root, "worker.js"), 'import "./helper.js";');
+    for (const name of ["helper.js", "orphan.js"])
+      await fs.writeFile(path.join(root, name), "export {};");
+    const { findings } = await auditProject({ root });
+    const byRule = (rule) => findings.filter((row) => row.ruleId === rule);
+    assert.equal(byRule("unused-dependency").length, 1);
+    assert.match(byRule("unused-dependency")[0].message, /"unused"/);
+    assert.match(
+      byRule("dynamic-dependency-reference")[0].message,
+      /5 non-literal/,
+    );
+    assert.equal(byRule("missing-dependency").length, 0);
+    assert.deepEqual(
+      byRule("unused-module-candidate").map((f) => f.filePath),
+      ["orphan.js"],
+    );
+  });
+});

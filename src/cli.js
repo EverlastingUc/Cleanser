@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { replayRun, verifyHistory } from "./run-recovery.js";
 import fs from "node:fs/promises";
-import { once } from "node:events";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
@@ -40,11 +39,7 @@ import { startWatcher } from "./watcher.js";
 import { setFileApproval, listFileApprovals } from "./approvals.js";
 import { approvalStatus, normalizeApprovalPath } from "./approval-policy.js";
 import { typecheckProject } from "./typecheck.js";
-import {
-  reportProjectMetrics,
-  renderCallGraph,
-  renderControlFlowGraphs,
-} from "./metrics.js";
+import { reportProjectMetrics, renderControlFlowGraphs } from "./metrics.js";
 import { reportCleanupScore } from "./score.js";
 import { verifyDeterministicFormatting } from "./verification.js";
 import { runFormatSnapshot } from "./snapshots.js";
@@ -297,6 +292,12 @@ Prints each rule ID, severity, and description.
     return;
   }
 
+  if (command === "regression") {
+    console.log(
+      "Usage: cleanser regression [--baseline=NAME] [--create] [--format=json]\nCompare formatted output and diagnostics. --create records a new immutable baseline.",
+    );
+    return;
+  }
   if (command === "snapshot") {
     console.log(
       [
@@ -431,7 +432,7 @@ Prints each rule ID, severity, and description.
         `Cleanser ${VERSION} — inspect project files, npm dependencies, and cleanup candidates.`,
         "",
         "Usage:",
-        "  cleanser audit [--format=json]",
+        "  cleanser audit [--format=json] [--check-link=HTTPS_URL]",
         "",
         "Read-only scan for empty, temporary, backup, log, build, and duplicate configuration files.",
       ].join("\n"),
@@ -546,6 +547,7 @@ Usage:
   cleanser trends     Compare latest scores or save a sample with --record
   cleanser score      Report a read-only formatting and analysis score
   cleanser verify     Verify deterministic formatter output (read-only)
+  cleanser regression Compare formatted output and diagnostics with a named baseline
   cleanser snapshot   Check or update formatted output snapshots
   cleanser hooks      Install or remove Git formatting checks
   cleanser ci         Generate a GitLab or Bitbucket CI starter
@@ -639,6 +641,42 @@ function parseArguments(args) {
     )
       throw new Error("Expected cleanser api-docs");
     return { command: "api-docs", help: !!options.length };
+  }
+  if (
+    inputCommand === "audit" &&
+    options.some((o) => o.startsWith("--check-link="))
+  ) {
+    const urls = options.filter((o) => o.startsWith("--check-link="));
+    if (
+      urls.length !== 1 ||
+      options.length > 2 ||
+      options.some((o) => o !== urls[0] && o !== "--format=json")
+    )
+      throw new Error("Select one HTTPS documentation link.");
+    return {
+      command: "audit",
+      checkLink: urls[0].slice("--check-link=".length),
+      json: options.includes("--format=json"),
+    };
+  }
+  if (inputCommand === "regression") {
+    if (options.length === 1 && ["--help", "-h"].includes(options[0]))
+      return { command: inputCommand, help: true };
+    const names = options.filter((o) => o.startsWith("--baseline="));
+    if (
+      names.length > 1 ||
+      new Set(options).size !== options.length ||
+      options.some((o) => !["--format=json", "--create", ...names].includes(o))
+    )
+      throw new Error(
+        "Expected cleanser regression [--baseline=NAME] [--create] [--format=json]",
+      );
+    return {
+      command: inputCommand,
+      baseline: names[0]?.slice(11),
+      create: options.includes("--create"),
+      json: options.includes("--format=json"),
+    };
   }
   if (inputCommand === "symbols") {
     if (
@@ -1522,11 +1560,15 @@ async function run() {
     return;
   }
   if (command === "audit") {
-    const result = await auditProject();
+    const result = await auditProject({ checkLink: parsed.checkLink });
     if (parsed.json) {
       console.log(JSON.stringify(result, null, 2));
       return;
     }
+    if (parsed.checkLink)
+      console.log(
+        "Selected HTTPS link: " + result.summary.documentation.remoteLinkStatus,
+      );
     for (const item of result.findings) {
       console.log(`${item.filePath} ${item.ruleId} ${item.message}`);
     }
@@ -1640,6 +1682,30 @@ async function run() {
       result.summary.errors > 0 ||
       (result.summary.compilerMismatches ?? 0) > 0
     ) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === "regression") {
+    const { runRegression } = await import("./regression.js");
+    try {
+      const result = await runRegression({
+        config: await loadConfig(),
+        baseline: parsed.baseline,
+        create: parsed.create,
+      });
+      if (parsed.json) console.log(JSON.stringify(result, null, 2));
+      else {
+        console.log(
+          `Regression ${result.baseline} ${result.status} (${result.files} files)`,
+        );
+        for (const change of result.differences)
+          console.log(`${change.status}  ${change.filePath}`);
+      }
+      if (!["matched", "created"].includes(result.status)) process.exitCode = 1;
+    } catch (error) {
+      if (!parsed.json) throw error;
+      console.log(JSON.stringify({ status: "error", message: error.message }));
       process.exitCode = 1;
     }
     return;
@@ -1780,8 +1846,9 @@ async function run() {
   if (command === "graph") {
     const config = await loadConfig();
     if (parsed.format === "callgraph") {
-      const metrics = await reportProjectMetrics({ config });
-      console.log(renderCallGraph(metrics));
+      const { projectSymbols, renderProjectCallGraph } =
+        await import("./symbols.js");
+      console.log(renderProjectCallGraph(await projectSymbols({ config })));
     } else if (parsed.format === "cfg") {
       const metrics = await reportProjectMetrics({ config });
       console.log(renderControlFlowGraphs(metrics));
@@ -2088,6 +2155,30 @@ async function run() {
     const changedFiles = parsed.changedOnly
       ? await listChangedFiles({ root: process.cwd() })
       : undefined;
+    if (parsed.format === "ndjson") {
+      const { streamAnalysis } = await import("./analysis-stream.js");
+      try {
+        const summary = await streamAnalysis({
+          config,
+          changedFiles,
+          plugin: parsed.plugin,
+        });
+        console.error(JSON.stringify({ type: "summary", ...summary }));
+        if (summary.warning || summary.error) process.exitCode = 1;
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            type: "error",
+            message:
+              error.code === "EPIPE"
+                ? "Output closed before completion."
+                : error.message,
+          }),
+        );
+        process.exitCode = 1;
+      }
+      return;
+    }
     const allFindings = await analyzeProject({ config, changedFiles });
     if (parsed.plugin) {
       const { pluginFindings } = await import("./extensions.js");
@@ -2116,11 +2207,7 @@ async function run() {
       ? "json"
       : (parsed.format ??
         (command === "report" || command === "security" ? "markdown" : "text"));
-    if (format === "ndjson") {
-      for (const finding of findings)
-        if (!process.stdout.write(JSON.stringify(finding) + "\n"))
-          await once(process.stdout, "drain");
-    } else if (format === "text") {
+    if (format === "text") {
       for (const finding of findings) {
         console.log(
           `${finding.filePath}:${finding.line}:${finding.column} ${finding.severity} ${finding.ruleId} ${finding.message}`,

@@ -48,6 +48,7 @@ jobs:
         with:
           node-version: 22
           project-directory: .
+          cache-npm: "true"
 
   coverage:
     needs: test

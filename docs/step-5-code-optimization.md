@@ -24,3 +24,9 @@ Quick fixes are opt-in editor actions or explicitly approved CLI refactorings. A
 ## Verification
 
 Feature-level fixtures are linked from `FEATURE-VERIFICATION.json`. The analyzer and CLI test suites exercise supported suggestions and guarded fixes. Consult the repository Actions history for results on a specific revision.
+
+## Duplicate function review
+
+Set `cleanser.analysis.duplicate_min_statements` to an integer from 4 to 64. The default of 4 excludes empty statements. Structural comparison normalizes local bindings, retains external identities, literal values and property names, and suppresses nested findings covered by a matching outer function. Generated directories, generated or minified suffixes, generated headers, malformed files and bodies over one million UTF-16 code units are skipped. The scan stops above 20,000 eligible bodies or 32 million combined code units.
+
+Near matches require explicitly enabling `near-duplicate-code`. Up to 2,000 functions of 5 to 64 statements are indexed, with at most 32 postings per statement and 64 candidates per comparison. Four shared statements and at least 80 percent overlap are required. Similarity can miss cases and does not establish equivalent effects. Both rules are review-only.

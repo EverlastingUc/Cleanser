@@ -81,7 +81,7 @@ jobs:
           publish-pr-comment: "true"
 ```
 
-Cleanser fetches the pull request's base commit and runs `pr-report --base=...`. It creates one `github-actions[bot]` comment, then updates that same comment on later runs instead of posting duplicates. The report is read-only; it does not modify project files. Comments larger than 60,000 characters are rejected rather than truncated.
+When publishing is enabled, Cleanser fetches missing history for shallow checkouts, resolves the base to a single commit and runs `pr-report --base=...`. It creates one `github-actions[bot]` comment, then updates that same comment on later runs instead of posting duplicates. The report is read-only; it does not modify project files. Comments larger than 60,000 characters are rejected rather than truncated.
 
 This option only supports `pull_request` events. Fork pull-request workflows normally receive a read-only `GITHUB_TOKEN`, so they cannot publish comments without a separate trusted permission arrangement. Do not switch to `pull_request_target` just to grant write access while executing untrusted pull-request code.
 
@@ -91,6 +91,9 @@ This option only supports `pull_request` events. Fork pull-request workflows nor
 | -------------------- | ---------- | ------------------------------------------------------------------------- |
 | `node-version`       | `22`       | Node.js version used to run Cleanser.                                     |
 | `project-directory`  | `.`        | Project directory relative to the GitHub workspace. Useful for monorepos. |
+| `cache-npm`          | `false`    | Cache npm downloads for the action lockfile.                              |
+| `verify-formatting`  | `false`    | Verify deterministic output after checking formatting.                    |
+| `publish-issue`      | `false`    | Maintain a bot-owned aggregate issue on default-branch pushes.            |
 | `upload-sarif`       | `false`    | Upload SARIF results to GitHub code scanning.                             |
 | `fail-on-findings`   | `false`    | Fail after reporting when analyzer findings exist.                        |
 | `sarif-category`     | `cleanser` | Category assigned to this analysis.                                       |
@@ -104,8 +107,12 @@ This option only supports `pull_request` events. Fork pull-request workflows nor
 
 For a monorepo, set `project-directory` to the package or application directory containing the Cleanser configuration and source files.
 
-The action does not run cleanup writes or cache installed dependencies. For reproducible workflows, replace the moving `@main` reference with a reviewed immutable commit SHA.
+The action rejects absolute paths, traversal and symlinked project directories before installing runtime dependencies. It uses npm ci with lifecycle scripts disabled. Optional caching stores npm downloads keyed by the action lockfile. Each run still installs dependencies and runs a read-only check. Set `verify-formatting` to also run the formatter verification command. For reproducible workflows, replace the moving `@main` reference with a reviewed immutable commit SHA.
 
 ## Aggregate issue reporting
 
 The optional `publish-issue` input defaults to `"false"`. Enable it only in a trusted default-branch push workflow with `contents: read` and `issues: write`. Run one such publisher per repository and serialize runs with workflow concurrency. After formatting succeeds, the action counts SARIF errors, warnings and notes, then creates or updates a single marked issue owned by github-actions[bot]. A clean analysis closes that issue. Identical counts cause no update. No finding messages, paths or source snippets are copied into the issue. Pull requests cannot trigger the publisher.
+
+PR reports scope committed paths to the selected package. The analyzer reads the checked-out files, so use a clean checkout of the intended revision. The publisher leaves identical reports alone. A quoted marker inside another bot message is ignored. Multiple managed copies cause an explicit failure. Serialize publishing jobs for the same PR using workflow concurrency.
+
+If issue publication fails, check repository access, enabled issues and token permissions. Rate-limit errors report a retry delay when GitHub supplies one. Rerun the workflow after that delay. Cleanser avoids retrying an ambiguous issue creation and refuses to select among multiple managed issues. Publication tests use local mock clients.

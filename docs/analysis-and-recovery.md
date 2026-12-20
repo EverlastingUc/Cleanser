@@ -12,9 +12,19 @@ cleanser trends
 cleanser trends --record
 ```
 
-The symbols JSON connects JavaScript and TypeScript declarations, lexical scopes, references, calls, and class ancestry by numeric ID. IDs apply only to one report. Resolution uses included project sources in memory. The engine does not load external package code or project compiler plugins. A null call target is unresolved. A null caller is top-level or anonymous. Last reference lines measure static text positions, not runtime lifetime. See the [language matrix](formatter-support.md) for additional grammars.
+The symbols JSON connects JavaScript and TypeScript declarations, lexical scopes, references, calls, and class ancestry by numeric ID. IDs apply only to one report. Resolution uses included project sources in memory. The engine does not load external package code or project compiler plugins. A null call target is unresolved. A null caller is top-level. Anonymous functions with bodies get their own nodes. Last reference lines measure static text positions, not runtime lifetime. See the [language matrix](formatter-support.md) for additional grammars.
 
-NDJSON emits sorted findings one per line and honors stdout backpressure. The analysis phase still collects findings before output. Metrics use up to two worker threads for 32 or more candidates on multi-core systems. Workers have a 256 MiB old-generation limit and a 60-second per-task timeout. These limits do not cap the entire process. The read-only syntax cache stores at most 64 trees, with at most 2 MiB of source in total and 256 KiB per entry. Type-checking programs have separate trees.
+Use `cleanser graph --format=callgraph` for the Mermaid view of the same project calls. Static targets include imported aliases, callable destructured bindings, class methods, constructors, recursion and callbacks with a visible implementation. Multiple call sites share a Mermaid edge. Dotted edges indicate unresolved calls. This is a static view. Computed dispatch, runtime rebinding, external packages and dynamic overrides can differ. No application code is executed.
+
+File scopes identify scripts and modules. Loop scopes, catch bindings, destructuring, block shadowing and function-scoped `var` declarations retain their compiler identity. Variables and parameters include declaration coordinates, an initializer location when present, assignment sites, last same-file reference and read/write roles. Closure capture and possible escape flags cover lexical captures, direct returns, arguments, exports and assignments. They are conservative indicators. An absent flag cannot prove that a value stays local. Offsets are zero-based UTF-16 positions. Lines and columns are one-based.
+
+Symbol analysis stops with an error above 10,000 input files, 64 MB of source, 100,000 symbols or calls, 200,000 scopes or 500,000 combined references and ancestry visits. The programmatic `limits` option can lower these bounds.
+
+With `analyze --format=ndjson`, stdout contains one finding per line. Built-in analysis emits in project path, source offset and rule order. Explicitly trusted plugins run next in file discovery order. Each write finishes before the next begins. Check stderr for a JSON summary or an error during analysis. A partial stream without the summary is incomplete. Warnings and errors produce exit code 1.
+
+The compiler and dependency graph are indexed before the first finding. The stream retains a file of diagnostics at a time. It rejects more than 50,000 findings per file per phase or a serialized line above 2,000,000 bytes. These checks do not limit the memory used by parsers or trusted plugin code.
+
+Metrics use up to two worker threads for 32 or more candidates on multi-core systems. Workers have a 256 MiB old-generation limit and a 60-second per-task timeout. These limits do not cap the entire process. The read-only syntax cache stores at most 64 trees, with at most 2 MiB of source in total and 256 KiB per entry. Type-checking programs have separate trees.
 
 The default trends command reads the latest baseline without writing. The record option saves up to 200 time-stamped samples in `.cleanser-history/quality-v1.json`. Deltas are current minus previous. Samples include counts and scores only. Compare runs with matching configuration and project scope.
 
@@ -81,4 +91,6 @@ the first definition, and undefined reference syntax is treated as Markdown
 text. Code examples are excluded. URL paths and fragments are decoded separately;
 malformed encodings, missing local targets, symlinks and targets outside the
 project are reported. Heading fragments are checked against scanned Markdown
-documents. Remote URLs are skipped without network requests.
+documents, including explicit HTML `id` attributes and legacy `<a name>` anchors. The audit skips remote URLs by default.
+
+To check one public link, run `cleanser audit --check-link=https://example.org/guide` with the exact canonical URL present in the Markdown. This sends a single HTTPS HEAD request to that destination. The checker rejects credentials, query strings, fragments, custom ports, IP literals and non-public IPv4 destinations. It pins the checked DNS address, sets a five-second deadline and follows zero redirects. HTTP 404 and 410 indicate missing documents. Other failures, redirects, IPv6-only hosts and unsupported HEAD requests remain unverified. No cookies, source text or response bodies are needed. Use the option only for links you intend to contact.

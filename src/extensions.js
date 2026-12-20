@@ -106,7 +106,13 @@ async function trustedModule(root, config, file) {
   return { descriptor: mod.default, url };
 }
 
-export async function pluginFindings(root, config, file, changedFiles) {
+export async function pluginFindings(
+  root,
+  config,
+  file,
+  changedFiles,
+  onFinding,
+) {
   const { descriptor, url } = await trustedModule(root, config, file);
   const plugin = definePlugin(descriptor);
   if (plugin.dependencies.length) {
@@ -134,7 +140,15 @@ export async function pluginFindings(root, config, file, changedFiles) {
     )
       continue;
     const source = await fs.readFile(absolute, "utf8");
-    findings.push(...runPlugin(plugin, { source, filePath }));
+    const items = runPlugin(plugin, { source, filePath });
+    if (onFinding) {
+      if (items.length > 50000)
+        throw new Error(
+          "Streaming plugin finding limit exceeded for one file.",
+        );
+      // runPlugin already sorts findings by offset, rule and message.
+      for (const item of items) await onFinding(item);
+    } else for (const item of items) findings.push(item);
   }
   return findings;
 }

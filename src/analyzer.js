@@ -3900,8 +3900,30 @@ function addBindingNames(name, ruleId, add) {
   }
 }
 
+function referencedSymbols(sourceFiles, checker) {
+  const referenced = new Set();
+  for (const candidateFile of sourceFiles) {
+    function count(node) {
+      if (ts.isIdentifier(node)) {
+        const symbol =
+          ts.isShorthandPropertyAssignment(node.parent) &&
+          node.parent.name === node
+            ? checker.getShorthandAssignmentValueSymbol(node.parent)
+            : checker.getSymbolAtLocation(node);
+        if (symbol && !isDeclarationName(node, symbol)) {
+          referenced.add(symbol);
+        }
+      }
+      ts.forEachChild(node, count);
+    }
+    count(candidateFile);
+  }
+
+  return referenced;
+}
+
 function collectUnusedBindings(
-  sourceFiles,
+  referenced,
   sourceFile,
   root,
   checker,
@@ -3958,24 +3980,6 @@ function collectUnusedBindings(
     ts.forEachChild(node, collect);
   }
   collect(sourceFile);
-
-  const referenced = new Set();
-  for (const candidateFile of sourceFiles) {
-    function count(node) {
-      if (ts.isIdentifier(node)) {
-        const symbol =
-          ts.isShorthandPropertyAssignment(node.parent) &&
-          node.parent.name === node
-            ? checker.getShorthandAssignmentValueSymbol(node.parent)
-            : checker.getSymbolAtLocation(node);
-        if (symbol && !isDeclarationName(node, symbol)) {
-          referenced.add(symbol);
-        }
-      }
-      ts.forEachChild(node, count);
-    }
-    count(candidateFile);
-  }
 
   for (const candidate of candidates) {
     if (referenced.has(candidate.symbol)) continue;
@@ -4174,6 +4178,8 @@ function getFunctionBodyFingerprint(
     return normalizedNames.get(symbol);
   }
 
+  // Keep the structural data unencoded until the root. Re-encoding a JSON
+  // string at every ancestor doubles its escapes at every level of nesting.
   function serialize(node) {
     if (
       ts.isBindingElement(node) &&
@@ -4187,12 +4193,12 @@ function getFunctionBodyFingerprint(
         valueSymbol && localSymbols.has(valueSymbol)
           ? ["local", getLocalSymbolIndex(valueSymbol)]
           : getExternalSymbolIdentity(valueSymbol, node.name, root);
-      return JSON.stringify([
+      return [
         "object-binding-shorthand",
         node.name.text,
         valueIdentity,
         node.initializer ? serialize(node.initializer) : null,
-      ]);
+      ];
     }
 
     if (ts.isShorthandPropertyAssignment(node)) {
@@ -4201,30 +4207,26 @@ function getFunctionBodyFingerprint(
         valueSymbol && localSymbols.has(valueSymbol)
           ? ["local", getLocalSymbolIndex(valueSymbol)]
           : getExternalSymbolIdentity(valueSymbol, node.name, root);
-      return JSON.stringify([
+      return [
         "shorthand-property",
         node.name.text,
         valueIdentity,
         node.objectAssignmentInitializer
           ? serialize(node.objectAssignmentInitializer)
           : null,
-      ]);
+      ];
     }
 
     if (ts.isIdentifier(node)) {
       const symbol = checker.getSymbolAtLocation(node);
       if (symbol && localSymbols.has(symbol)) {
-        return JSON.stringify([
-          "identifier",
-          "local",
-          getLocalSymbolIndex(symbol),
-        ]);
+        return ["identifier", "local", getLocalSymbolIndex(symbol)];
       }
-      return JSON.stringify([
+      return [
         "identifier",
         "external",
         getExternalSymbolIdentity(symbol, node, root),
-      ]);
+      ];
     }
 
     const children = [];
@@ -4233,32 +4235,34 @@ function getFunctionBodyFingerprint(
     });
 
     if (children.length === 0) {
-      return JSON.stringify([node.kind, node.getText(sourceFile)]);
+      return [node.kind, node.getText(sourceFile)];
     }
-    return JSON.stringify([node.kind, children]);
+    return [node.kind, children];
   }
 
+  const body = serialize(functionNode.body);
   const fingerprint = createHash("sha256")
-    .update(serialize(functionNode.body))
+    .update(JSON.stringify(body))
     .digest("hex");
   if (!includeStatements) return { fingerprint };
-  const statements = functionNode.body.statements.map((statement) =>
-    createHash("sha256").update(serialize(statement)).digest("hex"),
+  const statements = body[1].map((statement) =>
+    createHash("sha256").update(JSON.stringify(statement)).digest("hex"),
   );
   return { fingerprint, statements };
 }
 
-function analyzeDuplicateCode(
-  sourceFiles,
+function createDuplicateAnalyzer(
   root,
   checker,
   detectNearDuplicates = false,
+  minimumStatements = 4,
 ) {
   const firstByFingerprint = new Map();
-  const findings = [];
   const statementIndex = new Map();
   const candidates = [];
   const maxCandidates = 2000;
+  let remainingCharacters = 32_000_000;
+  let remainingBodies = 20_000;
 
   function findSimilar(statements, fingerprint) {
     const possible = new Set();
@@ -4304,16 +4308,37 @@ function analyzeDuplicateCode(
     return best;
   }
 
-  for (const sourceFile of sourceFiles) {
-    if (sourceFile.parseDiagnostics.length > 0) continue;
+  return function inspectDuplicates(sourceFile, findings) {
+    if (
+      sourceFile.parseDiagnostics.length > 0 ||
+      /\.(?:generated|gen|min)\.[cm]?[jt]sx?$/i.test(sourceFile.fileName) ||
+      /(?:^|[\\/])(?:__generated__|generated)[\\/]/i.test(
+        path.relative(root, sourceFile.fileName),
+      ) ||
+      /^\s*(?:\/\/|\/\*+)[^\n]*(?:@generated\b|auto-generated|generated by)/i.test(
+        sourceFile.text.slice(0, 512),
+      )
+    )
+      return;
 
     function visit(node) {
       if (
         ts.isFunctionLike(node) &&
         node.body &&
         ts.isBlock(node.body) &&
-        node.body.statements.length >= 4
+        node.body.statements.length >= minimumStatements &&
+        node.body.statements.filter(
+          (statement) => !ts.isEmptyStatement(statement),
+        ).length >= minimumStatements &&
+        node.body.end - node.body.pos <= 1_000_000
       ) {
+        const size = node.body.end - node.body.pos;
+        if (remainingBodies <= 0 || remainingCharacters < size)
+          throw new Error(
+            "Duplicate analysis limit exceeded. Narrow the selected project files.",
+          );
+        remainingBodies--;
+        remainingCharacters -= size;
         const indexNear =
           detectNearDuplicates &&
           candidates.length < maxCandidates &&
@@ -4343,6 +4368,7 @@ function analyzeDuplicateCode(
                 `Function body shares ${Math.round(similar.similarity * 100)}% of statements with a function in ${otherPath}. Review for possible duplication.`,
               ),
             );
+            return; // Suppress nested matches already covered by this report.
           }
           const index = candidates.length;
           candidates.push({
@@ -4371,6 +4397,7 @@ function analyzeDuplicateCode(
               `Function body duplicates code in ${previousFilePath}.`,
             ),
           );
+          return; // The entire body, including nested functions, is covered.
         } else {
           firstByFingerprint.set(fingerprint, {
             filePath: sourceFile.fileName,
@@ -4381,9 +4408,15 @@ function analyzeDuplicateCode(
     }
 
     visit(sourceFile);
-  }
+  };
+}
 
-  return findings;
+class StreamingFileFindings extends Array {
+  push(...items) {
+    if (this.length + items.length > 50000)
+      throw new Error("Streaming finding limit exceeded for one file.");
+    return super.push(...items);
+  }
 }
 
 export async function analyzeProject({
@@ -4391,7 +4424,10 @@ export async function analyzeProject({
   config,
   changedFiles,
   sourceOverrides,
+  onFinding,
 } = {}) {
+  if (onFinding !== undefined && typeof onFinding !== "function")
+    throw new TypeError("Expected a finding callback.");
   if (!config || typeof config !== "object") {
     throw new TypeError("A Cleanser configuration object is required.");
   }
@@ -4433,28 +4469,14 @@ export async function analyzeProject({
       ),
   );
   const files = [];
-  const extraFindings = [];
+  const inputs = [];
   for (const filePath of selected) {
     const ext = path.extname(filePath).toLowerCase();
     if (!(await isSafeProjectFile(absoluteRoot, filePath))) continue;
     if (ANALYZABLE_EXTENSIONS.has(ext)) files.push(filePath);
-    else if ([".toml", ".xml", ".svg"].includes(ext)) {
-      const relative = path
-        .relative(absoluteRoot, filePath)
-        .split(path.sep)
-        .join("/");
-      const source =
-        sourceOverrides?.get(filePath) ?? (await readCachedText(filePath));
-      extraFindings.push(...(await inspectData(source, relative)));
-    } else if (grammars[ext]) {
-      const relative = path
-        .relative(absoluteRoot, filePath)
-        .split(path.sep)
-        .join("/");
-      const source =
-        sourceOverrides?.get(filePath) ?? (await readCachedText(filePath));
-      extraFindings.push(...(await inspectLanguage(source, relative)).findings);
-    }
+    else if (![".toml", ".xml", ".svg"].includes(ext) && !grammars[ext])
+      continue;
+    inputs.push(filePath);
   }
   const sourceByPath = new Map();
   for (const filePath of files) {
@@ -4520,38 +4542,7 @@ export async function analyzeProject({
     ]),
   );
   const checker = program.getTypeChecker();
-  const diagnostics = sourceFiles.flatMap((sourceFile) => [
-    ...program.getSyntacticDiagnostics(sourceFile),
-    ...program.getSemanticDiagnostics(sourceFile),
-  ]);
-  const findings = extraFindings;
-
-  for (const sourceFile of sourceFiles) {
-    analyzeComments(sourceFile, absoluteRoot, findings);
-    for (const diagnostic of program.getSyntacticDiagnostics(sourceFile)) {
-      const node = getSmallestNodeAt(sourceFile, diagnostic.start ?? 0);
-      findings.push(
-        createFinding(
-          sourceFile,
-          absoluteRoot,
-          "syntax-error",
-          node,
-          ts.flattenDiagnosticMessageText(diagnostic.messageText, " "),
-          "error",
-        ),
-      );
-    }
-    analyzeCompilerDiagnostics(sourceFile, absoluteRoot, diagnostics, findings);
-    analyzeTree(sourceFile, absoluteRoot, checker, findings);
-    collectUnusedBindings(
-      sourceFiles,
-      sourceFile,
-      absoluteRoot,
-      checker,
-      findings,
-    );
-  }
-
+  const referenced = referencedSymbols(sourceFiles, checker);
   const nearDuplicateEnabled = Boolean(
     (config.analysis?.rules?.["near-duplicate-code"] &&
       config.analysis.rules["near-duplicate-code"] !== "off") ||
@@ -4561,79 +4552,137 @@ export async function analyzeProject({
         override.rules["near-duplicate-code"] !== "off",
     ),
   );
-  findings.push(
-    ...analyzeDuplicateCode(
-      sourceFiles,
-      absoluteRoot,
-      checker,
-      nearDuplicateEnabled,
-    ),
+  const duplicates = createDuplicateAnalyzer(
+    absoluteRoot,
+    checker,
+    nearDuplicateEnabled,
+    config.analysis?.duplicate_min_statements,
   );
-
-  const dependencyGraph = await buildDependencyGraph({
+  const graph = await buildDependencyGraph({
     root: absoluteRoot,
     sourceOverrides: sourceByPath,
     config,
   });
-  for (const brokenImport of dependencyGraph.brokenImports) {
-    const sourceFile = sourceFileByPath.get(
-      path.normalize(path.resolve(absoluteRoot, brokenImport.sourcePath)),
-    );
-    if (!sourceFile) continue;
-    findings.push(
-      createFinding(
-        sourceFile,
-        absoluteRoot,
-        "broken-import",
-        getSmallestNodeAt(sourceFile, brokenImport.start),
-        `Relative import "${brokenImport.specifier}" does not resolve inside the configured project files.`,
-      ),
-    );
+  const broken = new Map();
+  for (const edge of graph.brokenImports) {
+    if (!broken.has(edge.sourcePath)) broken.set(edge.sourcePath, []);
+    broken.get(edge.sourcePath).push(edge);
   }
-  for (const cycle of dependencyGraph.cycles) {
-    const edge = dependencyGraph.edges.find(
-      (candidate) =>
-        candidate.sourcePath === cycle[0] &&
-        candidate.targetPath &&
-        cycle.includes(candidate.targetPath),
-    );
-    if (!edge) continue;
-    const sourceFile = sourceFileByPath.get(
-      path.normalize(path.resolve(absoluteRoot, edge.sourcePath)),
-    );
-    if (!sourceFile) continue;
-    findings.push(
-      createFinding(
-        sourceFile,
-        absoluteRoot,
-        "circular-dependency",
-        getSmallestNodeAt(sourceFile, edge.start),
-        `Circular dependency component contains: ${cycle.join(", ")}.`,
-      ),
-    );
-  }
-
-  const unique = new Map();
-  for (const finding of findings) {
-    if (changedPathSet && !changedPathSet.has(finding.filePath)) continue;
-    const fileConfig = resolveFileConfig(config, finding.filePath);
-    const configuredSeverity = fileConfig.analysis?.rules?.[finding.ruleId];
-    if (
-      configuredSeverity === "off" ||
-      (finding.ruleId === "near-duplicate-code" && !configuredSeverity)
-    )
-      continue;
-    const effectiveFinding = configuredSeverity
-      ? { ...finding, severity: configuredSeverity }
-      : finding;
-    const key = `${finding.filePath}\0${finding.ruleId}\0${finding.start}\0${finding.message}`;
-    if (!unique.has(key)) unique.set(key, effectiveFinding);
-  }
-
-  return [...unique.values()].sort(
-    (left, right) =>
-      compareText(left.filePath, right.filePath) ||
-      left.start - right.start ||
-      compareText(left.ruleId, right.ruleId),
+  const cycles = new Map(
+    graph.cycles.map((cycle) => [cycle[0], { cycle, members: new Set(cycle) }]),
   );
+  for (const edge of graph.edges) {
+    const group = cycles.get(edge.sourcePath);
+    if (group && !group.edge && group.members.has(edge.targetPath))
+      group.edge = edge;
+  }
+  // Keep the compiler and module indexes for project semantics. Release each
+  // file's diagnostics before analyzing the next file when a sink is provided.
+  const output = [];
+  if (path.sep !== "/")
+    inputs.sort((a, b) =>
+      compareText(a.split(path.sep).join("/"), b.split(path.sep).join("/")),
+    );
+  for (const filePath of inputs) {
+    const relative = path
+      .relative(absoluteRoot, filePath)
+      .split(path.sep)
+      .join("/");
+    const sourceFile = sourceFileByPath.get(path.normalize(filePath));
+    const findings = onFinding ? new StreamingFileFindings() : [];
+    if (!sourceFile) {
+      const ext = path.extname(filePath).toLowerCase();
+      if (!(await isSafeProjectFile(absoluteRoot, filePath)))
+        throw new Error("Analysis input changed during discovery.");
+      const source =
+        sourceOverrides?.get(filePath) ?? (await readCachedText(filePath));
+      const issues = grammars[ext]
+        ? (await inspectLanguage(source, relative)).findings
+        : await inspectData(source, relative);
+      for (const issue of issues) findings.push(issue);
+    } else {
+      analyzeComments(sourceFile, absoluteRoot, findings);
+      const syntax = program.getSyntacticDiagnostics(sourceFile);
+      for (const diagnostic of syntax) {
+        const node = getSmallestNodeAt(sourceFile, diagnostic.start ?? 0);
+        findings.push(
+          createFinding(
+            sourceFile,
+            absoluteRoot,
+            "syntax-error",
+            node,
+            ts.flattenDiagnosticMessageText(diagnostic.messageText, " "),
+            "error",
+          ),
+        );
+      }
+      analyzeCompilerDiagnostics(
+        sourceFile,
+        absoluteRoot,
+        [...syntax, ...program.getSemanticDiagnostics(sourceFile)],
+        findings,
+      );
+      analyzeTree(sourceFile, absoluteRoot, checker, findings);
+      collectUnusedBindings(
+        referenced,
+        sourceFile,
+        absoluteRoot,
+        checker,
+        findings,
+      );
+
+      duplicates(sourceFile, findings);
+      for (const edge of broken.get(relative) ?? [])
+        findings.push(
+          createFinding(
+            sourceFile,
+            absoluteRoot,
+            "broken-import",
+            getSmallestNodeAt(sourceFile, edge.start),
+            `Relative import "${edge.specifier}" does not resolve inside the configured project files.`,
+          ),
+        );
+      const component = cycles.get(relative);
+      if (component?.edge)
+        findings.push(
+          createFinding(
+            sourceFile,
+            absoluteRoot,
+            "circular-dependency",
+            getSmallestNodeAt(sourceFile, component.edge.start),
+            `Circular dependency component contains: ${component.cycle.join(", ")}.`,
+          ),
+        );
+    }
+    const fileConfig = resolveFileConfig(config, relative);
+    const unique = new Map();
+    for (const finding of findings) {
+      if (changedPathSet && !changedPathSet.has(finding.filePath)) continue;
+
+      const configuredSeverity = fileConfig.analysis?.rules?.[finding.ruleId];
+      if (
+        configuredSeverity === "off" ||
+        (finding.ruleId === "near-duplicate-code" && !configuredSeverity)
+      )
+        continue;
+      const effectiveFinding = configuredSeverity
+        ? { ...finding, severity: configuredSeverity }
+        : finding;
+      const key = `${finding.filePath}\0${finding.ruleId}\0${finding.start}\0${finding.message}`;
+      if (!unique.has(key)) unique.set(key, effectiveFinding);
+    }
+
+    const ordered = [...unique.values()].sort(
+      (left, right) =>
+        compareText(left.filePath, right.filePath) ||
+        left.start - right.start ||
+        compareText(left.ruleId, right.ruleId),
+    );
+
+    for (const item of ordered) {
+      if (onFinding) await onFinding(item);
+      else output.push(item);
+    }
+  }
+  return output;
 }

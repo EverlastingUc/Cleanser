@@ -117,9 +117,13 @@ test("graph command renders dependency, call, and control-flow views", async () 
         'import { value } from "./value.js"; console.log(value);',
         "export function showValue(flag) { if (flag) return readValue(); return value; }",
         "function readValue() { return value; }",
+        'import { other as execute } from "./value.js"; function invoke(){ execute(); }',
       ].join("\n"),
     );
-    await fs.writeFile(path.join(root, "value.ts"), "export const value = 1;");
+    await fs.writeFile(
+      path.join(root, "value.ts"),
+      "export const value = 1; export function other(){}",
+    );
 
     const json = runCli(["graph", "--format=json"], root);
     assert.equal(json.status, 0);
@@ -140,6 +144,15 @@ test("graph command renders dependency, call, and control-flow views", async () 
     assert.match(callgraph.stdout, /^flowchart TD/);
     assert.match(callgraph.stdout, /showValue/);
     assert.match(callgraph.stdout, /readValue/);
+    const nodeFor = (name) =>
+      callgraph.stdout
+        .split("\n")
+        .find((line) => line.endsWith(" " + name + '"]'))
+        .trim()
+        .split("[")[0];
+    assert.ok(
+      callgraph.stdout.includes(nodeFor("invoke") + " --> " + nodeFor("other")),
+    );
 
     const controlFlow = runCli(["graph", "--format=cfg"], root);
     assert.equal(controlFlow.status, 0, controlFlow.stderr);

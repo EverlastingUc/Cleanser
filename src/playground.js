@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import path from "node:path";
-import { formatSource } from "./cleaner.js";
+import {
+  formatSource,
+  createUnifiedDiff,
+  resolveFileConfig,
+  compareAstEquivalence,
+} from "./cleaner.js";
+import { inspectSourceAst } from "./ast-explorer.js";
+import { inspectData } from "./data-analysis.js";
 import { loadConfig } from "./config.js";
 
 const MAX_REQUEST_BYTES = 1_000_000;
@@ -15,6 +22,9 @@ const EXTENSIONS = new Map([
   ["html", ".html"],
   ["yaml", ".yaml"],
   ["markdown", ".md"],
+  ["toml", ".toml"],
+  ["xml", ".xml"],
+  ["svg", ".svg"],
 ]);
 
 function sendJson(response, statusCode, value) {
@@ -27,7 +37,7 @@ function sendJson(response, statusCode, value) {
 }
 
 function page(nonce) {
-  return `<!doctype html>
+  return String.raw`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -41,7 +51,10 @@ function page(nonce) {
     button, select { font: inherit; padding: 8px 12px; }
     .panes { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     label { display: grid; gap: 8px; }
-    textarea { box-sizing: border-box; font: 14px/1.5 ui-monospace, monospace; min-height: 65vh; padding: 12px; resize: vertical; width: 100%; }
+    textarea { box-sizing: border-box; font: 14px/1.5 ui-monospace, monospace; min-height: 42vh; padding: 12px; resize: vertical; width: 100%; }
+    pre { font: 14px/1.55 ui-monospace,monospace; white-space: pre-wrap; overflow-wrap: anywhere; padding:12px; border:1px solid currentColor; max-height: 30vh; overflow:auto; }
+    h2 {font-size:1rem; margin:18px 0 6px;}
+    :focus-visible {outline: 3px solid #3885ed;outline-offset: 3px;}
     #status { min-height: 1.5em; padding-top: 12px; }
     @media (max-width: 700px) { .panes { grid-template-columns: 1fr; } textarea { min-height: 38vh; } }
   </style>
@@ -60,33 +73,75 @@ function page(nonce) {
       <option value="html">HTML</option>
       <option value="yaml">YAML</option>
       <option value="markdown">Markdown</option>
+      <option value="toml">TOML</option>
+      <option value="xml">XML</option>
+      <option value="svg">SVG</option>
+    </select>
+    <label for="preset">Formatting</label>
+    <select id="preset">
+      <option value="project">Project settings</option>
+      <option value="two">Two spaces, double quotes</option>
+      <option value="four">Four spaces, single quotes</option>
     </select>
     <button id="format" type="button">Format</button>
+    <button id="reset" type="button">Reset</button>
   </header>
   <main class="panes">
     <label>Source<textarea id="source" spellcheck="false">const answer=42</textarea></label>
     <label>Formatted output<textarea id="result" spellcheck="false" readonly></textarea></label>
   </main>
   <div id="status" role="status" aria-live="polite">Formatting runs locally and does not save project files.</div>
+  <section aria-labelledby="diff-heading">
+    <h2 id="diff-heading">Changes</h2>
+    <pre id="diff" tabindex="0">Format to compare the two versions.</pre>
+    <h2 id="diagnostics-heading">Diagnostics</h2>
+    <pre id="diagnostics" aria-labelledby="diagnostics-heading" tabindex="0">No checks run.</pre>
+  </section>
   <script nonce="${nonce}">
     const language = document.querySelector("#language");
     const source = document.querySelector("#source");
     const result = document.querySelector("#result");
     const status = document.querySelector("#status");
+    const preset = document.querySelector("#preset");
+    const diff = document.querySelector("#diff");
+    const diagnostics = document.querySelector("#diagnostics");
+    let revision=0;
+    function clearPreview() {
+      revision++;
+      result.value="";
+      diff.textContent="Format to compare the two versions.";
+      diagnostics.textContent="No checks run.";
+      status.textContent="Ready to format locally.";
+    }
+    source.addEventListener("input",clearPreview);
+    language.addEventListener("change",clearPreview);
+    preset.addEventListener("change",clearPreview);
+    document.querySelector("#reset").addEventListener("click",()=>{
+      source.value=source.defaultValue;
+      language.value="javascript";
+      preset.value="project";
+      clearPreview();
+      source.focus();
+    });
     document.querySelector("#format").addEventListener("click", async () => {
+      clearPreview();
+      const current=revision;
       status.textContent = "Formatting…";
       try {
         const response = await fetch("/format", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ language: language.value, source: source.value }),
+          body: JSON.stringify({ language: language.value, source: source.value, preset:preset.value }),
         });
         const data = await response.json();
+        if(current!==revision)return;
+        diagnostics.textContent=(data.diagnostics||[]).map(item=>item.line+"."+item.column+"  "+item.message).join("\n")||data.error||"No formatting diagnostics.";
         if (!response.ok) throw new Error(data.error || "Formatting failed.");
         result.value = data.formatted;
+        diff.textContent=data.diff||"No differences.";
         status.textContent = "Formatted locally. Project files were not changed.";
       } catch (error) {
-        status.textContent = error.message;
+        if(current===revision)status.textContent = error.message;
       }
     });
   </script>
@@ -115,7 +170,9 @@ async function readJsonBody(request, response) {
     chunks.push(chunk);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+    );
   } catch {
     sendJson(response, 400, { error: "Request body must be valid JSON." });
     return undefined;
@@ -138,12 +195,23 @@ export async function startPlaygroundServer({
   const absoluteRoot = path.resolve(root);
   const config = await loadConfig(absoluteRoot);
   const server = createServer(async (request, response) => {
+    const expectedHost =
+      (host === "::1" ? "[::1]" : host) + ":" + server.address().port;
+    if (
+      request.headers.host !== expectedHost ||
+      (request.headers.origin &&
+        request.headers.origin !== "http://" + expectedHost)
+    ) {
+      sendJson(response, 403, { error: "Use the local playground origin." });
+      request.resume();
+      return;
+    }
     if (request.method === "GET" && request.url === "/") {
       const nonce = randomUUID().replaceAll("-", "");
       response.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
-        "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'`,
+        "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
       });
@@ -162,7 +230,10 @@ export async function startPlaygroundServer({
         request.resume();
         return;
       }
-      const input = await readJsonBody(request, response);
+      const input = await readJsonBody(request, response).catch(() => {
+        if (!response.destroyed)
+          sendJson(response, 400, { error: "Incomplete request." });
+      });
       if (input === undefined) return;
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         sendJson(response, 400, {
@@ -173,7 +244,8 @@ export async function startPlaygroundServer({
       if (
         typeof input.source !== "string" ||
         typeof input.language !== "string" ||
-        !EXTENSIONS.has(input.language)
+        !EXTENSIONS.has(input.language) ||
+        !["project", "two", "four"].includes(input.preset ?? "project")
       ) {
         sendJson(response, 400, {
           error: "Choose a supported language and provide source text.",
@@ -188,12 +260,44 @@ export async function startPlaygroundServer({
       }
       try {
         const extension = EXTENSIONS.get(input.language);
-        const formatted = await formatSource(
-          input.source,
-          path.join(absoluteRoot, `cleanser-playground${extension}`),
-          config,
-        );
-        sendJson(response, 200, { formatted });
+        const file = "cleanser-playground" + extension;
+        const filePath = path.join(absoluteRoot, file);
+        const settings = resolveFileConfig(config, file);
+        if (input.preset === "two" || input.preset === "four") {
+          settings.formatting.indentation = input.preset === "two" ? 2 : 4;
+          settings.formatting.quote_style =
+            input.preset === "two" ? "double" : "single";
+        }
+        let diagnostics = [];
+        if ([".js", ".jsx", ".ts", ".tsx"].includes(extension)) {
+          diagnostics = inspectSourceAst(input.source, file, {
+            maximumDepth: 1,
+          }).diagnostics.slice(0, 100);
+        } else if ([".toml", ".xml", ".svg"].includes(extension)) {
+          diagnostics = (await inspectData(input.source, file)).slice(0, 100);
+        }
+        if (diagnostics.length) {
+          sendJson(response, 422, {
+            error: "Fix syntax errors before formatting.",
+            diagnostics,
+          });
+          return;
+        }
+        const formatted = await formatSource(input.source, filePath, settings);
+        if (formatted !== input.source) {
+          const result = await compareAstEquivalence(
+            input.source,
+            formatted,
+            filePath,
+            settings,
+          );
+          if (!result.equivalent)
+            throw new Error("Source equivalence could not be verified.");
+        }
+        if (Buffer.byteLength(formatted) > 2_000_000)
+          throw new Error("Formatted result exceeds 2 MB.");
+        const diff = createUnifiedDiff(file, input.source, formatted);
+        sendJson(response, 200, { formatted, diff, diagnostics });
       } catch (error) {
         sendJson(response, 422, { error: error.message.split("\n")[0] });
       }
@@ -202,6 +306,9 @@ export async function startPlaygroundServer({
     sendJson(response, 404, { error: "Not found." });
   });
 
+  server.requestTimeout = 10000;
+  server.headersTimeout = 10000;
+  server.maxConnections = 8;
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => {

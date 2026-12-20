@@ -143,3 +143,87 @@ test("finding issues are opt-in, bot-owned, idempotent and aggregate only", asyn
   results.push({ level: "bad" });
   await assert.rejects(sync(), /severity/);
 });
+
+test("action validates package roots and only enables caching and verification on request", async (t) => {
+  const { validateActionProject } =
+    await import("../scripts/validate-action-project.js");
+  const action = parse(
+    await fs.readFile(path.join(root, "action.yml"), "utf8"),
+  );
+  for (const key of ["cache-npm", "verify-formatting"])
+    assert.equal(action.inputs[key].default, "false");
+  const [setup, install, check] = action.runs.steps;
+  assert.match(setup.with.cache, /inputs.cache-npm/);
+  assert.equal(setup.with["package-manager-cache"], false);
+  assert.match(
+    setup.with["cache-dependency-path"],
+    /github.action_path.*package-lock/,
+  );
+  assert.ok(
+    install.run.indexOf("validate-action-project") <
+      install.run.indexOf("npm ci"),
+  );
+  assert.match(install.run, /--ignore-scripts/);
+  assert.match(check.run, /CLEANSER_VERIFY.*true[\s\S]*verify/);
+  const os = await import("node:os");
+  const project = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-action-"));
+  t.after(() => fs.rm(project, { recursive: true, force: true }));
+  await fs.mkdir(path.join(project, "packages", "ui"), { recursive: true });
+  assert.equal(
+    validateActionProject(project, "packages/ui"),
+    path.join(await fs.realpath(project), "packages", "ui"),
+  );
+  for (const bad of [
+    "../other",
+    "/app",
+    "C:/other",
+    "packages/../other",
+    "bad\npath",
+    "",
+  ])
+    assert.throws(() => validateActionProject(project, bad));
+  await fs.symlink(
+    path.dirname(project),
+    path.join(project, "escape"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  assert.throws(() => validateActionProject(project, "escape"), /symbolic/);
+});
+
+test("issue sync reports permissions, throttling and ambiguous writes without leaking response text or retrying", async () => {
+  const { syncFindingIssue } = await import("../scripts/finding-issue.cjs");
+  for (const [status, headers, pattern] of [
+    [403, {}, /issues: write/],
+    [403, { "x-ratelimit-remaining": "0" }, /rate limit/],
+    [429, { "retry-after": "20" }, /20 seconds/],
+    [503, {}, /synchronization failed/],
+  ]) {
+    let calls = 0;
+    const github = {
+      paginate: async () => [],
+      rest: {
+        issues: {
+          listForRepo() {},
+          async create() {
+            calls++;
+            throw Object.assign(new Error("private-data"), {
+              status,
+              response: { headers },
+            });
+          },
+        },
+      },
+    };
+    await assert.rejects(
+      syncFindingIssue({
+        github,
+        owner: "org",
+        repo: "repo",
+        report: { version: "2.1.0", runs: [{ results: [{ level: "error" }] }] },
+      }),
+      (error) =>
+        pattern.test(error.message) && !error.message.includes("private-data"),
+    );
+    assert.equal(calls, 1);
+  }
+});

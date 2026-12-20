@@ -71,10 +71,28 @@ export async function createPullRequestReport({
     throw new TypeError("A Git base revision is required.");
   }
   const changedFiles = await listFilesComparedWith({ root, base: base.trim() });
-  const [formattingResults, findings] = await Promise.all([
+  const [formattingResults, analyzed] = await Promise.all([
     previewProject({ root, config, changedFiles }),
     analyzeProject({ root, config, changedFiles }),
   ]);
+  const paths = new Set(changedFiles);
+  const findings = [
+    ...new Map(
+      analyzed
+        .filter((f) => paths.has(f.filePath))
+        .map((f) => [
+          JSON.stringify([
+            f.filePath,
+            f.line,
+            f.column,
+            f.ruleId,
+            f.severity,
+            f.message,
+          ]),
+          f,
+        ]),
+    ).values(),
+  ];
   findings.sort(
     (left, right) =>
       compareText(left.filePath, right.filePath) ||

@@ -222,3 +222,40 @@ test("analyze --changed supports combined report options and filters findings", 
     if (unavailable) t.skip(unavailable);
   });
 });
+
+test("monorepo PR reports resolve a single commit and keep findings relative to the selected package", async (t) => {
+  await withGitProject(async (root) => {
+    const cwd = path.join(root, "packages", "app");
+    await fs.mkdir(cwd, { recursive: true });
+    assert.equal(runCli(["init"], cwd).status, 0);
+    const base = git(["rev-parse", "HEAD"], root).stdout.trim();
+    await fs.writeFile(
+      path.join(cwd, "test.js"),
+      "export function sample(){return true;}",
+    );
+    await fs.writeFile(
+      path.join(root, "outside.js"),
+      "export function outside(){}",
+    );
+    assert.equal(git(["add", "."], root).status, 0);
+    assert.equal(git(["commit", "-m", "two scopes"], root).status, 0);
+    const run = () =>
+      runCli(["pr-report", "--base=" + base, "--format=json"], cwd);
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, run().stdout);
+    const data = JSON.parse(result.stdout);
+    assert.deepEqual(data.changedFiles, [".cleanser.clns", "test.js"]);
+    assert.ok(
+      data.findings.length > 0 &&
+        data.findings.every((f) => f.filePath === "test.js"),
+    );
+    assert.equal(
+      Object.values(data.summary.findingsBySeverity).reduce((n, v) => n + v, 0),
+      data.findings.length,
+    );
+    assert.equal(runCli(["pr-report", "--base=HEAD..HEAD"], cwd).status, 1);
+  }).then((reason) => {
+    if (reason) t.skip(reason);
+  });
+});

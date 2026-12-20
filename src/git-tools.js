@@ -206,19 +206,35 @@ export async function listFilesComparedWith({
   root = process.cwd(),
   base,
 } = {}) {
-  if (typeof base !== "string" || !SAFE_REVISION.test(base)) {
+  if (
+    typeof base !== "string" ||
+    !SAFE_REVISION.test(base) ||
+    base.includes("..") ||
+    base.includes("//") ||
+    base.endsWith("/")
+  ) {
     throw new Error(
       "Base revision must be a simple branch name, commit hash, or HEAD~N reference.",
     );
   }
+  const revision = (
+    await runGit(root, [
+      "rev-parse",
+      "--verify",
+      "--end-of-options",
+      base + "^{commit}",
+    ])
+  ).trim();
   const output = await runGit(root, [
     "diff",
     "--no-ext-diff",
     "--no-textconv",
+    "--relative",
     "--name-only",
     "-z",
-    `${base}...HEAD`,
+    `${revision}...HEAD`,
     "--",
+    ".",
   ]);
   return [
     ...new Set(

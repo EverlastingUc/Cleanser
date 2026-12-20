@@ -9,6 +9,14 @@ inputs:
     description: Project directory to check, relative to the GitHub workspace.
     required: false
     default: "."
+  cache-npm:
+    description: Cache npm downloads using Cleanser's lockfile.
+    required: false
+    default: "false"
+  verify-formatting:
+    description: Also check stable, source-preserving formatter output.
+    required: false
+    default: "false"
   upload-sarif:
     description: Upload Cleanser SARIF results to GitHub code scanning.
     required: false
@@ -40,16 +48,28 @@ runs:
       uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+        cache: ${{ inputs.cache-npm == 'true' && 'npm' || '' }}
+        cache-dependency-path: ${{ github.action_path }}/package-lock.json
     - name: Install Cleanser runtime dependencies
       shell: bash
       working-directory: ${{ github.action_path }}
-      run: npm ci --omit=dev --no-audit --no-fund
+      env:
+        CLEANSER_PROJECT: ${{ inputs.project-directory }}
+      run: |
+        node scripts/validate-action-project.js
+        npm ci --omit=dev --no-audit --no-fund --ignore-scripts
     - name: Check project formatting
       shell: bash
       working-directory: ${{ inputs.project-directory }}
       env:
         CLEANSER_ACTION_PATH: ${{ github.action_path }}
-      run: node "$CLEANSER_ACTION_PATH/src/cli.js" check
+        CLEANSER_VERIFY: ${{ inputs.verify-formatting }}
+      run: |
+        node "$CLEANSER_ACTION_PATH/src/cli.js" check
+        if [ "$CLEANSER_VERIFY" = "true" ]; then
+          node "$CLEANSER_ACTION_PATH/src/cli.js" verify
+        fi
     - name: Generate Cleanser SARIF report
       id: sarif
       if: inputs.upload-sarif == 'true' || inputs.fail-on-findings == 'true' || inputs.publish-issue == 'true'
@@ -81,7 +101,12 @@ runs:
           echo "publish-pr-comment requires a pull_request event." >&2
           exit 1
         fi
-        git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+          git fetch --no-tags --unshallow origin
+        fi
+        if ! git cat-file -e "$PR_BASE_SHA^{commit}" 2>/dev/null; then
+          git fetch --no-tags origin "$PR_BASE_SHA"
+        fi
         node "$CLEANSER_ACTION_PATH/src/cli.js" pr-report "--base=$PR_BASE_SHA" > "$PR_REPORT_FILE"
         printf 'file=%s\n' "$PR_REPORT_FILE" >> "$GITHUB_OUTPUT"
     - name: Upload Cleanser SARIF
@@ -112,7 +137,7 @@ runs:
             markdown,
           });
           core.info(
-            `${result.updated ? "Updated" : "Created"} Cleanser pull request report comment ${result.commentId}.`,
+            `${result.unchanged ? "Retained" : result.updated ? "Updated" : "Created"} Cleanser pull request report comment ${result.commentId}.`,
           );
     - name: Sync aggregate findings issue
       if: inputs.publish-issue == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

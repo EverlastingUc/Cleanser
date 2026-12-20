@@ -144,7 +144,7 @@ const KEYS = {
     "rule_approvals",
   ],
   files: ["include", "exclude"],
-  analysis: ["preset", "rules"],
+  analysis: ["preset", "rules", "duplicate_min_statements"],
   formatting: [
     "indentation",
     "normalize_line_endings",
@@ -218,6 +218,14 @@ export function validateConfig(config) {
       '"cleanser.analysis.preset" must be "recommended", "strict", or "security".',
     );
   }
+  const threshold = config.analysis.duplicate_min_statements;
+  if (
+    threshold !== undefined &&
+    (!Number.isInteger(threshold) || threshold < 4 || threshold > 64)
+  )
+    throw new Error(
+      "cleanser.analysis.duplicate_min_statements must be an integer from 4 to 64.",
+    );
   if (!["safe", "aggressive"].includes(config.mode)) {
     throw new Error('"cleanser.mode" must be "safe" or "aggressive".');
   }

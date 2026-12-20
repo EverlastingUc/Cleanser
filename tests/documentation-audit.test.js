@@ -322,3 +322,115 @@ test("empty documentation set has zero coverage counts", async () => {
   });
   assert.deepEqual(result.findings, []);
 });
+
+test("HTML anchors resolve in Markdown but code examples and comments cannot define targets", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "anchors-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(root, "a.md"),
+    [
+      '<span id="MyAnchor">text</span>',
+      "",
+      '<a name="legacy"></a>',
+      "",
+      '<!-- <b id="fake"> -->',
+      "",
+      '`<a name="sample">`',
+      "",
+      "[valid](#MyAnchor) [legacy](#legacy)",
+      "[fake](#fake)",
+      "[sample](#sample)",
+    ].join("\n"),
+  );
+  const result = await auditMarkdownDocuments({ root, files: ["a.md"] });
+  assert.deepEqual(
+    result.findings.map((f) => f.line),
+    [10, 11],
+  );
+  await assert.rejects(
+    auditMarkdownDocuments({ root, files: ["../bad.md"] }),
+    /inside/,
+  );
+});
+
+test("remote checking requires the exact selected link and deduplicates requests", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "links-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const checkLink = "https://docs.example.org/path";
+  await fs.writeFile(
+    path.join(root, "a.md"),
+    `[a](${checkLink}) [b](${checkLink}) [c](https://example.org/other)`,
+  );
+  const calls = [];
+  const options = {
+    root,
+    files: ["a.md"],
+    checkUrl: async (url) => {
+      calls.push(url);
+      return "missing";
+    },
+  };
+  assert.equal((await auditMarkdownDocuments(options)).findings.length, 0);
+  await assert.rejects(
+    auditMarkdownDocuments({
+      ...options,
+      checkLink: "https://example.org/absent",
+    }),
+    /absent/,
+  );
+  assert.deepEqual(calls, []);
+  const result = await auditMarkdownDocuments({ ...options, checkLink });
+  assert.deepEqual(calls, [checkLink]);
+  assert.equal(result.findings.length, 2);
+  assert.equal(result.summary.remoteLinkStatus, "missing");
+});
+
+test("HTTPS link checks pin public addresses and do not follow redirects or leak response bodies", async () => {
+  const { checkDocumentationUrl, selectedUrl } =
+    await import("../src/documentation-url.js");
+  const url = "https://example.org/page";
+  for (const bad of [
+    "http://example.org/",
+    "https://127.0.0.1/",
+    "https://host.local/",
+    "https://user@example.org/",
+    "https://example.org/?q=token",
+    "https://example.org:88/",
+  ])
+    assert.throws(() => selectedUrl(bad));
+  for (const [ip, status, expected] of [
+    ["127.0.0.1", 200, "unverified"],
+    ["169.254.169.254", 200, "unverified"],
+    ["10.0.0.1", 200, "unverified"],
+    ["93.184.216.34", 302, "unverified"],
+    ["93.184.216.34", 404, "missing"],
+    ["93.184.216.34", 200, null],
+  ]) {
+    let calls = 0;
+    const result = await checkDocumentationUrl(url, {
+      resolve: (_, opts, cb) => cb(null, [{ address: ip }]),
+      request: (target, opts, cb) => {
+        assert.equal(opts.method, "HEAD");
+        assert.equal(opts.agent, false);
+        assert.ok(opts.signal);
+        let fail;
+        return {
+          once(event, fn) {
+            fail = fn;
+          },
+          end() {
+            calls++;
+            opts.lookup(target.hostname, {}, (error, address) => {
+              if (error) return fail(error);
+              assert.equal(address, ip);
+              assert.equal(ip, "93.184.216.34");
+              cb({ statusCode: status, destroy() {} });
+            });
+          },
+        };
+      },
+    });
+    assert.equal(result, expected);
+    assert.equal(calls, 1);
+  }
+});

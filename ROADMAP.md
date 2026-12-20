@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 239 are labelled Implemented and 98 Partial. These labels do not establish independent runtime verification. All 98 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 254 are labelled Implemented and 83 Partial. These labels do not establish independent runtime verification. All 83 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -22,7 +22,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 **Completion gate.** Document rule semantics and supported syntax; add positive, negative and edge fixtures for each rule. Resolve symbol identity, side effects, evaluation order and type narrowing before offering fixes. Add bounded reachability and duplicate analysis with explicit limits. Verify idempotence and comment preservation for every edit.
 
-- #29 **Duplicate code detection**. AST fingerprints detect exact and alpha-renamed function-body duplicates within and across project files. An opt-in, bounded statement-similarity heuristic also reports near duplicates; it can omit matches and does not prove equivalence.
 - #30 **Dead code detection**. The analyzer reports unused local bindings and compiler-proven unreachable statements. Whole-file reachability and cross-module dead-code removal are not implemented.
 - #35 **Redundant statements detection**. Detects final bare returns and standalone pure array or object literal expressions. VS Code can remove only comment-free pure literal statements; broader redundant-statement analysis is not implemented.
 - #36 **Redundant conditions detection**. The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented.
@@ -47,25 +46,17 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 **Completion gate.** Resolve static calls across included modules, including aliases and destructured bindings. Test shadowing, var hoisting, closures, loop scopes and reference locations. Verify graph edges for branches, labeled transfers, exceptions and finally. Document unresolved dynamic calls and lifetime approximations.
 
-- #101 **Function relationship mapping**. The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls.
-- #105 **Call graph generation**. The symbols command resolves static JS/TS calls across included files, including aliased imports. Unresolved and dynamic targets remain unknown. The Mermaid renderer still uses intra-file calls.
 - #106 **Control flow graph generation**. The metrics graph builds deterministic JavaScript and TypeScript nodes and edges for branches, loops, switch cases, returns, throws, and basic try/catch flow; exceptions and some labeled transfers remain approximate.
 - #107 **Data flow analysis**. The TypeScript checker tracks local symbol reads and writes for unused-binding and prefer-const findings. Full interprocedural data-flow graphs are not generated.
-- #108 **Variable scope analysis**. The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage.
-- #109 **Variable lifetime analysis**. The symbols command reports lexical scopes, shadowed bindings and last same-file reference lines by compiler symbol identity. Destructured bindings, implicit scopes and runtime lifetimes need broader coverage.
 
 ### C. Project cleanup and documentation analysis
 
 **Completion gate.** Test package scripts, configuration-driven entry points and generated assets with explicit uncertainty. Provide preview, approval and rollback for cleanup candidates. Validate supported JSDoc forms and local Markdown links, headings and coverage against fixtures. Keep remote link checks explicit and network access opt-in.
 
-- #113 **Unused file detection**. Audit reports JavaScript/TypeScript modules unreachable from resolvable package metadata entrypoints and supported direct package-script commands (node, nodejs, tsx, ts-node, bun, deno run). Shell wrappers, npm-script recursion, dynamic commands, framework conventions, and non-JS assets are not inferred, so findings remain informational candidates only.
-- #116 **Orphaned configuration detection**. Read-only audit reports root tsconfig.json or jsconfig.json as informational candidates only when matching sources, recognized TypeScript tools, and (for TypeScript) project references are absent. Editor-only, generated, and external-tool usage cannot be inferred.
-- #121 **Unused test file detection**. The read-only audit reports JS/TS files named _.test._, _.spec._, or under **tests** when no common test or suite call is present. Dynamic test registration and other language runners are not detected.
 - #125 **Workspace cleanup**. Audit lists cleanup candidates without deleting them; interactive cleanup and approval are not implemented.
 - #126 **Missing documentation detection**. JSDoc coverage checks exported functions, classes, interfaces, type aliases, enums, and variables; other declaration forms and languages remain outside scope.
 - #130 **Invalid JSDoc detection**. Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated.
 - #135 **Commented-out code detection**. Conservative syntax-shaped comment patterns flag likely disabled code; this heuristic can miss or misclassify prose.
-- #136 **Documentation link validation**. Local Markdown inline and reference links (including images and unused reference definitions) are checked offline, with escaped delimiters, percent-encoded paths and fragments, and project-boundary checks. Remote URLs are not requested or validated; heading anchors use the existing scanned Markdown heading model.
 
 ### D. Recovery, policy and testing
 
@@ -73,7 +64,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 - #158 **Type checking integration**. The read-only typecheck command uses the TypeScript project config, reports deterministic compiler diagnostics, forces noEmit, and supports JSON output. Project-reference build orchestration and non-TypeScript compiler integrations are not implemented.
 - #159 **Compiler output comparison**. Optional verify --compiler compares TypeScript-emitted JavaScript syntax trees for JS/TS files without running code; it does not resolve project dependencies or run a full compiler build.
-- #162 **Regression test execution**. Regression cases run with npm test, but no separate baseline or historical snapshot regression runner is provided.
 - #186 **Crash recovery**. Atomic replacement prevents partially written individual files, original backups remain available, and a process crash leaves an explicit lock file; automatic transaction journal replay is not implemented.
 
 ### E. Language formatting and analysis
@@ -136,9 +126,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #290 **JetBrains integration**. JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer.
 - #291 **Neovim integration**. Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin.
 - #292 **Sublime Text integration**. Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package.
-- #294 **GitHub Actions**. This repository has GitHub Actions for tests/releases and a consumer-facing composite action that runs read-only formatting checks and can optionally upload SARIF 2.1.0 findings or publish one bot-managed pull-request report comment. Both publishing options are disabled by default and require the corresponding GitHub write permission; dependency caching and cleanup writes are not included.
-- #297 **Pull request reports**. pr-report --base=REF emits deterministic JSON or Markdown for committed changed paths, formatting debt, and analyzer findings. The consumer action can optionally upsert one github-actions[bot] comment on pull_request events; publishing requires issues: write.
-- #303 **Automatic issue reporting**. The consumer action can opt into a bot-managed aggregate issue on default-branch pushes. Lifecycle and redaction are tested against a mock GitHub client. Live publication remains unverified.
 
 ### I. Performance and workspaces
 
@@ -148,7 +135,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #308 **File caching**. A bounded in-process text cache validates file metadata before serving content and is used by formatting and analysis reads; it is not persisted between runs.
 - #310 **Large-project optimization**. Formatting work runs with a bounded four-file concurrency pool and supports file/byte batch caps; analyzer-wide large-project scheduling is not yet implemented.
 - #311 **Memory usage optimization**. Formatting concurrency and the bounded diff matrix avoid unbounded per-file diff memory growth; complete streaming and analysis memory profiling are not included.
-- #312 **Streaming output**. The CLI emits analysis as backpressure-aware NDJSON after collecting and sorting findings. Project analysis still buffers results.
 - #313 **Monorepo support**. Root scans recurse into nested packages and path-based overrides apply per package. Workspace-local configuration and independent package dependency analysis are not resolved.
 - #316 **Resource limits**. Clean operations support configurable maximum changed-file and changed-byte limits, with CLI overrides. CPU, memory, and time budgets are not enforced.
 
@@ -163,7 +149,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #333 **Custom language adapters**. Explicitly trusted custom language modules can preview verified single-file diffs. Project-wide custom writes, automatic registration and dependency discovery remain open.
 - #335 **Shared rule packs**. A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.
 - #336 **Public documentation**. The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete.
-- #337 **Interactive playground**. The playground command serves a loopback-only in-memory formatter for JavaScript, TypeScript, JSX, JSON, CSS, HTML, YAML, and Markdown with a 1 MB request limit; it is not deployed as a public site.
 - #340 **Extension developer SDK**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
 
 ## Verification commands

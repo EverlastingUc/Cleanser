@@ -791,7 +791,11 @@ export function isProtectedProjectPath(relativePath, config) {
   ) {
     return true;
   }
-  if (normalized === ".cleanser-snapshot.json") return true;
+  if (
+    normalized === ".cleanser-snapshot.json" ||
+    /^\.cleanser-regression\.[a-z0-9][a-z0-9_-]{0,47}\.json$/i.test(normalized)
+  )
+    return true;
   return (
     normalized
       .split("/")

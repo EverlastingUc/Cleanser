@@ -1,5 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import sax from "sax";
+import { readCachedText } from "./file-cache.js";
+import { checkDocumentationUrl, selectedUrl } from "./documentation-url.js";
 
 function toProjectPath(root, absolutePath) {
   return path.relative(root, absolutePath).split(path.sep).join("/");
@@ -87,11 +90,26 @@ async function markdownTargets(source) {
   const definitions = new Map();
   const references = [];
   const targets = [];
+  const anchors = new Set();
   const pending = [tree];
   while (pending.length > 0) {
     const node = pending.pop();
     const index = node.position?.start.offset;
     if (index !== undefined) {
+      if (node.type === "html") {
+        const parser = sax.parser(false, {
+          lowercase: true,
+          strictEntities: true,
+        });
+        parser.onopentag = (tag) => {
+          if (tag.attributes.id) anchors.add(tag.attributes.id);
+          if (tag.name === "a" && tag.attributes.name)
+            anchors.add(tag.attributes.name);
+        };
+        // Parse only Markdown HTML nodes. Examples and comments are excluded.
+        parser.onerror = () => parser.resume();
+        parser.write(node.value).close();
+      }
       if (node.type === "definition" && !definitions.has(node.identifier)) {
         definitions.set(node.identifier, { target: node.url, index });
       } else if (node.type === "link" || node.type === "image") {
@@ -119,7 +137,7 @@ async function markdownTargets(source) {
   for (const [identifier, definition] of definitions) {
     if (!used.has(identifier)) targets.push(definition);
   }
-  return targets.sort((a, b) => a.index - b.index);
+  return { targets: targets.sort((a, b) => a.index - b.index), anchors };
 }
 
 function parseLocalTarget(target) {
@@ -159,10 +177,12 @@ async function hasSafeTarget(root, targetPath) {
     try {
       stats = await fs.lstat(current);
     } catch (error) {
-      if (error.code === "ENOENT") return false;
+      if (["ENOENT", "ENOTDIR", "EINVAL", "ENAMETOOLONG"].includes(error.code))
+        return false;
       throw error;
     }
-    if (stats.isSymbolicLink()) return false;
+    if (stats.isSymbolicLink() || (!stats.isDirectory() && !stats.isFile()))
+      return false;
     if (index < segments.length - 1 && !stats.isDirectory()) return false;
   }
   return true;
@@ -180,16 +200,27 @@ function createFinding(filePath, source, offset, ruleId, message) {
   };
 }
 
-export async function auditMarkdownDocuments({ root, files } = {}) {
+export async function auditMarkdownDocuments({
+  root,
+  files,
+  checkLink,
+  checkUrl = checkDocumentationUrl,
+} = {}) {
+  if (checkLink !== undefined) selectedUrl(checkLink);
+  let remoteChecked = false,
+    remoteResult;
   const absoluteRoot = path.resolve(root);
   const documents = new Map();
   for (const filePath of files ?? []) {
     const absolutePath = path.resolve(absoluteRoot, filePath);
-    const source = await fs.readFile(absolutePath, "utf8");
+    if (!(await hasSafeTarget(absoluteRoot, absolutePath)))
+      throw new Error("Expected a regular Markdown file inside the project.");
+    const source = await readCachedText(absolutePath);
     documents.set(absolutePath, {
       filePath: toProjectPath(absoluteRoot, absolutePath),
       source,
       headings: parseHeadings(source),
+      ...(await markdownTargets(source)),
     });
   }
 
@@ -215,8 +246,29 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
       previousLevel = heading.level;
     }
 
-    for (const match of await markdownTargets(document.source)) {
+    for (const match of document.targets) {
       const target = match.target;
+      if (checkLink !== undefined && target === checkLink) {
+        if (!remoteChecked) {
+          remoteResult = await checkUrl(target);
+          remoteChecked = true;
+        }
+        if (remoteResult)
+          findings.push(
+            createFinding(
+              document.filePath,
+              document.source,
+              match.index,
+              remoteResult === "missing"
+                ? "broken-document-link"
+                : "unverified-document-link",
+              remoteResult === "missing"
+                ? "The selected HTTPS document was not found."
+                : "The selected HTTPS link could not be verified without following redirects or relaxing network restrictions.",
+            ),
+          );
+        continue;
+      }
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) continue;
       linkCount++;
 
@@ -258,6 +310,7 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
         const linkedDocument = documents.get(targetPath);
         if (
           linkedDocument &&
+          !linkedDocument.anchors.has(fragment) &&
           !linkedDocument.headings.some(
             (heading) => heading.slug === fragment.toLowerCase(),
           )
@@ -276,9 +329,16 @@ export async function auditMarkdownDocuments({ root, files } = {}) {
     }
   }
 
+  if (checkLink !== undefined && !remoteChecked)
+    throw new Error(
+      "The selected HTTPS URL is absent from scanned Markdown links.",
+    );
   return {
     findings,
     summary: {
+      ...(remoteChecked
+        ? { remoteLinkStatus: remoteResult ?? "verified" }
+        : {}),
       documentCount: documents.size,
       headingCount,
       localLinkCount: linkCount,

@@ -2037,3 +2037,67 @@ test("optional chaining accepts global undefined but rejects shadowed fallbacks"
     undefined,
   );
 });
+
+test("duplicate comparison stays bounded on deeply nested bodies, ignores generated files and suppresses overlapping reports", async () => {
+  await withProject(async (root) => {
+    const nested = "(".repeat(40) + "value" + ")".repeat(40);
+    const source = (
+      name,
+      operation = "log",
+    ) => `export function ${name}(value) {
+    function helper(x){ const a=x+1; const b=a*2; const c=b+3; return c; }
+    const first=helper(value);
+    console.${operation}(first);
+    return ${nested};
+  }`;
+    for (const [file, name] of [
+      ["a.js", "alpha"],
+      ["b.js", "beta"],
+      ["more.generated.js", "ignored"],
+    ])
+      await fs.writeFile(path.join(root, file), source(name));
+    const duplicates = async (min = 4) =>
+      (
+        await analyzeProject({
+          root,
+          config: {
+            ...DEFAULT_CONFIG,
+            analysis: {
+              ...DEFAULT_CONFIG.analysis,
+              duplicate_min_statements: min,
+            },
+          },
+        })
+      ).filter((f) => f.ruleId === "duplicate-code");
+    assert.deepEqual(
+      (await duplicates()).map((f) => [f.filePath, f.line]),
+      [["b.js", 1]],
+    );
+    assert.deepEqual(await duplicates(5), []);
+    await fs.writeFile(path.join(root, "b.js"), source("beta", "warn"));
+    assert.deepEqual(
+      (await duplicates()).map((f) => f.line),
+      [2],
+    );
+  });
+});
+
+test("duplicate analysis retains locations and deterministic reporting across many project files", async () => {
+  await withProject(async (root) => {
+    for (let n = 0; n < 100; n++)
+      await fs.writeFile(
+        path.join(root, `module-${n}.ts`),
+        `export function fn${n}(x:number){const a=x+1;const b=a*2;const c=b-4;return c;}`,
+      );
+    const duplicates = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "duplicate-code");
+    assert.equal(duplicates.length, 99);
+    assert.ok(
+      duplicates.every(
+        (f) =>
+          f.line === 1 && f.column === 17 && f.message.includes("module-0.ts"),
+      ),
+    );
+  });
+});

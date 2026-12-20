@@ -109,3 +109,28 @@ test("PR report publishing rejects empty and oversized reports before API calls"
   );
   assert.equal(calls.listed.length, 0);
 });
+
+test("identical bot reports are no-ops and multiple managed copies fail closed", async () => {
+  const existing = {
+    id: 42,
+    user: { login: "github-actions[bot]" },
+    body: COMMENT_MARKER + "\nReport",
+  };
+  const comments = [
+    existing,
+    { ...existing, id: 43, body: "Quoted " + existing.body },
+  ];
+  const { github, calls } = createGitHubClient(comments);
+  const sync = () =>
+    upsertCleanserPullRequestComment({
+      github,
+      owner: "org",
+      repo: "app",
+      issueNumber: 9,
+      markdown: "Report",
+    });
+  assert.equal((await sync()).unchanged, true);
+  comments.push({ ...existing, id: 44 });
+  await assert.rejects(sync(), /Multiple/);
+  assert.deepEqual([calls.created.length, calls.updated.length], [0, 0]);
+});
