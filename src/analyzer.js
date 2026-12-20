@@ -470,6 +470,72 @@ const ANALYZABLE_EXTENSIONS = new Set([
   ".cts",
 ]);
 
+function hasRedundantAtomicParentheses(node) {
+  if (!ts.isParenthesizedExpression(node)) return false;
+  const expression = node.expression;
+  if (ts.isStringLiteral(expression) && ts.isExpressionStatement(node.parent)) {
+    return false;
+  }
+  return (
+    ts.isIdentifier(expression) ||
+    ts.isNumericLiteral(expression) ||
+    ts.isStringLiteral(expression) ||
+    ts.isNoSubstitutionTemplateLiteral(expression) ||
+    ts.isBigIntLiteral(expression) ||
+    ts.isRegularExpressionLiteral(expression) ||
+    expression.kind === ts.SyntaxKind.TrueKeyword ||
+    expression.kind === ts.SyntaxKind.FalseKeyword ||
+    expression.kind === ts.SyntaxKind.NullKeyword
+  );
+}
+
+// Compare parsed structure after removing one pair. Preserve optional-chain
+// boundaries and directive prologues, which can change runtime behavior.
+function removableGroupedParentheses(node, sourceFile) {
+  if (!ts.isParenthesizedExpression(node) || sourceFile.text.length > 8192)
+    return false;
+  if (hasCommentTrivia(sourceFile, node.getStart(sourceFile), node.end))
+    return false;
+  let inner = node.expression;
+  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  if (ts.isStringLiteral(inner) && ts.isExpressionStatement(node.parent))
+    return false;
+  const start = node.getStart(sourceFile);
+  const replacement = " " + node.expression.getText(sourceFile) + " ";
+  const text =
+    sourceFile.text.slice(0, start) +
+    replacement +
+    sourceFile.text.slice(node.end);
+  const parsed = parseSyntax(
+    sourceFile.fileName,
+    text,
+    scriptKind(sourceFile.fileName),
+  );
+  if (parsed.parseDiagnostics.length) return false;
+  function same(a, b) {
+    while (ts.isParenthesizedExpression(a)) a = a.expression;
+    while (ts.isParenthesizedExpression(b)) b = b.expression;
+    if (
+      a.kind !== b.kind ||
+      (a.flags & ts.NodeFlags.OptionalChain) !==
+        (b.flags & ts.NodeFlags.OptionalChain)
+    )
+      return false;
+    const ac = [],
+      bc = [];
+    ts.forEachChild(a, (child) => {
+      ac.push(child);
+    });
+    ts.forEachChild(b, (child) => {
+      bc.push(child);
+    });
+    if (ac.length !== bc.length) return false;
+    if (!ac.length) return a.getText(sourceFile) === b.getText(parsed);
+    return ac.every((child, i) => same(child, bc[i]));
+  }
+  return same(sourceFile, parsed);
+}
+
 function compareText(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
@@ -950,13 +1016,33 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
 
   if (
     ruleId === "redundant-parentheses" &&
-    ts.isParenthesizedExpression(candidate) &&
+    (hasRedundantAtomicParentheses(candidate) ||
+      removableGroupedParentheses(candidate, sourceFile) ||
+      (ts.isParenthesizedExpression(candidate) &&
+        ts.isObjectLiteralExpression(candidate.expression) &&
+        ts.isVariableDeclaration(candidate.parent) &&
+        candidate.parent.initializer === candidate)) &&
     !hasCommentTrivia(sourceFile, candidate.getStart(sourceFile), candidate.end)
   ) {
     return {
       start: candidate.getStart(sourceFile),
       end: candidate.getEnd(),
-      newText: candidate.expression.getText(sourceFile),
+      newText: (() => {
+        const inner = candidate.expression.getText(sourceFile);
+        if (!hasRedundantAtomicParentheses(candidate)) return " " + inner + " ";
+        const before =
+          sourceFile.text[candidate.getStart(sourceFile) - 1] ?? "";
+        const after = sourceFile.text[candidate.end] ?? "";
+        const word = /[\p{ID_Continue}$]/u;
+        return (
+          (word.test(before) && word.test(inner[0]) ? " " : "") +
+          inner +
+          ((word.test(inner.at(-1)) && word.test(after)) ||
+          (ts.isNumericLiteral(candidate.expression) && after === ".")
+            ? " "
+            : "")
+        );
+      })(),
       title: "Remove redundant parentheses",
     };
   }
@@ -2998,28 +3084,6 @@ function analyzeTree(sourceFile, root, checker, findings) {
     );
   }
 
-  function hasRedundantAtomicParentheses(node) {
-    if (!ts.isParenthesizedExpression(node)) return false;
-    const expression = node.expression;
-    if (
-      ts.isStringLiteral(expression) &&
-      ts.isExpressionStatement(node.parent)
-    ) {
-      return false;
-    }
-    return (
-      ts.isIdentifier(expression) ||
-      ts.isNumericLiteral(expression) ||
-      ts.isStringLiteral(expression) ||
-      ts.isNoSubstitutionTemplateLiteral(expression) ||
-      ts.isBigIntLiteral(expression) ||
-      ts.isRegularExpressionLiteral(expression) ||
-      expression.kind === ts.SyntaxKind.TrueKeyword ||
-      expression.kind === ts.SyntaxKind.FalseKeyword ||
-      expression.kind === ts.SyntaxKind.NullKeyword
-    );
-  }
-
   function stableLocalSymbol(node) {
     if (!ts.isIdentifier(node)) return undefined;
     const symbol = checker.getSymbolAtLocation(node);
@@ -3253,11 +3317,14 @@ function analyzeTree(sourceFile, root, checker, findings) {
         "This primitive annotation matches the type inferred from its mutable literal initializer.",
       );
     }
-    if (hasRedundantAtomicParentheses(node)) {
+    if (
+      hasRedundantAtomicParentheses(node) ||
+      removableGroupedParentheses(node, sourceFile)
+    ) {
       push(
         "redundant-parentheses",
         node,
-        "Parentheses around this simple expression are unnecessary; grouped expressions are left untouched.",
+        "These parentheses can be removed without changing the parsed expression.",
       );
     }
 

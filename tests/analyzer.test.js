@@ -836,7 +836,7 @@ test("reports only primitive annotations redundant for mutable literal bindings"
   });
 });
 
-test("reports redundant parentheses only around simple atomic expressions", async () => {
+test("reports redundant parentheses around atomic and safely ungrouped expressions", async () => {
   await withProject(async (root) => {
     await fs.writeFile(
       path.join(root, "parentheses.ts"),
@@ -858,7 +858,7 @@ test("reports redundant parentheses only around simple atomic expressions", asyn
     );
     assert.deepEqual(
       redundant.map((finding) => finding.line),
-      [2, 3, 4],
+      [2, 3, 4, 5],
     );
     assert.ok(redundant.every((finding) => finding.severity === "info"));
   });
@@ -2100,4 +2100,47 @@ test("duplicate analysis retains locations and deterministic reporting across ma
       ),
     );
   });
+});
+
+test("parentheses fixes preserve token boundaries and reject grouped expressions and comments", () => {
+  for (const [source, fragment, replacement] of [
+    ["function f(){return(value)}", "(value)", " value"],
+    ["const s = (1).toString();", "(1)", "1 "],
+    ["const x = (a + b) * c;", "(a + b)", undefined],
+    ["const x = (/* keep */ a);", "(/* keep */ a)", undefined],
+    ['("use strict");', '("use strict")', undefined],
+  ]) {
+    const start = source.indexOf(fragment);
+    assert.equal(
+      getSafeQuickFix(
+        source,
+        "sample.ts",
+        "redundant-parentheses",
+        start,
+        start + fragment.length,
+      )?.newText,
+      replacement,
+    );
+  }
+});
+
+test("grouped parentheses preserve precedence and optional chain boundaries", () => {
+  for (const [source, fragment, allowed] of [
+    ["const x = (a + b);", "(a + b)", true],
+    ["const x = (a + b) * c;", "(a + b)", false],
+    ["const x = ((a + b));", "((a + b))", true],
+    ["const x = (obj?.a).b;", "(obj?.a)", false],
+    ['("use strict");', '("use strict")', false],
+    ["const x = (a /* keep */ + b);", "(a /* keep */ + b)", false],
+  ]) {
+    const start = source.indexOf(fragment);
+    const fix = getSafeQuickFix(
+      source,
+      "sample.ts",
+      "redundant-parentheses",
+      start,
+      start + fragment.length,
+    );
+    assert.equal(Boolean(fix), allowed, source);
+  }
 });

@@ -365,8 +365,8 @@
       "id": 52,
       "name": "Redundant parentheses removal",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer reports redundant parentheses only around atomic identifiers and literals. It preserves grouped expressions and string literals used as expression statements because those may form directive prologues; no source is rewritten."
+      "status": "Implemented",
+      "notes": "Removes atomic and structurally equivalent grouped parentheses using guarded quick fixes. Grouped checks compare parsed syntax, preserve optional-chain boundaries and reject comments and directive prologues. Grouped analysis is limited to files of 8192 characters; larger files retain atomic detection."
     },
     {
       "id": 53,

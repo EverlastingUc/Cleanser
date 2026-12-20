@@ -993,13 +993,13 @@
       "id": 52,
       "name": "Redundant parentheses removal",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer reports redundant parentheses only around atomic identifiers and literals. It preserves grouped expressions and string literals used as expression statements because those may form directive prologues; no source is rewritten.",
-      "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
-      "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
-      "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
-      "runtimeVerification": "pending-ci"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Removes atomic and structurally equivalent grouped parentheses using guarded quick fixes. Grouped checks compare parsed syntax, preserve optional-chain boundaries and reject comments and directive prologues. Grouped analysis is limited to files of 8192 characters; larger files retain atomic detection.",
+      "sourceEvidence": ["src/analyzer.js"],
+      "testEvidence": ["tests/analyzer.test.js"],
+      "evidenceGranularity": "Tests cover precedence, optional chaining, comments, directives and token boundaries. Grouped analysis has a file size limit.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 53,
