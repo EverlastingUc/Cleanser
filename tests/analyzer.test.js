@@ -1476,34 +1476,138 @@ test("safe-fix application rejects modified plan contents", () => {
   );
 });
 
-test("safe quick fixes remove unused pure literal statements", () => {
-  const source = "[1, 2];\nrun();";
-  assert.deepEqual(
-    getSafeQuickFix(
+test("redundant expression fixes preserve script completion, comments and statement boundaries", () => {
+  const fixFor = (source, expression, ruleId = "redundant-expression") => {
+    const start = source.indexOf(expression);
+    return getSafeQuickFix(
       source,
-      "sample.ts",
-      "redundant-expression",
-      0,
-      "[1, 2]".length,
-    ),
-    {
-      start: 0,
-      end: "[1, 2];\n".length,
-      newText: "",
-      title: "Remove redundant expression statement",
-    },
-  );
-  const commented = "[1 /* keep */];";
+      "sample.js",
+      ruleId,
+      start,
+      start + expression.length,
+    );
+  };
+  const script = "[1, 2];\nrun();";
+  assert.equal(fixFor(script, "[1, 2]"), undefined);
+  const source = "function run() { [1, 2]; }";
+  assert.deepEqual(fixFor(source, "[1, 2]"), {
+    start: source.indexOf("[1, 2]"),
+    end: source.indexOf(";") + 1,
+    newText: "",
+    title: "Remove redundant expression statement",
+  });
+  for (const expression of [
+    "[1 /* keep */]",
+    "+[1]",
+    "+({})",
+    "+1n",
+    "[...items]",
+    "({ [key()]: 1 })",
+    "obj.value",
+    "missing",
+    "void call()",
+    "(call(), 1)",
+    "1n + 1",
+  ]) {
+    assert.equal(
+      fixFor(`function run() { ${expression}; }`, expression),
+      undefined,
+      expression,
+    );
+  }
+  for (const expression of [
+    "1n",
+    "-1n",
+    "~1n",
+    "void [1]",
+    "typeof ({})",
+    "(![])",
+    "(1, 2)",
+    "true ? [1] : call()",
+  ]) {
+    assert.ok(
+      fixFor(`function run() { ${expression}; }`, expression),
+      expression,
+    );
+  }
   assert.equal(
-    getSafeQuickFix(
-      commented,
-      "sample.ts",
-      "redundant-expression",
-      0,
-      commented.length - 1,
+    fixFor(
+      "function run() { /* keep */ return; }",
+      "return;",
+      "redundant-return",
     ),
     undefined,
   );
+  assert.equal(
+    fixFor(
+      "function run() { if (true) return; call(); }",
+      "return;",
+      "redundant-return",
+    ),
+    undefined,
+  );
+  assert.equal(
+    fixFor("function run() { return 1; }", "return 1;", "redundant-return"),
+    undefined,
+  );
+});
+
+test("redundant statement findings and guarded plans preserve execution and policy", async () => {
+  await withProject(async (root) => {
+    const source = [
+      "function run(flag) {",
+      "  0;",
+      '  "use strict";',
+      "  if (flag) [1]; else this.count++;",
+      "  const fn = () => { this.count++; }",
+      "  (void 0);",
+      "  this.count++;",
+      "  void [1];",
+      "  (1, 2);",
+      "  return;",
+      "}",
+      "function rejected() { +[1]; +1n; missing; void call(); }",
+      "globalThis.count = 0;",
+      "run(true); run(false);",
+      "console.log(globalThis.count);",
+    ].join("\n");
+    const file = path.join(root, "sample.js");
+    await fs.writeFile(file, source);
+    const ruleIds = ["redundant-expression", "redundant-return"];
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((finding) => ruleIds.includes(finding.ruleId));
+    assert.deepEqual(
+      findings.map((finding) => source.slice(finding.start, finding.end)),
+      ["0", "[1]", "(void 0)", "void [1]", "(1, 2)", "return;"],
+    );
+    const denied = createSafeFixPlan(source, file, findings, {
+      rule_approvals: {
+        "redundant-expression": "DECLINE",
+        "redundant-return": "DECLINE",
+      },
+    });
+    assert.equal(denied.fixes.length, 0);
+    const plan = createSafeFixPlan(source, file, findings);
+    assert.equal(plan.fixes.length, findings.length);
+    const rewritten = applySafeFixPlan(source, plan);
+    assert.throws(() => applySafeFixPlan(source + "\n", plan), /stale/);
+    const run = (text) =>
+      spawnSync(process.execPath, ["-e", text], { encoding: "utf8" });
+    const original = run(source);
+    const changed = run(rewritten);
+    assert.equal(original.status, 0, original.stderr);
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.equal(original.stdout, "3\n");
+    assert.equal(changed.stdout, original.stdout);
+    assert.match(rewritten, /if \(flag\) ; else/);
+    assert.match(rewritten, /;\s*"use strict"/);
+    await fs.writeFile(file, rewritten);
+    const remaining = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((finding) => ruleIds.includes(finding.ruleId));
+    assert.equal(remaining.length, 0);
+  });
 });
 
 test("detects alpha-renamed duplicates within a file without erasing literals or property names", async () => {

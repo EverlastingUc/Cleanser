@@ -1047,29 +1047,25 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
     };
   }
 
-  if (ruleId === "redundant-expression") {
-    const statement = ts.isExpressionStatement(candidate.parent)
-      ? candidate.parent
-      : undefined;
-    if (
-      statement &&
-      isPureLiteralExpression(statement.expression) &&
-      !ts.isStringLiteralLike(statement.expression) &&
-      !hasCommentTrivia(
-        sourceFile,
-        statement.getStart(sourceFile),
-        statement.end,
-      )
-    ) {
-      const lineBreak =
-        source.slice(statement.end).match(/^(?:\r\n|\r|\n)/u)?.[0] ?? "";
-      return {
-        start: statement.getStart(sourceFile),
-        end: statement.end + lineBreak.length,
-        newText: "",
-        title: "Remove redundant expression statement",
-      };
-    }
+  if (
+    ruleId === "redundant-expression" &&
+    ts.isExpressionStatement(candidate.parent) &&
+    candidate.parent.expression === candidate &&
+    candidate.getStart(sourceFile) === start &&
+    candidate.end === end &&
+    isRedundantExpressionStatement(candidate.parent)
+  ) {
+    return redundantStatementFix(candidate.parent, sourceFile);
+  }
+
+  if (
+    ruleId === "redundant-return" &&
+    ts.isReturnStatement(candidate) &&
+    candidate.getStart(sourceFile) === start &&
+    candidate.end === end &&
+    isFinalBareReturn(candidate)
+  ) {
+    return redundantStatementFix(candidate, sourceFile);
   }
 
   if (
@@ -2163,11 +2159,21 @@ function isTerminatingStatement(statement) {
   );
 }
 
+// Only expressions whose evaluation is known not to invoke user code or
+// throw are eligible. In particular, unary numeric coercion of an object
+// can call a modified prototype; unary plus on a BigInt throws.
 function isPureLiteralExpression(node) {
-  if (ts.isParenthesizedExpression(node)) {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  ) {
     return isPureLiteralExpression(node.expression);
   }
   if (
+    ts.isBigIntLiteral(node) ||
     ts.isNumericLiteral(node) ||
     ts.isStringLiteralLike(node) ||
     node.kind === ts.SyntaxKind.TrueKeyword ||
@@ -2176,8 +2182,23 @@ function isPureLiteralExpression(node) {
   ) {
     return true;
   }
+  if (ts.isVoidExpression(node) || ts.isTypeOfExpression(node)) {
+    return isPureLiteralExpression(node.expression);
+  }
   if (ts.isPrefixUnaryExpression(node)) {
-    return isPureLiteralExpression(node.operand);
+    if (node.operator === ts.SyntaxKind.ExclamationToken) {
+      return isPureLiteralExpression(node.operand);
+    }
+    let operand = node.operand;
+    while (ts.isParenthesizedExpression(operand)) operand = operand.expression;
+    if (
+      ts.isBigIntLiteral(operand) &&
+      (node.operator === ts.SyntaxKind.MinusToken ||
+        node.operator === ts.SyntaxKind.TildeToken)
+    ) {
+      return true;
+    }
+    return evaluateConstant(node) !== undefined;
   }
   if (ts.isArrayLiteralExpression(node)) {
     return node.elements.every(
@@ -2194,7 +2215,98 @@ function isPureLiteralExpression(node) {
         isPureLiteralExpression(property.initializer),
     );
   }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.CommaToken
+  ) {
+    return (
+      isPureLiteralExpression(node.left) && isPureLiteralExpression(node.right)
+    );
+  }
+  if (ts.isConditionalExpression(node)) {
+    const condition = evaluateConstant(node.condition);
+    if (condition !== undefined) {
+      return isPureLiteralExpression(
+        condition ? node.whenTrue : node.whenFalse,
+      );
+    }
+  }
   return evaluateConstant(node) !== undefined;
+}
+
+function isRedundantExpressionStatement(node) {
+  // Bare string literals may be directives (including custom directives).
+  return (
+    ts.isExpressionStatement(node) &&
+    !ts.isStringLiteral(node.expression) &&
+    isPureLiteralExpression(node.expression)
+  );
+}
+
+function isFinalBareReturn(node) {
+  return (
+    ts.isReturnStatement(node) &&
+    node.expression === undefined &&
+    ts.isBlock(node.parent) &&
+    node.parent.statements.at(-1) === node &&
+    isFunctionBody(node.parent)
+  );
+}
+
+function insideFunction(node) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (ts.isBlock(parent) && isFunctionBody(parent)) return true;
+  }
+  return false;
+}
+
+function redundantStatementFix(statement, sourceFile) {
+  // A script's expression-statement completion value can be observed by
+  // eval/vm. Keep such findings as review candidates, not automatic edits.
+  if (!insideFunction(statement)) return undefined;
+  const start = statement.getStart(sourceFile);
+  const end = statement.end;
+  const trailing = sourceFile.text.slice(end).match(/^[^\r\n]*/u)[0];
+  // Be deliberately conservative around comment-looking text, including
+  // template contents and comments attached to either side of a statement.
+  if (
+    /\/\/|\/\*/u.test(
+      sourceFile.text.slice(statement.getFullStart(), end) + trailing,
+    )
+  ) {
+    return undefined;
+  }
+  const parent = statement.parent;
+  const statements =
+    ts.isBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent)
+      ? parent.statements
+      : undefined;
+  let newText = ";";
+  if (statements) {
+    const index = statements.indexOf(statement);
+    const previous = statements[index - 1];
+    const next = statements[index + 1];
+    // A terminator prevents ASI changes and prevents a later string from
+    // becoming a directive, even when several neighboring fixes are applied.
+    if (
+      !next ||
+      (!previous && !ts.isExpressionStatement(next)) ||
+      (previous &&
+        !isRedundantExpressionStatement(previous) &&
+        !ts.isStringLiteral(previous.expression ?? previous) &&
+        previous.getText(sourceFile).endsWith(";"))
+    ) {
+      newText = "";
+    }
+  }
+  return {
+    start,
+    end,
+    newText,
+    title: ts.isReturnStatement(statement)
+      ? "Remove redundant final return"
+      : "Remove redundant expression statement",
+  };
 }
 
 const STABLE_CONDITION_OPERATORS = new Set([
@@ -3818,21 +3930,17 @@ function analyzeTree(sourceFile, root, checker, findings) {
       push("unnecessary-else", node.elseStatement);
     }
 
-    if (
-      ts.isExpressionStatement(node) &&
-      isPureLiteralExpression(node.expression) &&
-      !ts.isStringLiteralLike(node.expression)
-    ) {
-      push("redundant-expression", node.expression);
+    if (isRedundantExpressionStatement(node)) {
+      push(
+        "redundant-expression",
+        node.expression,
+        insideFunction(node)
+          ? undefined
+          : "This expression has no evaluation side effects; review before removing because script completion values can be observable.",
+      );
     }
 
-    if (
-      ts.isReturnStatement(node) &&
-      node.expression === undefined &&
-      ts.isBlock(node.parent) &&
-      node.parent.statements.at(-1) === node &&
-      isFunctionBody(node.parent)
-    ) {
+    if (isFinalBareReturn(node)) {
       push("redundant-return", node);
     }
 

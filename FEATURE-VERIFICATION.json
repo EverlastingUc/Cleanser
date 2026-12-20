@@ -765,17 +765,17 @@
       "id": 35,
       "name": "Redundant statements detection",
       "category": "Code Quality Detection",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "feature-tested; remains Partial",
-      "catalogueScopeNotes": "Detects final bare returns and standalone pure array or object literal expressions. VS Code can remove only comment-free pure literal statements; broader redundant-statement analysis is not implemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present",
+      "catalogueScopeNotes": "Detects JS/TS redundant expression statements with proven side-effect-free literal evaluation (including arrays, objects, primitive arithmetic, BigInt literals, void, typeof, comma and constant branches) and final bare returns. Guarded fixes preserve directives, comments, required statement bodies and automatic semicolon insertion. Script completion values and uncertain effects remain review-only or unreported; no whole-program equivalence is claimed.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
         "src/control-flow.js"
       ],
       "testEvidence": ["tests/analyzer.test.js"],
-      "evidenceGranularity": "individual-finding-assertions; CI run 45513456343 passed",
-      "runtimeVerification": "passed-ci"
+      "evidenceGranularity": "Focused fixtures cover positive and negative expressions, final returns, directives, required bodies, comments, approval, stale plans, runtime equivalence and idempotence.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 36,

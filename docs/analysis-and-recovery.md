@@ -39,6 +39,23 @@ cleanser:
 
 When this mapping exists, only explicitly approved rules may contribute edits. An empty mapping denies all fixes unless inherited entries remain. Child decisions override parent entries. Unknown IDs and malformed decisions fail validation. This leaves diagnostic severities, the separate file approval policy, and manual confirmation requirements intact. Omitting this setting throughout the inheritance chain retains legacy behavior. Use `cleanser rules` for IDs.
 
+## Redundant statements
+
+The JavaScript and TypeScript analyzer reports `redundant-expression` for
+standalone expressions whose evaluation is proven side-effect-free, including
+literal arrays and objects, primitive constant operations, BigInt literals,
+`void`, `typeof`, comma expressions and constant conditional branches. It
+reports `redundant-return` for a bare return at the end of a function body.
+
+Automatic fixes are restricted to function interiors. They preserve directive
+strings and attached comments and retain a semicolon when removing an entire
+statement could alter parsing or leave a required body missing. Script-level
+expression results can be observable through evaluation APIs and remain
+review-only. Calls, uncertain reads and object coercion are not assumed pure.
+Rule approvals and snapshot validation apply to these fixes like other analyzer
+edits. This is bounded static detection, not a proof of general program
+equivalence.
+
 ## Review and replay cleanup runs
 
 ```sh
