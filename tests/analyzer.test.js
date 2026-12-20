@@ -2144,3 +2144,33 @@ test("grouped parentheses preserve precedence and optional chain boundaries", ()
     assert.equal(Boolean(fix), allowed, source);
   }
 });
+
+test("commented code requires valid code syntax and ignores prose", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "comments.ts"),
+      [
+        "// return to the previous page",
+        "// const is a keyword in JavaScript",
+        "// return value;",
+        "// const value = compute();",
+        "// import { thing } from './thing.js';",
+        "/*",
+        " * if (ready) {",
+        " *   run();",
+        " * }",
+        " */",
+        "// const broken = ;",
+        "// @param value the input",
+        "export {};",
+      ].join("\n"),
+    );
+    const findings = (
+      await analyzeProject({ root, config: DEFAULT_CONFIG })
+    ).filter((f) => f.ruleId === "commented-out-code");
+    assert.deepEqual(
+      findings.map((f) => f.line),
+      [3, 4, 5, 6],
+    );
+  });
+});

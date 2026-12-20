@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 256 are labelled Implemented and 81 Partial. These labels do not establish independent runtime verification. All 81 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 257 are labelled Implemented and 80 Partial. These labels do not establish independent runtime verification. All 80 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -55,7 +55,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #125 **Workspace cleanup**. Audit lists cleanup candidates without deleting them; interactive cleanup and approval are not implemented.
 - #126 **Missing documentation detection**. JSDoc coverage checks exported functions, classes, interfaces, type aliases, enums, and variables; other declaration forms and languages remain outside scope.
 - #130 **Invalid JSDoc detection**. Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated.
-- #135 **Commented-out code detection**. Conservative syntax-shaped comment patterns flag likely disabled code; this heuristic can miss or misclassify prose.
 
 ### D. Recovery, policy and testing
 

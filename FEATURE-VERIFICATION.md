@@ -4,8 +4,8 @@
 
 | Status      | Count |
 | ----------- | ----: |
-| Implemented |   256 |
-| Partial     |    81 |
+| Implemented |   257 |
+| Partial     |    80 |
 | Planned     |     0 |
 | Duplicate   |     4 |
 

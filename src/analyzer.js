@@ -1862,17 +1862,55 @@ function analyzeComments(sourceFile, root, findings) {
       }
     }
 
-    const codePatterns = [
-      /^(?:const|let|var)\s+[\w$]+\s*=.+;?$/,
-      /^(?:if|for|while|switch|catch)\s*\(/,
-      /^(?:import|export)\s+(?:\{|\*|[\w$]).*\s+from\s+["']/,
-      /^(?:function|class)\s+[\w$]+\s*[({]/,
-      /^(?:return|throw)\s+.+;?$/,
-    ];
-    if (codePatterns.some((pattern) => pattern.test(body))) {
+    if (isLikelyCommentedCode(body)) {
       push("commented-out-code");
     }
   }
+}
+
+// Require a valid statement with recognizable code syntax. Natural-language
+// sentences such as "return to the previous page" are not code evidence.
+function isLikelyCommentedCode(body) {
+  if (
+    !/^(?:const|let|var|import|export|function|class|if|for|while|switch|return|throw)\b/u.test(
+      body,
+    )
+  )
+    return false;
+  if (body.length > 8192 || /^(?:\s*`{3}|\s*@)/u.test(body)) return false;
+  const parsed = ts.createSourceFile(
+    "comment.ts",
+    body,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  if (parsed.parseDiagnostics.length || !parsed.statements.length) return false;
+  return parsed.statements.some((statement) => {
+    if (ts.isVariableStatement(statement))
+      return statement.declarationList.declarations.some((d) =>
+        Boolean(d.initializer),
+      );
+    if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))
+      return Boolean(statement.moduleSpecifier);
+    if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement))
+      return Boolean(
+        statement.name &&
+        (ts.isClassDeclaration(statement) ? statement.members : statement.body),
+      );
+    if (
+      ts.isIfStatement(statement) ||
+      ts.isForStatement(statement) ||
+      ts.isWhileStatement(statement) ||
+      ts.isSwitchStatement(statement)
+    )
+      return true;
+    if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement))
+      return Boolean(
+        statement.expression && /;\s*$/u.test(statement.getText(parsed)),
+      );
+    return false;
+  });
 }
 
 function modifierNames(node) {

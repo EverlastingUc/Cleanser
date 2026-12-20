@@ -946,8 +946,8 @@
       "id": 135,
       "name": "Commented-out code detection",
       "category": "Documentation and Comment Analysis",
-      "status": "Partial",
-      "notes": "Conservative syntax-shaped comment patterns flag likely disabled code; this heuristic can miss or misclassify prose."
+      "status": "Implemented",
+      "notes": "Parses bounded comment bodies as TypeScript and flags recognizable valid declarations, imports, control flow and semicolon-terminated returns or throws. Prose, malformed code and documentation tags are excluded. Detection is heuristic and never deletes comments."
     },
     {
       "id": 136,
