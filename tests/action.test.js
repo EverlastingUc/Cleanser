@@ -1,4 +1,6 @@
 import test from "node:test";
+import { execFileSync } from "node:child_process";
+import os from "node:os";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -15,22 +17,71 @@ test("consumer GitHub Action is a read-only composite check", async () => {
   assert.equal(action.runs.using, "composite");
   assert.equal(action.inputs["node-version"].default, "22");
   assert.equal(action.inputs["project-directory"].default, ".");
-  assert.equal(action.runs.steps.length, 9);
+  assert.equal(action.runs.steps.length, 10);
 
-  const setup = action.runs.steps[0];
+  const setup = action.runs.steps[1];
   assert.equal(setup.uses, "actions/setup-node@v7");
   assert.equal(setup.with["node-version"], "${{ inputs.node-version }}");
 
-  const install = action.runs.steps[1];
+  const install = action.runs.steps[2];
   assert.equal(install.workingDirectory, undefined);
   assert.equal(install["working-directory"], "${{ github.action_path }}");
   assert.match(install.run, /npm ci --omit=dev/);
 
-  const check = action.runs.steps[2];
+  const check = action.runs.steps[3];
   assert.equal(check["working-directory"], "${{ inputs.project-directory }}");
   assert.equal(check.env.CLEANSER_ACTION_PATH, "${{ github.action_path }}");
   assert.match(check.run, /src\/cli\.js" check/);
   assert.doesNotMatch(check.run, /\bclean\b/);
+});
+
+test("npm caching passes a normalized action lockfile even for a local ./ checkout", async (t) => {
+  const action = parse(
+    await fs.readFile(path.join(root, "action.yml"), "utf8"),
+  );
+  const step = action.runs.steps.find((s) => s.id === "npm-lock");
+  assert.ok(step);
+  const workspace = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser action "),
+  );
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  // Windows runners use Git Bash for composite bash steps.
+  const bash =
+    process.platform === "win32"
+      ? path.resolve(
+          execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
+          "../../../bin/bash.exe",
+        )
+      : "bash";
+  for (const folder of [
+    workspace,
+    path.join(workspace, "actions", "Cleanser", "main"),
+  ]) {
+    await fs.mkdir(folder, { recursive: true });
+    const lock = path.join(folder, "package-lock.json");
+    await fs.writeFile(lock, "{}");
+    const output = path.join(workspace, "step-output");
+    await fs.writeFile(output, "");
+    const actionPath = folder + "/./";
+    execFileSync(
+      bash,
+      ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run],
+      {
+        cwd: actionPath,
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: output,
+          GITHUB_ACTION_PATH: actionPath,
+          RUNNER_OS: process.platform === "win32" ? "Windows" : "Linux",
+        },
+      },
+    );
+    const line = (await fs.readFile(output, "utf8")).trim();
+    assert.match(line, /^path=.+\/package-lock\.json$/);
+    const resolved = line.slice("path=".length);
+    assert.doesNotMatch(resolved, /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/);
+    assert.equal(await fs.realpath(resolved), await fs.realpath(lock));
+  }
 });
 
 test("CI executes the consumer GitHub Action before packaging", async () => {
@@ -59,7 +110,7 @@ test("consumer GitHub Action gates SARIF generation and upload behind explicit i
     "${{ steps.sarif.outputs.has-findings }}",
   );
 
-  const sarif = action.runs.steps[3];
+  const sarif = action.runs.steps[4];
   assert.equal(sarif.id, "sarif");
   assert.ok(sarif.if.includes("upload-sarif"));
   assert.ok(sarif.if.includes("fail-on-findings"));
@@ -67,28 +118,28 @@ test("consumer GitHub Action gates SARIF generation and upload behind explicit i
   assert.ok(sarif.run.includes("scripts/prepare-sarif.js"));
   assert.ok(sarif.run.includes("mktemp"));
 
-  const prReport = action.runs.steps[4];
+  const prReport = action.runs.steps[5];
   assert.equal(prReport.id, "pr-report");
   assert.equal(prReport.if, "inputs.publish-pr-comment == 'true'");
   assert.match(prReport.run, /git fetch --no-tags/);
   assert.match(prReport.run, /pr-report/);
 
-  const upload = action.runs.steps[5];
+  const upload = action.runs.steps[6];
   assert.equal(upload.uses, "github/codeql-action/upload-sarif@v4");
   assert.equal(upload.if, "inputs.upload-sarif == 'true'");
   assert.ok(upload.with.category.includes("sarif-category"));
 
-  const publish = action.runs.steps[6];
+  const publish = action.runs.steps[7];
   assert.equal(publish.uses, "actions/github-script@v8");
   assert.equal(publish.if, "inputs.publish-pr-comment == 'true'");
   assert.equal(publish.with["github-token"], "${{ github.token }}");
   assert.match(publish.with.script, /pr-comment\.cjs/);
 
   assert.equal(action.inputs["publish-issue"].default, "false");
-  const issue = action.runs.steps[7];
+  const issue = action.runs.steps[8];
   assert.match(issue.if, /publish-issue.*push.*default_branch/);
   assert.match(issue.with.script, /syncFindingIssue/);
-  const fail = action.runs.steps[8];
+  const fail = action.runs.steps[9];
   assert.ok(fail.if.includes("fail-on-findings"));
   assert.ok(fail.run.includes("exit 1"));
 });
@@ -152,12 +203,16 @@ test("action validates package roots and only enables caching and verification o
   );
   for (const key of ["cache-npm", "verify-formatting"])
     assert.equal(action.inputs[key].default, "false");
-  const [setup, install, check] = action.runs.steps;
+  const [cachePath, setup, install, check] = action.runs.steps;
   assert.match(setup.with.cache, /inputs.cache-npm/);
   assert.equal(setup.with["package-manager-cache"], false);
-  assert.match(
+  assert.equal(cachePath.id, "npm-lock");
+  assert.equal(cachePath.if, "inputs.cache-npm == 'true'");
+  assert.equal(cachePath["working-directory"], "${{ github.action_path }}");
+  assert.equal(cachePath.shell, "bash");
+  assert.equal(
     setup.with["cache-dependency-path"],
-    /github.action_path.*package-lock/,
+    "${{ steps.npm-lock.outputs.path }}",
   );
   assert.ok(
     install.run.indexOf("validate-action-project") <
@@ -165,7 +220,6 @@ test("action validates package roots and only enables caching and verification o
   );
   assert.match(install.run, /--ignore-scripts/);
   assert.match(check.run, /CLEANSER_VERIFY.*true[\s\S]*verify/);
-  const os = await import("node:os");
   const project = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-action-"));
   t.after(() => fs.rm(project, { recursive: true, force: true }));
   await fs.mkdir(path.join(project, "packages", "ui"), { recursive: true });

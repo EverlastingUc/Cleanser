@@ -44,13 +44,26 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Resolve the action lockfile for npm caching
+      id: npm-lock
+      if: inputs.cache-npm == 'true'
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        # Local actions can have a trailing /./ that setup-node rejects as a glob.
+        root="$(pwd -P)"
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          root="$(cygpath -m "$root")"
+        fi
+        [[ "$root" != *$'\n'* && "$root" != *$'\r'* && -f package-lock.json ]]
+        printf 'path=%s/package-lock.json\n' "$root" >> "$GITHUB_OUTPUT"
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
         package-manager-cache: false
         cache: ${{ inputs.cache-npm == 'true' && 'npm' || '' }}
-        cache-dependency-path: ${{ github.action_path }}/package-lock.json
+        cache-dependency-path: ${{ steps.npm-lock.outputs.path }}
     - name: Install Cleanser runtime dependencies
       shell: bash
       working-directory: ${{ github.action_path }}
