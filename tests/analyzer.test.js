@@ -2405,8 +2405,17 @@ test("empty object spreads merge safe removal ranges and leave iterator spreads 
     ).filter((f) => f.ruleId === "empty-spread");
     assert.equal(remaining.length, 2);
     assert.equal(createSafeFixPlan(changed, file, remaining).fixes.length, 0);
-    const iterator =
-      "Array.prototype[Symbol.iterator] = function* () { yield 7; }; console.log([...[]][0]);";
+    const iterator = [
+      "const original = Array.prototype[Symbol.iterator];",
+      "let first;",
+      "try {",
+      "  Array.prototype[Symbol.iterator] = function* () { yield 7; };",
+      "  first = [...[]][0];",
+      "} finally {",
+      "  Array.prototype[Symbol.iterator] = original;",
+      "}",
+      "console.log(first);",
+    ].join("\n");
     const iteratorRun = run(iterator);
     assert.equal(iteratorRun.status, 0, iteratorRun.stderr);
     assert.equal(iteratorRun.stdout, "7\n");

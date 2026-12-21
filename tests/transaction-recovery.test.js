@@ -24,8 +24,8 @@ import {
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
-const cleaner = fileURLToPath(new URL("../src/cleaner.js", import.meta.url));
-const config = fileURLToPath(new URL("../src/config.js", import.meta.url));
+const cleanerUrl = new URL("../src/cleaner.js", import.meta.url).href;
+const configUrl = new URL("../src/config.js", import.meta.url).href;
 
 const MESSY = (name) => `const   ${name}  =  {a:1,b:2}\n`;
 const NEAT = (name) => `const ${name} = { a: 1, b: 2 };\n`;
@@ -222,8 +222,8 @@ test("a real process crash between writes is recoverable via the CLI", async (t)
   const { root, files } = await project(t, names);
   const script = `
     import fs from "node:fs/promises";
-    import { cleanProject } from ${JSON.stringify(cleaner)};
-    import { loadConfig } from ${JSON.stringify(config)};
+    import { cleanProject } from ${JSON.stringify(cleanerUrl)};
+    import { loadConfig } from ${JSON.stringify(configUrl)};
     const rename = fs.rename;
     let replacements = 0;
     fs.rename = async (from, ...rest) => {
