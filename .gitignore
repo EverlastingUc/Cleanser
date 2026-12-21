@@ -6,3 +6,5 @@ coverage/
 *.vsix
 npm-debug.log*
 .DS_Store
+
+.cleanser-cache/

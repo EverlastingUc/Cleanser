@@ -1,3 +1,8 @@
+import {
+  analysisCacheKey,
+  readAnalysisCache,
+  writeAnalysisCache,
+} from "./persistent-analysis-cache.js";
 import { isProviderToken } from "./secret-patterns.js";
 import { ignoredLines } from "./ignore.js";
 import { allowsRuleFix } from "./approval-policy.js";
@@ -5415,6 +5420,7 @@ export async function analyzeProject({
   changedFiles,
   sourceOverrides,
   onFinding,
+  cache = false,
 } = {}) {
   if (onFinding !== undefined && typeof onFinding !== "function")
     throw new TypeError("Expected a finding callback.");
@@ -5478,6 +5484,21 @@ export async function analyzeProject({
         ? await readCachedText(filePath)
         : suppliedSource,
     );
+  }
+
+  // Editor overrides, streaming and filtered scans remain uncached.
+  let cacheKey;
+  if (cache && !sourceOverrides && !onFinding && changedFiles === undefined) {
+    cacheKey = await analysisCacheKey(
+      absoluteRoot,
+      config,
+      inputs,
+      sourceByPath,
+    ).catch(() => undefined);
+    if (cacheKey) {
+      const cached = await readAnalysisCache(absoluteRoot, cacheKey);
+      if (cached) return cached;
+    }
   }
 
   const options = {
@@ -5691,6 +5712,28 @@ export async function analyzeProject({
       if (onFinding) await onFinding(item);
       else output.push(item);
     }
+  }
+  if (cacheKey) {
+    // Recheck inputs before publishing a result from this snapshot.
+    const currentFiles = await collectProjectFiles(absoluteRoot, config).catch(
+      () => [],
+    );
+    const currentInputs = currentFiles.filter((file) => {
+      const ext = path.extname(file).toLowerCase();
+      return (
+        ANALYZABLE_EXTENSIONS.has(ext) ||
+        [".toml", ".xml", ".svg"].includes(ext) ||
+        Boolean(grammars[ext])
+      );
+    });
+    const currentKey = await analysisCacheKey(
+      absoluteRoot,
+      config,
+      currentInputs,
+      new Map(),
+    ).catch(() => undefined);
+    if (currentKey === cacheKey)
+      await writeAnalysisCache(absoluteRoot, cacheKey, output);
   }
   return output;
 }

@@ -183,7 +183,7 @@ Both commands require .cleanser.clns in the current directory.
     console.log(`\nCleanser ${VERSION} — deterministic source analysis.
 
 Usage:
-  cleanser analyze [--format=json|ndjson] [--changed] [--trust-plugin=MODULE]
+  cleanser analyze [--format=json|ndjson] [--changed] [--cache] [--trust-plugin=MODULE]
 
 Explicitly trusted modules execute with your permissions.
 
@@ -831,7 +831,9 @@ function parseArguments(args) {
                                         "--format=sarif",
                                       ]),
                                   "--changed",
-                                  ...(command === "analyze" ? ["--json"] : []),
+                                  ...(command === "analyze"
+                                    ? ["--json", "--cache"]
+                                    : []),
                                 ]
                               : command === "graph"
                                 ? [
@@ -897,10 +899,11 @@ function parseArguments(args) {
     gitArgumentsValid && historyArgumentsValid && restoreArgumentsValid;
   const analysisOptionsValid =
     (command === "analyze" || command === "report" || command === "security") &&
-    options.length <= 2 &&
+    options.length <= 3 &&
     options.every((option) => supportedOptions.includes(option)) &&
     new Set(options).size === options.length &&
-    options.filter((option) => option !== "--changed").length <= 1;
+    options.filter((option) => !["--changed", "--cache"].includes(option))
+      .length <= 1;
   const metricsOptionsValid =
     command === "metrics" &&
     options.length <= 2 &&
@@ -1080,6 +1083,7 @@ function parseArguments(args) {
       .find((option) => option.startsWith("--format="))
       ?.replace("--format=", ""),
     changedOnly: options.includes("--changed"),
+    cache: command === "analyze" && options.includes("--cache"),
     applyRefactors: command === "refactor" && options.includes("--apply"),
     verbose: options.includes("--verbose"),
     interactive: command === "clean" && options.includes("--interactive"),
@@ -2259,7 +2263,11 @@ async function run() {
       }
       return;
     }
-    const allFindings = await analyzeProject({ config, changedFiles });
+    const allFindings = await analyzeProject({
+      config,
+      changedFiles,
+      cache: parsed.cache,
+    });
     if (parsed.plugin) {
       const { pluginFindings } = await import("./extensions.js");
       allFindings.push(

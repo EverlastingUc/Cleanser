@@ -50,5 +50,15 @@ Set `cleanser.analysis.preset` to `beginner`, `recommended`, `strict` or
 settings take precedence. `cleanser explain RULE` prints the rule description
 and configured severity. The score command uses deterministic formatting and
 finding counts. Duplicate and credential checks are heuristic and require
-review. The bounded read cache validates file metadata within the process;
-it does not persist analysis results between CLI invocations.
+review. Every registered rule has an illustrative example or guidance. Some rules
+require project context or threshold-sized code to reproduce.
+
+Use `cleanser analyze --cache` to opt into a persistent project analysis
+cache. It stores findings under `.cleanser-cache/` and hashes the selected
+project contents, configuration, Cleanser source, dependency lockfile and
+runtime versions. A changed input invalidates the whole project result.
+The cache is local, bounded to 8 MiB, and ignored by Git. Remove the directory
+to clear it. Cache failures fall back to analysis. Filtered, streaming and
+editor-override scans bypass the cache. Cache files should be treated as
+local trusted data. Hashing still reads inputs on each run, so speedups
+depend on project size and analysis cost.

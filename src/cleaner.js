@@ -808,6 +808,7 @@ export function isProtectedProjectPath(relativePath, config) {
           ".git",
           ".cleanser-backups",
           ".cleanser-history",
+          ".cleanser-cache",
           JOURNAL_DIRECTORY,
         ].includes(segment),
       ) ||
@@ -906,6 +907,7 @@ export async function collectProjectFiles(root, config, { signal } = {}) {
         entry.name === ".git" ||
         entry.name === ".cleanser-backups" ||
         entry.name === ".cleanser-history" ||
+        entry.name === ".cleanser-cache" ||
         entry.name === JOURNAL_DIRECTORY
       ) {
         continue;
