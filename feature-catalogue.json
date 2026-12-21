@@ -282,7 +282,7 @@
       "name": "Unnecessary type declarations detection",
       "category": "Code Quality Detection",
       "status": "Partial",
-      "notes": "The analyzer reports redundant primitive annotations on mutable variables initialized from simple numeric, string, boolean, and bigint literals. Public API intent, contextual typing, const literal widening, and non-literal initializers are preserved; no annotations are removed automatically."
+      "notes": "The analyzer reports matching primitive annotations on mutable bindings and equal-type const bindings for bounded literal, primitive identifier, unary, arithmetic and template expressions. Literal widening, uncertain expressions and contextual typing are excluded. Findings are informational; no annotations are removed automatically."
     },
     {
       "id": 41,

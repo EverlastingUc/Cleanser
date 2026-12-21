@@ -190,7 +190,7 @@ const RULES = Object.freeze([
     id: "redundant-type-annotation",
     severity: "info",
     description:
-      "A primitive type annotation matches the type inferred for a mutable literal binding.",
+      "A primitive type annotation matches the inferred type of a binding.",
   },
   {
     id: "redundant-parentheses",
@@ -442,20 +442,11 @@ const RULES = Object.freeze([
       "A JSDoc parameter tag is duplicated or names no function parameter.",
   },
 ]);
-const REDUNDANT_PRIMITIVE_INITIALIZERS = new Map([
-  [ts.SyntaxKind.NumberKeyword, new Set([ts.SyntaxKind.NumericLiteral])],
-  [
-    ts.SyntaxKind.StringKeyword,
-    new Set([
-      ts.SyntaxKind.StringLiteral,
-      ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-    ]),
-  ],
-  [
-    ts.SyntaxKind.BooleanKeyword,
-    new Set([ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword]),
-  ],
-  [ts.SyntaxKind.BigIntKeyword, new Set([ts.SyntaxKind.BigIntLiteral])],
+const REDUNDANT_PRIMITIVE_TYPES = new Set([
+  ts.SyntaxKind.NumberKeyword,
+  ts.SyntaxKind.StringKeyword,
+  ts.SyntaxKind.BooleanKeyword,
+  ts.SyntaxKind.BigIntKeyword,
 ]);
 
 const RULE_BY_ID = new Map(RULES.map((rule) => [rule.id, rule]));
@@ -3448,6 +3439,109 @@ function analyzeTree(sourceFile, root, checker, findings) {
     seenImportGroups.add(currentGroup);
   }
 
+  // Restrict inference to expressions whose primitive result does not depend
+  // on contextual typing, overload resolution, or object coercion.
+  function primitiveInitializerKind(expression, depth = 0) {
+    if (depth > 32) return undefined;
+    if (ts.isParenthesizedExpression(expression)) {
+      return primitiveInitializerKind(expression.expression, depth + 1);
+    }
+
+    const primitiveKind = (value) => {
+      const type = checker.getBaseTypeOfLiteralType(
+        checker.getTypeAtLocation(value),
+      );
+      if (type.flags === ts.TypeFlags.Number)
+        return ts.SyntaxKind.NumberKeyword;
+      if (type.flags === ts.TypeFlags.String)
+        return ts.SyntaxKind.StringKeyword;
+      if (type.flags & ts.TypeFlags.Boolean)
+        return ts.SyntaxKind.BooleanKeyword;
+      if (type.flags === ts.TypeFlags.BigInt)
+        return ts.SyntaxKind.BigIntKeyword;
+      return undefined;
+    };
+
+    if (
+      ts.isNumericLiteral(expression) ||
+      ts.isStringLiteral(expression) ||
+      ts.isNoSubstitutionTemplateLiteral(expression) ||
+      ts.isBigIntLiteral(expression) ||
+      expression.kind === ts.SyntaxKind.TrueKeyword ||
+      expression.kind === ts.SyntaxKind.FalseKeyword
+    ) {
+      return primitiveKind(expression);
+    }
+
+    if (ts.isIdentifier(expression)) {
+      const symbol = checker.getSymbolAtLocation(expression);
+      if (
+        !symbol?.declarations?.some(
+          (declaration) =>
+            ts.isParameter(declaration) ||
+            ts.isVariableDeclaration(declaration),
+        )
+      )
+        return undefined;
+      return primitiveKind(expression);
+    }
+
+    if (ts.isPrefixUnaryExpression(expression)) {
+      const operand = primitiveInitializerKind(expression.operand, depth + 1);
+      if (expression.operator === ts.SyntaxKind.ExclamationToken && operand) {
+        return ts.SyntaxKind.BooleanKeyword;
+      }
+      if (
+        (expression.operator === ts.SyntaxKind.PlusToken ||
+          expression.operator === ts.SyntaxKind.MinusToken) &&
+        (operand === ts.SyntaxKind.NumberKeyword ||
+          (operand === ts.SyntaxKind.BigIntKeyword &&
+            expression.operator === ts.SyntaxKind.MinusToken))
+      )
+        return operand;
+      return undefined;
+    }
+
+    if (ts.isTemplateExpression(expression)) {
+      return expression.templateSpans.every(
+        (span) =>
+          primitiveInitializerKind(span.expression, depth + 1) !== undefined,
+      )
+        ? ts.SyntaxKind.StringKeyword
+        : undefined;
+    }
+
+    if (ts.isBinaryExpression(expression)) {
+      const left = primitiveInitializerKind(expression.left, depth + 1);
+      const right = primitiveInitializerKind(expression.right, depth + 1);
+      if (!left || !right) return undefined;
+      const operator = expression.operatorToken.kind;
+      if (operator === ts.SyntaxKind.PlusToken) {
+        if (
+          left === ts.SyntaxKind.StringKeyword ||
+          right === ts.SyntaxKind.StringKeyword
+        )
+          return ts.SyntaxKind.StringKeyword;
+        if (
+          left === right &&
+          (left === ts.SyntaxKind.NumberKeyword ||
+            left === ts.SyntaxKind.BigIntKeyword)
+        )
+          return left;
+      }
+      if (
+        [ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken].includes(
+          operator,
+        ) &&
+        left === right &&
+        (left === ts.SyntaxKind.NumberKeyword ||
+          left === ts.SyntaxKind.BigIntKeyword)
+      )
+        return left;
+    }
+    return undefined;
+  }
+
   function hasRedundantPrimitiveAnnotation(node) {
     if (
       !ts.isVariableDeclaration(node) ||
@@ -3455,33 +3549,21 @@ function analyzeTree(sourceFile, root, checker, findings) {
       !node.initializer ||
       !ts.isIdentifier(node.name) ||
       !ts.isVariableDeclarationList(node.parent) ||
-      (node.parent.flags & ts.NodeFlags.Const) !== 0
-    ) {
+      !REDUNDANT_PRIMITIVE_TYPES.has(node.type.kind)
+    )
       return false;
-    }
 
-    if (
-      !REDUNDANT_PRIMITIVE_INITIALIZERS.get(node.type.kind)?.has(
-        node.initializer.kind,
-      )
-    ) {
+    if (primitiveInitializerKind(node.initializer) !== node.type.kind)
       return false;
+    if ((node.parent.flags & ts.NodeFlags.Const) !== 0) {
+      // Removing a const annotation can narrow the public or local type to a
+      // literal. Only report when the initializer already has the same type.
+      return (
+        checker.getTypeAtLocation(node.initializer) ===
+        checker.getTypeFromTypeNode(node.type)
+      );
     }
-
-    const declaredType = checker.getTypeFromTypeNode(node.type);
-    const inferredType = checker.getBaseTypeOfLiteralType(
-      checker.getTypeAtLocation(node.initializer),
-    );
-    if (
-      (declaredType.flags | inferredType.flags) &
-      (ts.TypeFlags.Any | ts.TypeFlags.Unknown)
-    ) {
-      return false;
-    }
-    return (
-      checker.typeToString(declaredType, node) ===
-      checker.typeToString(inferredType, node)
-    );
+    return true;
   }
 
   function stableLocalSymbol(node) {
@@ -3714,7 +3796,7 @@ function analyzeTree(sourceFile, root, checker, findings) {
       push(
         "redundant-type-annotation",
         node.type,
-        "This primitive annotation matches the type inferred from its mutable literal initializer.",
+        "This primitive annotation matches the type inferred from its initializer.",
       );
     }
     if (

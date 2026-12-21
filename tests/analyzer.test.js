@@ -2532,3 +2532,64 @@ test("relative code import consistency includes reexports, dynamic imports, requ
       );
   });
 });
+
+test("checks inferred primitive annotations on bounded expressions without suggesting edits", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "expressions.ts"),
+      [
+        "function sample(n: number, name: string, flag: boolean, unknownValue: unknown) {",
+        "  let a: number = (1 + 2) * -3;",
+        '  let b: string = "Hello " + name;',
+        "  let c: string = `Hello ${name}`;",
+        "  let d: boolean = !flag;",
+        "  let e: bigint = -2n;",
+        "  let f: number = n;",
+        '  let g: number = Number("1");',
+        "  let h: number = +2n;",
+        "  let i: string = `value ${unknownValue}`;",
+        "  const j: number = 1;",
+        "  let k: 1 | 2 = 1;",
+        "  let l: number = 1n + 2;",
+        "  let m: string = String(name);",
+        "}",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    const redundant = findings.filter(
+      (finding) => finding.ruleId === "redundant-type-annotation",
+    );
+    assert.deepEqual(
+      redundant.map((finding) => finding.line),
+      [2, 3, 4, 5, 6, 7],
+    );
+    for (const finding of redundant) {
+      assert.equal(getSafeQuickFix(finding, ""), undefined);
+    }
+  });
+});
+
+test("keeps const annotations that widen literals and reports equal primitive types", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "constants.ts"),
+      [
+        "function sample(n: number, name: string) {",
+        "  const a: number = 1;",
+        '  const b: string = "hello";',
+        "  const c: number = n * 2;",
+        "  const d: string = `Hello ${name}`;",
+        "  const e: number = n;",
+        "  const f: boolean = true;",
+        "}",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [4, 5, 6],
+    );
+  });
+});
