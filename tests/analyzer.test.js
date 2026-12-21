@@ -2770,3 +2770,28 @@ test("reports when structural annotation inference reaches its per-file limit", 
     );
   });
 });
+
+test("reports stable local boolean contradictions and tautologies only in conditions", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "conditions.ts"),
+      [
+        "function check(x: boolean, y: boolean) {",
+        "  if (x && !x) return 1;",
+        "  if (!x || x) return 2;",
+        "  if (x && !y) return 3;",
+        "  if (read() && !read()) return 4;",
+        "  const value = x && !x;",
+        "  return value;",
+        "}",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "constant-condition")
+        .map((finding) => finding.line),
+      [2, 3],
+    );
+  });
+});

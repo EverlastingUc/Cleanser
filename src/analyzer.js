@@ -3949,6 +3949,50 @@ function analyzeTree(
     );
   }
 
+  // A local binding cannot change between these two reads: no call,
+  // property access or assignment is evaluated between them.
+  function stableBooleanCondition(expression) {
+    function unwrap(value) {
+      while (ts.isParenthesizedExpression(value)) value = value.expression;
+      return value;
+    }
+    const binary = unwrap(expression);
+    if (
+      !ts.isBinaryExpression(binary) ||
+      ![
+        ts.SyntaxKind.AmpersandAmpersandToken,
+        ts.SyntaxKind.BarBarToken,
+      ].includes(binary.operatorToken.kind)
+    )
+      return undefined;
+    const left = unwrap(binary.left);
+    const right = unwrap(binary.right);
+    const negated = (value) =>
+      ts.isPrefixUnaryExpression(value) &&
+      value.operator === ts.SyntaxKind.ExclamationToken
+        ? unwrap(value.operand)
+        : undefined;
+    const a = negated(left) ?? left;
+    const b = negated(right) ?? right;
+    if (
+      Boolean(negated(left)) === Boolean(negated(right)) ||
+      !ts.isIdentifier(a) ||
+      !ts.isIdentifier(b)
+    )
+      return undefined;
+    const symbol = stableLocalSymbol(a);
+    if (!symbol || symbol !== stableLocalSymbol(b)) return undefined;
+    const functionLocal = (symbol.declarations ?? []).some((declaration) => {
+      for (let parent = declaration.parent; parent; parent = parent.parent) {
+        if (ts.isFunctionLike(parent)) return true;
+        if (ts.isSourceFile(parent)) break;
+      }
+      return false;
+    });
+    if (!functionLocal) return undefined;
+    return binary.operatorToken.kind === ts.SyntaxKind.BarBarToken;
+  }
+
   function stableLocalSymbol(node) {
     if (!ts.isIdentifier(node)) return undefined;
     const symbol = checker.getSymbolAtLocation(node);
@@ -4632,6 +4676,16 @@ function analyzeTree(
         ts.isForStatement(node) || ts.isConditionalExpression(node)
           ? node.condition
           : node.expression;
+      const stableResult = condition
+        ? stableBooleanCondition(condition)
+        : undefined;
+      if (stableResult !== undefined) {
+        push(
+          "constant-condition",
+          condition,
+          `This condition is always ${stableResult} in a boolean context.`,
+        );
+      }
       if (condition && evaluateConstant(condition) !== undefined) {
         push(
           "constant-condition",
