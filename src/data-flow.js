@@ -2,8 +2,8 @@ import path from "node:path";
 import ts from "typescript";
 
 // Data-flow foundation contributed by DeepSeek, adapted to Cleanser's ESM
-// compiler host. These are intraprocedural may-reaching definitions, not
-// interprocedural taint, purity or alias proofs.
+// compiler host. Bounded may-reaching definitions and call summaries are
+// approximations; they do not establish taint, purity or alias proofs.
 export const LIMITS = Object.freeze({
   maxFunctions: 500,
   maxCfgNodesPerFunction: 4000,
@@ -19,6 +19,8 @@ export const LIMITS = Object.freeze({
   maxStateEntries: 250000,
   maxInterproceduralEdges: 100000,
   maxSummaryRounds: 64,
+  maxHeapPathDepth: 8,
+  maxHeapFacts: 50000,
 });
 
 export class LimitError extends Error {
@@ -60,6 +62,11 @@ function isValueSymbol(sym) {
   return true;
 }
 
+function callId(node, root) {
+  const sf = node.getSourceFile();
+  return `call:${relPath(sf.fileName, root)}:${node.getStart(sf)}:${node.getEnd()}`;
+}
+
 function stableSymbolId(symbol, root) {
   if (!symbol) return null;
   const decls = symbol.getDeclarations?.() || [];
@@ -70,6 +77,79 @@ function stableSymbolId(symbol, root) {
   return file === null
     ? `external:${symbol.getName()}`
     : `${file}:${d.getStart(sf)}:${symbol.getName()}`;
+}
+
+function unwrapExpression(node) {
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isSatisfiesExpression?.(node)
+  )
+    node = node.expression;
+  return node;
+}
+
+function accessPath(node, maxDepth) {
+  const reversed = [];
+  let cursor = unwrapExpression(node);
+  while (
+    ts.isPropertyAccessExpression(cursor) ||
+    ts.isElementAccessExpression(cursor)
+  ) {
+    let key = null;
+    if (
+      ts.isPropertyAccessExpression(cursor) &&
+      !ts.isPrivateIdentifier(cursor.name)
+    )
+      key = cursor.name.text;
+    else if (ts.isElementAccessExpression(cursor)) {
+      const arg = unwrapExpression(cursor.argumentExpression);
+      if (ts.isStringLiteralLike(arg)) key = arg.text;
+      else if (ts.isNumericLiteral(arg)) key = String(Number(arg.text));
+    }
+    reversed.push(key);
+    cursor = unwrapExpression(cursor.expression);
+  }
+  if (!ts.isIdentifier(cursor)) return null;
+  const segments = reversed.reverse();
+  const wildcard = segments.indexOf(null);
+  const path = wildcard < 0 ? segments : segments.slice(0, wildcard + 1);
+  return {
+    root: cursor,
+    path:
+      path.length > maxDepth ? [...path.slice(0, maxDepth - 1), null] : path,
+  };
+}
+
+function displayPath(parts) {
+  return parts
+    .map((part, i) =>
+      part === null
+        ? i
+          ? ".*"
+          : "*"
+        : /^[\p{ID_Start}$_][\p{ID_Continue}$]*$|^\d+$/u.test(part)
+          ? (i ? "." : "") + part
+          : `[${JSON.stringify(part)}]`,
+    )
+    .join("");
+}
+
+function pathOverlaps(a, b) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] === null || b[i] === null) return true;
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function pathContains(parent, child) {
+  return (
+    parent.length <= child.length &&
+    parent.every((part, i) => part !== null && part === child[i])
+  );
 }
 
 function setsEqual(a, b) {
@@ -98,8 +178,8 @@ function buildFunctionCfg(
   const argStack = [];
   const calls = [];
   const returns = [];
+  const limitations = new Set();
   const paramDefs = [];
-  const tryRanges = [];
   const conditionally = (fn) => {
     condDepth++;
     try {
@@ -173,19 +253,33 @@ function buildFunctionCfg(
     calls: [...a.calls, ...b.calls],
   });
 
-  function addPathUse(cfgNode, rootSym, propertyName, ident) {
+  function addPathUse(cfgNode, rootSym, propertyPath, ident) {
+    const propertyName = displayPath(propertyPath);
     spend();
     if (uses.length >= limits.maxDefinitionsPerFunction)
       throw new LimitError("definitions", fnId);
+    let importedFrom;
+    if (rootSym.flags & ts.SymbolFlags.Alias) {
+      const target = checker.getAliasedSymbol(rootSym);
+      if (target?.declarations?.length) {
+        importedFrom = stableSymbolId(rootSym, root);
+        rootSym = target;
+      }
+    }
     const sid = stableSymbolId(rootSym, root);
     if (!sid) return;
+    let owner = rootSym.valueDeclaration ?? rootSym.declarations?.[0];
+    while (owner && !ts.isFunctionLike(owner) && !ts.isSourceFile(owner))
+      owner = owner.parent;
     const u = {
       id: `${fnId}:u${useSeq++}`,
       symbolId: `${sid}.${propertyName}`,
       kind: "property-read",
       baseSymbolId: sid,
       propertyName,
-      external: false,
+      propertyPath,
+      external: owner !== fnNode,
+      ...(importedFrom ? { importedFrom } : {}),
       argChain: argStack.map((x) => `${x.key}#${x.index}`),
       location: locOf(ident, ident.getSourceFile(), root),
       nodeId: cfgNode.id,
@@ -285,9 +379,13 @@ function buildFunctionCfg(
       if (!sym || !isValueSymbol(sym)) return;
       const sid = stableSymbolId(sym, root);
       if (!sid) return;
+      let owner = sym.valueDeclaration ?? sym.declarations?.[0];
+      while (owner && !ts.isFunctionLike(owner) && !ts.isSourceFile(owner))
+        owner = owner.parent;
       const d = {
         id: `${fnId}:d${defSeq++}`,
         symbolId: sid,
+        ...(owner !== fnNode ? { external: true } : {}),
         kind,
         conditional: condDepth > 0,
         sources: src.sources,
@@ -312,36 +410,40 @@ function buildFunctionCfg(
           conditionally(() => walkExpr(el.initializer, cfgNode));
           elSrc = mergeSrc(src, collect(cfgNode, m));
         }
-        addDef(el.name, cfgNode, "destructure", elSrc);
+        addDef(
+          el.name,
+          cfgNode,
+          kind === "parameter" ? kind : "destructure",
+          elSrc,
+        );
       }
     } else if (
       ts.isPropertyAccessExpression(target) ||
       ts.isElementAccessExpression(target)
     ) {
       const rootId = rootIdentifier(target.expression);
-      const objSym = rootId && checker.getSymbolAtLocation(rootId);
+      let objSym = rootId && checker.getSymbolAtLocation(rootId);
+      if (objSym && objSym.flags & ts.SymbolFlags.Alias)
+        objSym = checker.getAliasedSymbol(objSym);
       const sid =
         objSym && isValueSymbol(objSym) && stableSymbolId(objSym, root);
       if (sid) {
-        const direct = rootIdentifier(target.expression) === target.expression;
-        let propName = "*";
-        if (direct && ts.isPropertyAccessExpression(target))
-          propName = target.name.getText();
-        else if (
-          direct &&
-          ts.isElementAccessExpression(target) &&
-          (ts.isStringLiteralLike(target.argumentExpression) ||
-            ts.isNumericLiteral(target.argumentExpression))
-        )
-          propName = target.argumentExpression.text;
+        const propertyPath = accessPath(target, limits.maxHeapPathDepth)
+          ?.path ?? [null];
+        const propName = displayPath(propertyPath);
+        let owner = objSym.valueDeclaration ?? objSym.declarations?.[0];
+        while (owner && !ts.isFunctionLike(owner) && !ts.isSourceFile(owner))
+          owner = owner.parent;
         const d = {
           id: `${fnId}:d${defSeq++}`,
           symbolId: `${sid}.${propName}`,
           kind: "property-write",
           // wildcard/deep writes cannot kill a specific path
-          conditional: condDepth > 0 || propName === "*",
+          conditional: condDepth > 0 || propertyPath.includes(null),
           baseSymbolId: sid,
+          external: owner !== fnNode,
           propertyName: propName,
+          propertyPath,
           sources: src.sources,
           calls: src.calls,
           location: locOf(target.name || target, target.getSourceFile(), root),
@@ -356,46 +458,83 @@ function buildFunctionCfg(
     }
   }
 
-  function addAlias(target, rhs0, cfgNode) {
-    let rhs = rhs0;
-    if (aliases.length >= limits.maxAliases)
-      throw new LimitError("aliases", fnId);
-    if (!ts.isIdentifier(target)) return;
-    let source = rhs;
-    let kind = "identifier";
-    while (
-      ts.isParenthesizedExpression(source) ||
-      ts.isAsExpression(source) ||
-      ts.isNonNullExpression(source)
-    )
-      source = source.expression;
+  function addAlias(target, rhs, cfgNode) {
+    if (!isObjectLike(target)) return;
+    const last = defs.at(-1);
     if (
-      (ts.isPropertyAccessExpression(source) ||
-        ts.isElementAccessExpression(source)) &&
-      isObjectLike(target)
-    ) {
-      // a reference into a field may mutate the root object: coarse alias
-      const r = rootIdentifier(source);
-      if (!r) return;
-      source = r;
-      kind = "field";
+      !last ||
+      last.nodeId !== cfgNode.id ||
+      last.location.offset !==
+        (ts.isPropertyAccessExpression(target) ? target.name : target).getStart(
+          target.getSourceFile(),
+        )
+    )
+      return;
+    const sources = [];
+    let fresh = false;
+    const collectSource = (expr, depth = 0) => {
+      spend();
+      if (depth > limits.maxHeapPathDepth) {
+        fresh = true;
+        return;
+      }
+      expr = unwrapExpression(expr);
+      if (ts.isConditionalExpression(expr)) {
+        collectSource(expr.whenTrue, depth + 1);
+        collectSource(expr.whenFalse, depth + 1);
+        return;
+      }
+      if (
+        ts.isBinaryExpression(expr) &&
+        [
+          ts.SyntaxKind.AmpersandAmpersandToken,
+          ts.SyntaxKind.BarBarToken,
+          ts.SyntaxKind.QuestionQuestionToken,
+        ].includes(expr.operatorToken.kind)
+      ) {
+        collectSource(expr.left, depth + 1);
+        collectSource(expr.right, depth + 1);
+        return;
+      }
+      const source = accessPath(expr, limits.maxHeapPathDepth);
+      if (!source || !isObjectLike(expr)) {
+        fresh = true;
+        return;
+      }
+      let sym = checker.getSymbolAtLocation(source.root);
+      if (sym?.flags & ts.SymbolFlags.Alias)
+        sym = checker.getAliasedSymbol(sym);
+      const symbol = stableSymbolId(sym, root);
+      if (!symbol) {
+        fresh = true;
+        return;
+      }
+      sources.push({ symbol, path: source.path });
+    };
+    collectSource(rhs);
+    if (!sources.length) return;
+    const unique = [
+      ...new Map(sources.map((src) => [JSON.stringify(src), src])).values(),
+    ];
+    if (unique.length === 1 && !fresh) last.aliasSource = unique[0];
+    else {
+      last.aliasSources = unique;
+      last.aliasMayAllocate = fresh;
     }
-    if (!ts.isIdentifier(source)) return;
-    rhs = source;
-    const ts1 = checker.getSymbolAtLocation(target);
-    const ts2 = checker.getSymbolAtLocation(rhs);
-    if (!ts1 || !ts2) return;
-    const s1 = stableSymbolId(ts1, root);
-    const s2 = stableSymbolId(ts2, root);
-    if (!s1 || !s2 || s1 === s2) return;
-    aliases.push({
-      id: `${fnId}:a${aliasSeq++}`,
-      kind,
-      target: s1,
-      source: s2,
-      location: locOf(target, target.getSourceFile(), root),
-      nodeId: cfgNode.id,
-    });
+    if (!ts.isIdentifier(target)) return;
+    for (const src of unique) {
+      if (aliases.length >= limits.maxAliases)
+        throw new LimitError("aliases", fnId);
+      aliases.push({
+        id: fnId + ":a" + aliasSeq++,
+        kind: src.path.length ? "field" : "identifier",
+        target: last.symbolId,
+        source: src.symbol,
+        sourcePath: src.path,
+        location: last.location,
+        nodeId: cfgNode.id,
+      });
+    }
   }
 
   function targetReads(node, cfgNode) {
@@ -403,6 +542,13 @@ function buildFunctionCfg(
       ts.isPropertyAccessExpression(node) ||
       ts.isElementAccessExpression(node)
     ) {
+      const member = ts.isPropertyAccessExpression(node)
+        ? checker.getSymbolAtLocation(node.name)
+        : checker.getSymbolAtLocation(node.argumentExpression);
+      const accessor = member?.declarations?.some(
+        (d) => ts.isGetAccessorDeclaration(d) || ts.isSetAccessorDeclaration(d),
+      );
+      if (accessor) limitations.add("accessor-effects-not-modeled");
       if (ts.isIdentifier(node.expression))
         addUse(node.expression, cfgNode, "read", undefined, {
           baseOfAccess: true,
@@ -410,6 +556,40 @@ function buildFunctionCfg(
       else walkExpr(node.expression, cfgNode);
       if (ts.isElementAccessExpression(node))
         walkExpr(node.argumentExpression, cfgNode);
+      // Receiver can be changed by arbitrary getter/setter implementations.
+      // The hidden call and its external effects remain explicitly incomplete.
+      if (accessor) {
+        const pathInfo = accessPath(node.expression, limits.maxHeapPathDepth);
+        let symbol = pathInfo && checker.getSymbolAtLocation(pathInfo.root);
+        if (symbol?.flags & ts.SymbolFlags.Alias)
+          symbol = checker.getAliasedSymbol(symbol);
+        const sid = stableSymbolId(symbol, root);
+        if (sid) {
+          if (defs.length >= limits.maxDefinitionsPerFunction)
+            throw new LimitError("definitions", fnId);
+          const propertyPath = [...pathInfo.path, null];
+          let owner = symbol.valueDeclaration ?? symbol.declarations?.[0];
+          while (owner && !ts.isFunctionLike(owner) && !ts.isSourceFile(owner))
+            owner = owner.parent;
+          const d = {
+            external: owner !== fnNode,
+            id: fnId + ":d" + defSeq++,
+            symbolId: sid + "." + displayPath(propertyPath),
+            kind: "accessor-effect",
+            baseSymbolId: sid,
+            propertyName: displayPath(propertyPath),
+            propertyPath,
+            conditional: true,
+            sources: [],
+            calls: [],
+            location: locOf(node, node.getSourceFile(), root),
+            nodeId: cfgNode.id,
+          };
+          defs.push(d);
+          cfgNode.defs.push(d.id);
+          cfgNode.events.push({ def: d.id });
+        }
+      }
     } else if (!ts.isIdentifier(node)) unsupported("assignment-target");
   }
 
@@ -441,30 +621,36 @@ function buildFunctionCfg(
       return;
     }
     if (ts.isClassExpression(node)) unsupported("class-expression");
+    if (ts.isDeleteExpression(node)) {
+      targetReads(node.expression, cfgNode);
+      if (node.expression.flags & ts.NodeFlags.OptionalChain)
+        conditionally(() => addDef(node.expression, cfgNode, "assignment"));
+      else addDef(node.expression, cfgNode, "assignment");
+      return;
+    }
     if (
       ts.isPropertyAccessExpression(node) ||
       ts.isElementAccessExpression(node)
     ) {
-      if (node.flags & ts.NodeFlags.OptionalChain && hasWrite(node)) {
+      if (node.flags & ts.NodeFlags.OptionalChain)
         conditionally(() => targetReads(node, cfgNode));
-        return;
-      }
-      targetReads(node, cfgNode);
+      else targetReads(node, cfgNode);
       const rootId = rootIdentifier(node.expression);
       const rootSym = rootId && checker.getSymbolAtLocation(rootId);
       if (rootSym && isValueSymbol(rootSym)) {
-        const direct = rootId === node.expression;
-        let prop = "*";
-        if (direct && ts.isPropertyAccessExpression(node))
-          prop = node.name.getText();
-        else if (
-          direct &&
-          ts.isElementAccessExpression(node) &&
-          (ts.isStringLiteralLike(node.argumentExpression) ||
-            ts.isNumericLiteral(node.argumentExpression))
-        )
-          prop = node.argumentExpression.text;
-        addPathUse(cfgNode, rootSym, prop, node.name ?? node);
+        const access = accessPath(node, limits.maxHeapPathDepth);
+        if (access)
+          addPathUse(cfgNode, rootSym, access.path, node.name ?? node);
+        if (
+          access?.path.length === 1 &&
+          access.path[0] !== null &&
+          rootSym.declarations?.some(ts.isNamespaceImport)
+        ) {
+          const exported = checker
+            .getTypeAtLocation(rootId)
+            .getProperty(access.path[0]);
+          if (exported) addUse(node.name ?? node, cfgNode, "read", exported);
+        }
       }
       return;
     }
@@ -566,8 +752,8 @@ function buildFunctionCfg(
   }
 
   function walkCall(node, cfgNode) {
-    const sf = node.getSourceFile();
-    const key = "call:" + relPath(sf.fileName, root) + ":" + node.getStart(sf);
+    const key = callId(node, root);
+    if (calls.length >= limits.maxCalls) throw new LimitError("calls", fnId);
     const rec = {
       key,
       node,
@@ -580,6 +766,22 @@ function buildFunctionCfg(
     calls.push(rec);
     walkExpr(node.expression, cfgNode);
     const effectDefs = [];
+    if (
+      ts.isPropertyAccessExpression(node.expression) ||
+      ts.isElementAccessExpression(node.expression)
+    ) {
+      const receiver = node.expression.expression;
+      const ident = rootIdentifier(receiver);
+      let symbol = ident && checker.getSymbolAtLocation(ident);
+      // Namespace-object dispatch is checked on the original expression;
+      // the heap base uses the same imported symbol identity as property reads.
+      if (symbol?.flags & ts.SymbolFlags.Alias)
+        symbol = checker.getAliasedSymbol(symbol);
+      if (symbol && isObjectLike(receiver)) {
+        rec.receiver = stableSymbolId(symbol, root);
+        effectDefs.push({ i: -1, sid: rec.receiver, arg: receiver });
+      }
+    }
     for (const [i, raw] of (node.arguments ?? []).entries()) {
       const spread = ts.isSpreadElement(raw);
       if (spread) rec.spread = true;
@@ -591,23 +793,48 @@ function buildFunctionCfg(
       for (const e of cfgNode.events.slice(m.ev))
         if (e.use) rec.argUses.push(e.use);
       const rootId = rootIdentifier(arg);
-      const sym = rootId && checker.getSymbolAtLocation(rootId);
+      let sym = rootId && checker.getSymbolAtLocation(rootId);
+      if (sym && sym.flags & ts.SymbolFlags.Alias)
+        sym = checker.getAliasedSymbol(sym);
       const sid = sym && isValueSymbol(sym) ? stableSymbolId(sym, root) : null;
-      rec.args.push({ index: i, spread, rootSymbol: sid });
-      if (sid && isObjectLike(arg)) effectDefs.push({ i, sid, arg });
+      const objectLike = Boolean(sid && isObjectLike(arg));
+      rec.args.push({
+        index: i,
+        spread,
+        rootSymbol: sid,
+        objectLike,
+        location: locOf(arg, arg.getSourceFile(), root),
+      });
+      if (objectLike) effectDefs.push({ i, sid, arg });
     }
+    cfgNode.events.push({ call: key });
     // Possible callee mutation of object-like arguments (activated by the
     // solver loop: always for unknown calls, by summary for resolved ones).
     for (const { i, sid, arg } of effectDefs) {
       if (defs.length >= limits.maxDefinitionsPerFunction)
         throw new LimitError("definitions", fnId);
+      const ident = rootIdentifier(arg);
+      let sym = ident && checker.getSymbolAtLocation(ident);
+      if (sym?.flags & ts.SymbolFlags.Alias)
+        sym = checker.getAliasedSymbol(sym);
+      let owner = sym?.valueDeclaration ?? sym?.declarations?.[0];
+      while (owner && !ts.isFunctionLike(owner) && !ts.isSourceFile(owner))
+        owner = owner.parent;
       const d = {
         id: `${fnId}:d${defSeq++}`,
-        symbolId: `${sid}.*`,
+        symbolId: `${sid}.${displayPath([...(accessPath(arg, limits.maxHeapPathDepth)?.path ?? []), null])}`,
         kind: "call-effect",
+        external: owner !== fnNode,
         conditional: true,
         baseSymbolId: sid,
-        propertyName: "*",
+        propertyName: displayPath([
+          ...(accessPath(arg, limits.maxHeapPathDepth)?.path ?? []),
+          null,
+        ]),
+        propertyPath: [
+          ...(accessPath(arg, limits.maxHeapPathDepth)?.path ?? []),
+          null,
+        ],
         effect: { call: key, index: i },
         active: false,
         sources: [],
@@ -910,7 +1137,13 @@ function buildFunctionCfg(
       const mRet = mark(n);
       if (stmt.expression) walkExpr(stmt.expression, n);
       if (ts.isReturnStatement(stmt))
-        returns.push({ node: n.id, ...collect(n, mRet) });
+        returns.push({
+          node: n.id,
+          mayCarryClosure: Boolean(
+            stmt.expression && isObjectLike(stmt.expression),
+          ),
+          ...collect(n, mRet),
+        });
       n.terminator = true;
       routeTransfer(n, exitNode, 0);
       return { next: null, terminated: true };
@@ -922,7 +1155,8 @@ function buildFunctionCfg(
       edge(incoming, disc);
       walkExpr(stmt.expression, disc);
       for (const clause of stmt.caseBlock.clauses)
-        if (ts.isCaseClause(clause)) walkExpr(clause.expression, disc);
+        if (ts.isCaseClause(clause))
+          conditionally(() => walkExpr(clause.expression, disc));
       const after = mkNode("merge", here);
       loopTargets.push({
         break: after,
@@ -1037,19 +1271,57 @@ function buildFunctionCfg(
   // parameters are definitions at entry
   if (fnNode.parameters) {
     for (const [pIndex, p] of fnNode.parameters.entries()) {
-      const firstDef = defs.length;
+      const m = mark(entry);
       if (p.initializer) {
         conditionally(() => walkExpr(p.initializer, entry));
       }
-      addDef(p.name, entry, "parameter");
+      const firstDef = defs.length;
+      addDef(p.name, entry, "parameter", collect(entry, m));
+      const parameterDefs = defs
+        .slice(firstDef)
+        .filter((d) => d.kind === "parameter");
       paramDefs.push({
         index: pIndex,
         rest: Boolean(p.dotDotDotToken),
-        defIds: defs.slice(firstDef).map((d) => d.id),
-        symbolIds: defs.slice(firstDef).map((d) => d.symbolId),
+        objectLike: isObjectLike(p.name),
+        defIds: parameterDefs.map((d) => d.id),
+        symbolIds: parameterDefs.map((d) => d.symbolId),
       });
     }
   }
+
+  // var binds in the containing region before execution, even if the
+  // declaration is nested in a conditional or never reached. Initializers
+  // remain ordinary ordered writes. A parameter sharing that symbol wins.
+  const hoisted = new Set(paramDefs.flatMap((p) => p.symbolIds));
+  const hoistBinding = (name) => {
+    spend();
+    if (ts.isIdentifier(name)) {
+      const sid = stableSymbolId(checker.getSymbolAtLocation(name), root);
+      if (sid && !hoisted.has(sid)) {
+        hoisted.add(sid);
+        addDef(name, entry, "hoisted-var");
+      }
+    } else if (
+      ts.isObjectBindingPattern(name) ||
+      ts.isArrayBindingPattern(name)
+    ) {
+      for (const el of name.elements)
+        if (ts.isBindingElement(el)) hoistBinding(el.name);
+    }
+  };
+  const hoist = (node, depth = 0) => {
+    spend();
+    if (depth > 256) throw new LimitError("syntax-depth", fnId);
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (
+      ts.isVariableDeclarationList(node) &&
+      !(node.flags & ts.NodeFlags.BlockScoped)
+    )
+      for (const decl of node.declarations) hoistBinding(decl.name);
+    ts.forEachChild(node, (child) => hoist(child, depth + 1));
+  };
+  if (bodyNode) hoist(bodyNode);
 
   if (bodyNode) {
     if (ts.isBlock(bodyNode) || ts.isSourceFile(bodyNode)) {
@@ -1064,7 +1336,11 @@ function buildFunctionCfg(
       edge(entry, ret);
       const mRet = mark(ret);
       walkExpr(bodyNode, ret);
-      returns.push({ node: ret.id, ...collect(ret, mRet) });
+      returns.push({
+        node: ret.id,
+        mayCarryClosure: isObjectLike(bodyNode),
+        ...collect(ret, mRet),
+      });
       ret.terminator = true;
       edge(ret, exit);
     }
@@ -1083,7 +1359,19 @@ function buildFunctionCfg(
     }
     return x;
   };
-  for (const a of aliases) parent.set(find(a.target), find(a.source));
+  for (const a of aliases)
+    if (a.kind === "identifier") {
+      spend();
+      parent.set(find(a.target), find(a.source));
+    }
+  const directClassOf = new Map(
+    [...parent.keys()].map((sym) => [sym, find(sym)]),
+  );
+  for (const a of aliases)
+    if (a.kind === "field") {
+      spend();
+      parent.set(find(a.target), find(a.source));
+    }
   const classes = new Map();
   for (const sym of parent.keys()) {
     const r = find(sym);
@@ -1092,6 +1380,7 @@ function buildFunctionCfg(
   }
   for (const list of classes.values()) list.sort();
   const classOf = (sym) => (parent.has(sym) ? classes.get(find(sym)) : [sym]);
+
   const byDefId = new Map(defs.map((d) => [d.id, d]));
   for (const n of nodes) {
     const rebuilt = [];
@@ -1101,13 +1390,20 @@ function buildFunctionCfg(
       if (!d || !d.baseSymbolId) continue;
       if (d.kind !== "property-write" && d.kind !== "call-effect") continue;
       for (const m of classOf(d.baseSymbolId)) {
+        spend();
         if (m === d.baseSymbolId) continue;
+        const direct =
+          directClassOf.has(m) &&
+          directClassOf.get(m) === directClassOf.get(d.baseSymbolId);
+        const propertyName = direct ? d.propertyName : "*";
         if (defs.length >= limits.maxDefinitionsPerFunction)
           throw new LimitError("definitions", fnId);
         const copy = {
           ...d,
           id: `${fnId}:d${defSeq++}`,
-          symbolId: `${m}.${d.propertyName}`,
+          symbolId: `${m}.${propertyName}`,
+          propertyName,
+          propertyPath: direct ? d.propertyPath : [null],
           baseSymbolId: m,
           conditional: true,
           viaAlias: d.baseSymbolId,
@@ -1132,6 +1428,7 @@ function buildFunctionCfg(
     calls,
     returns,
     paramDefs,
+    limitations: [...limitations],
     aliasClasses: [...classes.values()].filter((c) => c.length > 1),
   };
 }
@@ -1164,6 +1461,7 @@ function solveReachingDefs(cfg, limits, spend) {
   const transfer = (state, def) => {
     if (!active.has(def)) return;
     const d = defsById.get(def);
+    if (d.baseSymbolId !== undefined) return;
     if (d.conditional) {
       // conditional / may-writes never kill earlier definitions
       state.add(def);
@@ -1223,27 +1521,13 @@ function solveReachingDefs(cfg, limits, spend) {
     const state = new Set(n.in);
     for (const event of n.events) {
       if (event.def) transfer(state, event.def);
-      else {
+      else if (event.use) {
         const use = usesById.get(event.use);
         for (const id of state) {
           spend();
           const d = defsById.get(id);
           let via = null;
           if (d.symbolId === use.symbolId) via = "reaching";
-          else if (d.baseSymbolId !== undefined) {
-            if (
-              use.kind === "property-read" &&
-              use.baseSymbolId === d.baseSymbolId &&
-              (d.propertyName === "*" || use.propertyName === "*")
-            )
-              via = "heap";
-            else if (
-              use.kind === "read" &&
-              !use.baseOfAccess &&
-              use.symbolId === d.baseSymbolId
-            )
-              via = "heap";
-          }
           if (!via) continue;
           if (flow.length >= limits.maxEdges) throw new LimitError("edges");
           flow.push({ def: id, use: use.id, via });
@@ -1251,7 +1535,286 @@ function solveReachingDefs(cfg, limits, spend) {
       }
     }
   }
-  return { converged: true, iterations, flow };
+  const heap = solveHeap(cfg, reachable, limits, spend);
+  if (flow.length + heap.flow.length > limits.maxEdges)
+    throw new LimitError("edges");
+  return {
+    converged: true,
+    iterations: Math.max(iterations, heap.iterations),
+    flow: [...flow, ...heap.flow],
+    reachable,
+    heapWrites: heap.writes,
+  };
+}
+
+// Allocation-site and field identities, joined over the same CFG. A pointer
+// records a binding/field's possible object identity; a heap fact records a
+// write to an address, independent of the name used to reach that address.
+function solveHeap(cfg, reachable, limits, spend) {
+  const defs = new Map(cfg.defs.map((d) => [d.id, d]));
+  const refs = new Map(cfg.uses.map((u) => [u.id, u]));
+  const relevant = new Set();
+  const aliasesByOrigin = new Map();
+  for (const d of cfg.defs) {
+    if (d.baseSymbolId !== undefined) relevant.add(d.baseSymbolId);
+    for (const source of d.aliasSources ??
+      (d.aliasSource ? [d.aliasSource] : [])) {
+      relevant.add(source.symbol);
+      if (d.baseSymbolId === undefined) relevant.add(d.symbolId);
+    }
+    if (d.activeFrom) {
+      if (!aliasesByOrigin.has(d.activeFrom))
+        aliasesByOrigin.set(d.activeFrom, []);
+      aliasesByOrigin.get(d.activeFrom).push(d);
+    }
+  }
+  for (const u of cfg.uses)
+    if (u.baseSymbolId !== undefined) relevant.add(u.baseSymbolId);
+  if (!relevant.size) return { flow: [], iterations: 0, writes: new Map() };
+  const interned = new Map();
+  const intern = (fact) => {
+    const key = JSON.stringify(fact);
+    if (!interned.has(key)) {
+      if (interned.size >= limits.maxHeapFacts)
+        throw new LimitError("heap-facts");
+      interned.set(key, fact);
+    }
+    return interned.get(key);
+  };
+  const unique = (values) => [
+    ...new Map(values.map((v) => [JSON.stringify(v), v])).values(),
+  ];
+  const append = (addr, part) =>
+    addr.includes(null)
+      ? addr
+      : addr.length > limits.maxHeapPathDepth
+        ? [...addr.slice(0, limits.maxHeapPathDepth), null]
+        : [...addr, part];
+  const exact = (a, b) =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
+  const pointer = (state, symbol) => {
+    const addresses = [];
+    for (const f of state) {
+      spend();
+      if (f.kind === "pointer" && f.symbol === symbol)
+        addresses.push(f.address);
+    }
+    return addresses.length ? addresses : [["symbol:" + symbol]];
+  };
+  const atField = (state, slot) => {
+    const addresses = [];
+    for (const f of state) {
+      spend();
+      if (f.kind === "field" && exact(f.slot, slot)) addresses.push(f.address);
+    }
+    return addresses.length ? addresses : [slot];
+  };
+  const addressOf = (state, symbol, parts, readValue) => {
+    let addresses = pointer(state, symbol);
+    for (const [i, part] of parts.entries()) {
+      addresses = unique(
+        addresses.flatMap((a) => {
+          const slot = append(a, part);
+          return part !== null && (i < parts.length - 1 || readValue)
+            ? atField(state, slot)
+            : [slot];
+        }),
+      );
+      spend(addresses.length);
+      if (addresses.length > limits.maxHeapFacts)
+        throw new LimitError("heap-addresses");
+    }
+    return addresses;
+  };
+  // An allocation site revisited by a loop can denote multiple live objects.
+  // Weak heap updates in regions with loops avoid killing an earlier instance.
+  const loopRegion = cfg.nodes.some((n) => n.kind === "loop-header");
+  const seed = new Set(
+    [...relevant].map((symbol) =>
+      intern({ kind: "pointer", symbol, address: ["symbol:" + symbol] }),
+    ),
+  );
+  const writes = new Map();
+  const valuesOf = (state, d) => {
+    const sources = d.aliasSources ?? (d.aliasSource ? [d.aliasSource] : []);
+    const addresses = sources.flatMap((src) =>
+      addressOf(state, src.symbol, src.path, true),
+    );
+    if (!sources.length || d.aliasMayAllocate)
+      addresses.push(["definition:" + d.id]);
+    return unique(addresses);
+  };
+  const assign = (state, d, record) => {
+    if (!isActive(d, defs) || d.activeFrom) return;
+    if (d.baseSymbolId === undefined) {
+      if (!relevant.has(d.symbolId)) return;
+      const next = valuesOf(state, d);
+      if (!d.conditional)
+        for (const fact of state) {
+          spend();
+          if (fact.kind === "pointer" && fact.symbol === d.symbolId)
+            state.delete(fact);
+        }
+      for (const address of next)
+        state.add(intern({ kind: "pointer", symbol: d.symbolId, address }));
+      return;
+    }
+    const parts = d.propertyPath ?? [null];
+    const slots = addressOf(state, d.baseSymbolId, parts, false);
+    const strong =
+      !loopRegion &&
+      !d.conditional &&
+      slots.length === 1 &&
+      !slots[0].includes(null) &&
+      d.kind === "property-write";
+    if (record) writes.set(d.id, slots);
+    for (const slot of slots) {
+      // The write may replace an object-valued field. Keep the previous field
+      // address on weak updates so earlier aliases remain possible.
+      const previous = atField(state, slot);
+      const values = valuesOf(state, d);
+      if (strong)
+        for (const fact of state) {
+          spend();
+          if (fact.kind === "heap" && exact(slot, fact.address))
+            state.delete(fact);
+          if (fact.kind === "field" && exact(slot, fact.slot))
+            state.delete(fact);
+        }
+      state.add(intern({ kind: "heap", def: d.id, address: slot }));
+      // Unknown calls/keys are weak wildcard mutations, not exact rebindings.
+      if (
+        (d.kind === "property-write" || d.kind === "capture-effect") &&
+        !slot.includes(null)
+      ) {
+        for (const address of strong
+          ? values
+          : unique([...previous, ...values]))
+          state.add(intern({ kind: "field", slot, address }));
+      }
+      // Legacy alias definitions remain in the report; they participate in
+      // flow only when the alias actually points at the written object here.
+      for (const copy of aliasesByOrigin.get(d.id) ?? []) {
+        spend();
+        const copySlots = addressOf(
+          state,
+          copy.baseSymbolId,
+          copy.propertyPath ?? [null],
+          false,
+        );
+        if (copySlots.some((a) => pathOverlaps(a, slot)))
+          state.add(intern({ kind: "heap", def: copy.id, address: slot }));
+      }
+    }
+  };
+  const ins = new Map(),
+    outs = new Map();
+  for (const n of cfg.nodes) {
+    ins.set(n.id, new Set());
+    outs.set(n.id, new Set());
+  }
+  let changed = true,
+    iterations = 0;
+  while (changed && iterations < limits.maxIterations) {
+    changed = false;
+    iterations++;
+    let entries = 0;
+    for (const n of cfg.nodes) {
+      if (!reachable.has(n.id)) continue;
+      const input = new Set(n.id === cfg.entry ? seed : []);
+      const predecessors = n.predecessors
+        .filter((pred) => reachable.has(pred))
+        .map((pred) => outs.get(pred));
+      for (const pred of predecessors)
+        for (const f of pred) {
+          spend();
+          input.add(f);
+        }
+      // An absent field pointer means the original symbolic field object.
+      // Preserve that path at joins where only one predecessor replaced it.
+      const fieldSlots = unique(
+        [...input].filter((f) => f.kind === "field").map((f) => f.slot),
+      );
+      if (predecessors.length > 1)
+        for (const slot of fieldSlots) {
+          for (const pred of predecessors) {
+            let present = false;
+            for (const f of pred) {
+              spend();
+              if (f.kind === "field" && exact(f.slot, slot)) {
+                present = true;
+                break;
+              }
+            }
+            if (!present) {
+              input.add(intern({ kind: "field", slot, address: slot }));
+              break;
+            }
+          }
+        }
+      const output = new Set(input);
+      for (const ev of n.events)
+        if (ev.def) assign(output, defs.get(ev.def), false);
+      entries += input.size + output.size;
+      if (entries > limits.maxStateEntries)
+        throw new LimitError("heap-state-entries");
+      if (!setsEqual(ins.get(n.id), input)) {
+        ins.set(n.id, input);
+        changed = true;
+      }
+      if (!setsEqual(outs.get(n.id), output)) {
+        outs.set(n.id, output);
+        changed = true;
+      }
+    }
+  }
+  if (changed) throw new LimitError("heap-iterations");
+  const flow = [];
+  for (const n of cfg.nodes) {
+    if (!reachable.has(n.id)) continue;
+    const state = new Set(ins.get(n.id));
+    for (const ev of n.events) {
+      if (ev.def) {
+        assign(state, defs.get(ev.def), true);
+        continue;
+      }
+      const use = refs.get(ev.use);
+      if (
+        !use ||
+        use.baseOfAccess ||
+        (use.kind !== "property-read" && use.kind !== "read")
+      )
+        continue;
+      const symbol = use.baseSymbolId ?? use.symbolId;
+      if (!relevant.has(symbol)) continue;
+      const parts = use.propertyPath ?? [];
+      const slots = addressOf(state, symbol, parts, false);
+      const addresses = addressOf(state, symbol, parts, true);
+      const emitted = new Set();
+      for (const fact of state) {
+        spend();
+        if (fact.kind !== "heap" || emitted.has(fact.def)) continue;
+        // Parent object writes can reach nested reads; sibling fields cannot.
+        if (
+          !addresses.some((a) => pathOverlaps(a, fact.address)) &&
+          !slots.some(
+            (a) =>
+              pathContains(fact.address, a) ||
+              (fact.address.includes(null) && pathOverlaps(a, fact.address)),
+          )
+        )
+          continue;
+        // A copied alias fact is useful for its named binding only. The
+        // original source fact remains available to aliases created later.
+        const d = defs.get(fact.def);
+        if (d.activeFrom && d.baseSymbolId !== symbol) continue;
+        if (flow.length >= limits.maxEdges) throw new LimitError("edges");
+        emitted.add(fact.def);
+        flow.push({ def: fact.def, use: use.id, via: "heap" });
+      }
+    }
+  }
+  return { flow, iterations, writes };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1337,7 +1900,7 @@ export function analyzeDataFlow(program, options = {}) {
   const accepted = [];
   const summaries = new Map();
   const skip = (message) => {
-    result.limitations.push(message);
+    if (!result.limitations.includes(message)) result.limitations.push(message);
     result.stats.converged = false;
   };
   try {
@@ -1377,6 +1940,14 @@ export function analyzeDataFlow(program, options = {}) {
   // ---- pass 1: build every function's CFG ------------------------------
   const built = [];
   const builtByNode = new Map();
+  const totals = { nodes: 0, defs: 0, uses: 0, aliases: 0, calls: 0 };
+  const budgets = {
+    nodes: limits.maxTotalNodes,
+    defs: limits.maxTotalDefinitions,
+    uses: limits.maxTotalReferences,
+    aliases: limits.maxAliases,
+    calls: limits.maxCalls,
+  };
   for (const fn of accepted) {
     const id = fnId(fn, root) + (ts.isSourceFile(fn) ? ":file" : "");
     const loc = locOf(fn, fn.getSourceFile(), root);
@@ -1391,6 +1962,16 @@ export function analyzeDataFlow(program, options = {}) {
         limits,
         spend,
       );
+      for (const limitation of cfg.limitations) skip(limitation + ": " + id);
+      if (
+        Object.keys(totals).some(
+          (key) => totals[key] + cfg[key].length > budgets[key],
+        )
+      ) {
+        skip("total-build-limit-reached: " + id);
+        continue;
+      }
+      for (const key of Object.keys(totals)) totals[key] += cfg[key].length;
       const entry = {
         fn,
         id,
@@ -1412,26 +1993,148 @@ export function analyzeDataFlow(program, options = {}) {
 
   // ---- pass 2: resolve static call targets for recorded calls ----------
   const callByKey = new Map();
+  // A compatible call signature alone is insufficient: a callback or mutable
+  // binding may have that type but point to a different implementation.
+  const writtenSymbols = new Set(
+    built.flatMap((b) =>
+      b.cfg.defs
+        .filter((d) => d.kind === "assignment" && d.baseSymbolId === undefined)
+        .map((d) => d.symbolId),
+    ),
+  );
   const resolveTarget = (node, has) => {
-    const type = checker.getTypeAtLocation(node.expression);
-    const dynamic =
-      type.isUnion() ||
-      Boolean(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
-    if (dynamic) return undefined;
-    let target = checker.getResolvedSignature(node)?.declaration;
-    if (!target || !has(target)) {
-      let symbol = checker.getSymbolAtLocation(node.expression);
+    const seen = new Set();
+    let expr = node.expression;
+    for (let depth = 0; depth < 64; depth++) {
+      spend();
+      while (
+        ts.isParenthesizedExpression(expr) ||
+        ts.isAsExpression(expr) ||
+        ts.isNonNullExpression(expr)
+      )
+        expr = expr.expression;
+      if (has(expr)) return expr;
+      let symbol;
+      if (ts.isIdentifier(expr)) symbol = checker.getSymbolAtLocation(expr);
+      else if (
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        checker
+          .getSymbolAtLocation(expr.expression)
+          ?.declarations?.some(ts.isNamespaceImport)
+      )
+        symbol = checker.getSymbolAtLocation(expr.name);
+      else return undefined;
       if (symbol?.flags & ts.SymbolFlags.Alias)
         symbol = checker.getAliasedSymbol(symbol);
-      target = symbol?.declarations?.find(
+      if (
+        !symbol ||
+        seen.has(symbol) ||
+        writtenSymbols.has(stableSymbolId(symbol, root))
+      )
+        return undefined;
+      seen.add(symbol);
+      const decls = symbol.declarations ?? [];
+      const implementation = decls.find(
         (d) =>
-          has(d) ||
-          (ts.isVariableDeclaration(d) && d.initializer && has(d.initializer)),
+          (ts.isFunctionDeclaration(d) || ts.isFunctionExpression(d)) && has(d),
       );
-      if (target && ts.isVariableDeclaration(target))
-        target = target.initializer;
+      if (implementation) return implementation;
+      const decl = symbol.valueDeclaration ?? decls[0];
+      if (
+        decl &&
+        ts.isVariableDeclaration(decl) &&
+        decl.initializer &&
+        decl.parent.flags & ts.NodeFlags.Const
+      )
+        expr = decl.initializer;
+      else if (
+        decl &&
+        ts.isBindingElement(decl) &&
+        !decl.dotDotDotToken &&
+        !decl.initializer &&
+        ts.isObjectBindingPattern(decl.parent) &&
+        ts.isVariableDeclaration(decl.parent.parent)
+      ) {
+        const vd = decl.parent.parent;
+        const init = vd.initializer;
+        const name = decl.propertyName ?? decl.name;
+        if (
+          !(vd.parent.flags & ts.NodeFlags.Const) ||
+          !init ||
+          !(ts.isIdentifier(name) || ts.isStringLiteralLike(name))
+        )
+          return undefined;
+        const valueExpr = unwrapExpression(init);
+        if (ts.isObjectLiteralExpression(valueExpr)) {
+          if (
+            valueExpr.properties.some(
+              (p) =>
+                ts.isSpreadAssignment(p) || ts.isComputedPropertyName(p.name),
+            )
+          )
+            return undefined;
+          const prop = valueExpr.properties
+            .filter(
+              (p) =>
+                p.name &&
+                (ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)) &&
+                p.name.text === name.text,
+            )
+            .at(-1);
+          if (!prop) return undefined;
+          if (ts.isPropertyAssignment(prop)) {
+            expr = prop.initializer;
+            continue;
+          }
+          if (ts.isShorthandPropertyAssignment(prop)) {
+            const actual = checker.getShorthandAssignmentValueSymbol(prop);
+            if (!actual || writtenSymbols.has(stableSymbolId(actual, root)))
+              return undefined;
+            const decl = actual.valueDeclaration;
+            if (decl && has(decl)) return decl;
+            if (
+              decl &&
+              ts.isVariableDeclaration(decl) &&
+              decl.initializer &&
+              decl.parent.flags & ts.NodeFlags.Const
+            ) {
+              expr = decl.initializer;
+              continue;
+            }
+          }
+          if (ts.isMethodDeclaration(prop) && has(prop)) return prop;
+          return undefined;
+        }
+        if (
+          !ts.isIdentifier(init) ||
+          !checker
+            .getSymbolAtLocation(init)
+            ?.declarations?.some(ts.isNamespaceImport)
+        )
+          return undefined;
+        let exported = checker.getTypeAtLocation(init).getProperty(name.text);
+        if (exported?.flags & ts.SymbolFlags.Alias)
+          exported = checker.getAliasedSymbol(exported);
+        if (!exported || writtenSymbols.has(stableSymbolId(exported, root)))
+          return undefined;
+        const target = exported.declarations?.find(
+          (d) => ts.isFunctionDeclaration(d) && has(d),
+        );
+        if (target) return target;
+        const value = exported.valueDeclaration;
+        if (
+          value &&
+          ts.isVariableDeclaration(value) &&
+          value.initializer &&
+          value.parent.flags & ts.NodeFlags.Const
+        )
+          expr = value.initializer;
+        else return undefined;
+      } else if (decl && ts.isExportAssignment(decl)) expr = decl.expression;
+      else return undefined;
     }
-    return target && has(target) ? target : undefined;
+    return undefined;
   };
   const isNew = (rec) => ts.isNewExpression(rec.node);
   let interFailed = null;
@@ -1441,8 +2144,168 @@ export function analyzeDataFlow(program, options = {}) {
         spend();
         const target = resolveTarget(rec.node, (d) => builtByNode.has(d));
         rec.caller = b;
+        rec.namespaceCall = Boolean(
+          rec.receiver &&
+          checker
+            .getSymbolAtLocation(rec.node.expression.expression)
+            ?.declarations?.some(ts.isNamespaceImport),
+        );
         rec.callee = target ? builtByNode.get(target) : null;
+        if (callByKey.size >= limits.maxCalls) throw new LimitError("calls");
         callByKey.set(rec.key, rec);
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof LimitError)) throw error;
+    interFailed = error.kind;
+  }
+
+  // Direct static calls execute the callee's possible captured writes at
+  // this call site. Read candidates are placed before writes so the summary
+  // can trace captured input through the caller's own reaching definitions.
+  // Escaping closures and unknown calls still require flow-insensitive edges.
+  const localSymbols = new Map();
+  const externalReads = new Map();
+  const externalWrites = new Map();
+  const captureActivations = [];
+  try {
+    if (!interFailed) {
+      for (const b of built) {
+        const local = new Set();
+        const reads = new Map();
+        const writes = new Map();
+        const nodes = new Map(b.cfg.nodes.map((n) => [n.id, n]));
+        const reachable = new Set([b.cfg.entry]);
+        for (const id of reachable) {
+          spend();
+          for (const next of nodes.get(id).successors) reachable.add(next);
+        }
+        b.reachable = reachable;
+        for (const u of b.cfg.uses) {
+          spend();
+          if (!u.external) local.add(u.baseSymbolId ?? u.symbolId);
+          else if (reachable.has(u.nodeId) && u.kind === "read")
+            reads.set(u.symbolId, u);
+        }
+        for (const d of b.cfg.defs) {
+          spend();
+          if (!d.external && !d.viaAlias && !d.effect)
+            local.add(d.baseSymbolId ?? d.symbolId);
+          else if (d.external && !d.viaAlias && reachable.has(d.nodeId))
+            writes.set(d.id, d);
+        }
+        localSymbols.set(b.id, local);
+        externalReads.set(b.id, reads);
+        externalWrites.set(b.id, writes);
+      }
+      // Each original write and each read symbol can enter a region at most
+      // once. Do not propagate through the region that owns the binding.
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const b of built)
+          for (const rec of b.cfg.calls) {
+            spend();
+            if (!rec.callee || !b.reachable.has(rec.nodeId)) continue;
+            const local = localSymbols.get(b.id);
+            for (const [key, u] of externalReads.get(rec.callee.id)) {
+              spend();
+              if (!local.has(u.symbolId) && !externalReads.get(b.id).has(key)) {
+                externalReads.get(b.id).set(key, u);
+                changed = true;
+              }
+            }
+            for (const [key, d] of externalWrites.get(rec.callee.id)) {
+              spend();
+              if (
+                !local.has(d.baseSymbolId ?? d.symbolId) &&
+                !externalWrites.get(b.id).has(key)
+              ) {
+                externalWrites.get(b.id).set(key, d);
+                changed = true;
+              }
+            }
+          }
+      }
+      for (const b of built) {
+        const local = localSymbols.get(b.id);
+        for (const n of b.cfg.nodes) {
+          const events = [];
+          for (const ev of n.events) {
+            events.push(ev);
+            const rec = ev.call && callByKey.get(ev.call);
+            if (!rec?.callee || !b.reachable.has(n.id)) continue;
+            rec.captureReads = [];
+            const location = locOf(rec.node, rec.node.getSourceFile(), root);
+            for (const u of externalReads.get(rec.callee.id).values()) {
+              spend();
+              if (
+                b.cfg.uses.length >= limits.maxDefinitionsPerFunction ||
+                totals.uses >= limits.maxTotalReferences
+              )
+                throw new LimitError("capture-references");
+              const read = {
+                id: b.id + ":capture-u" + b.cfg.uses.length,
+                symbolId: u.symbolId,
+                kind: "read",
+                external: !local.has(u.symbolId),
+                captureCall: rec.key,
+                argChain: rec.chain,
+                location,
+                nodeId: n.id,
+              };
+              totals.uses++;
+              b.cfg.uses.push(read);
+              n.uses.push(read.id);
+              events.push({ use: read.id });
+              rec.captureReads.push(read);
+            }
+            for (const d of externalWrites.get(rec.callee.id).values()) {
+              spend();
+              if (
+                b.cfg.defs.length >= limits.maxDefinitionsPerFunction ||
+                totals.defs >= limits.maxTotalDefinitions
+              )
+                throw new LimitError("capture-definitions");
+              spend(rec.argUses.length + rec.captureReads.length);
+              const write = {
+                id: b.id + ":capture-d" + b.cfg.defs.length,
+                symbolId: d.symbolId,
+                kind: "capture-effect",
+                conditional: true,
+                external: !local.has(d.baseSymbolId ?? d.symbolId),
+                ...(d.baseSymbolId !== undefined
+                  ? {
+                      baseSymbolId: d.baseSymbolId,
+                      propertyName: d.propertyName,
+                      propertyPath: d.propertyPath,
+                    }
+                  : {}),
+                captureCall: rec.key,
+                ...(d.active === false ? { active: false } : {}),
+                // Captured writes may depend on the passed arguments or any
+                // captured input read by the callee. Deliberately weak.
+                sources: [
+                  ...rec.argUses,
+                  ...rec.captureReads.map((u) => u.id),
+                ].map((use) => ({ use, chain: [] })),
+                calls: [],
+                location,
+                nodeId: n.id,
+              };
+              totals.defs++;
+              b.cfg.defs.push(write);
+              b.defsById.set(write.id, write);
+              n.defs.push(write.id);
+              events.push({ def: write.id });
+              rec.captureWrites ??= [];
+              rec.captureWrites.push({ from: d.id, to: write.id });
+              if (d.active === false)
+                captureActivations.push({ caller: b, origin: d, write });
+            }
+          }
+          n.events = events;
+        }
       }
     }
   } catch (error) {
@@ -1458,7 +2321,12 @@ export function analyzeDataFlow(program, options = {}) {
   const state = new Map(
     built.map((b) => [
       b.id,
-      { toReturn: new Set(), mutated: new Set(), escapes: new Set() },
+      {
+        toReturn: new Set(),
+        mutated: new Set(),
+        escapes: new Set(),
+        freeReturns: new Set(),
+      },
     ]),
   );
   const paramFor = (callee, index) => {
@@ -1467,20 +2335,19 @@ export function analyzeDataFlow(program, options = {}) {
     if (exact) return exact;
     return params.find((p) => p.rest && p.index <= index) ?? null;
   };
-  const argMaps = (rec, callee, set) => {
-    // does argument i of this call reach a parameter listed in `set`?
-    return (i) => {
-      if (rec.spread) {
-        // unknown positions at/after the first spread: assume any parameter
-        const firstSpread = rec.args.findIndex((a) => a.spread);
-        if (i >= firstSpread) return set.size > 0;
-      }
-      const p = paramFor(callee, i);
-      return Boolean(p && set.has(p.index));
-    };
+  const argumentTargets = (rec, callee, index) => {
+    spend(rec.args.length + callee.cfg.paramDefs.length);
+    const firstSpread = rec.args.findIndex((a) => a.spread);
+    if (firstSpread === -1 || index < firstSpread)
+      return [paramFor(callee, index)].filter(Boolean);
+    const minimum = rec.args.slice(0, index).filter((a) => !a.spread).length;
+    return callee.cfg.paramDefs.filter((p) => p.index >= minimum || p.rest);
   };
+  const argMaps = (rec, callee, set) => (i) =>
+    argumentTargets(rec, callee, i).some((p) => set.has(p.index));
   const callPasses = (chain) => {
     for (let k = chain.length - 1; k >= 0; k--) {
+      spend();
       const hash = chain[k].lastIndexOf("#");
       const rec = callByKey.get(chain[k].slice(0, hash));
       const idx = Number(chain[k].slice(hash + 1));
@@ -1489,6 +2356,23 @@ export function analyzeDataFlow(program, options = {}) {
         return false;
     }
     return true;
+  };
+  const valueSources = (item) => {
+    const sources = (item.sources ?? [])
+      .filter((src) => callPasses(src.chain))
+      .map((src) => src.use);
+    for (const c of item.calls ?? []) {
+      spend();
+      if (!callPasses(c.chain)) continue;
+      const rec = callByKey.get(c.call);
+      if (!rec?.callee) continue;
+      for (const read of rec.captureReads ?? []) {
+        spend();
+        if (state.get(rec.callee.id).freeReturns.has(read.symbolId))
+          sources.push(read.id);
+      }
+    }
+    return sources;
   };
   const captured = new Set();
   for (const b of built)
@@ -1502,11 +2386,12 @@ export function analyzeDataFlow(program, options = {}) {
         for (const [k, defId] of (rec.effectDefIds ?? []).entries()) {
           const d = b.defsById.get(defId);
           const idx = d.effect.index;
-          const on = !rec.callee
-            ? true
-            : isNew(rec)
+          const on =
+            (idx === -1 && !rec.namespaceCall) || !rec.callee
               ? true
-              : argMaps(rec, rec.callee, set)(idx);
+              : isNew(rec)
+                ? true
+                : argMaps(rec, rec.callee, set)(idx);
           if (on && d.active === false) {
             d.active = true;
             any = true;
@@ -1514,6 +2399,14 @@ export function analyzeDataFlow(program, options = {}) {
           }
           void k;
         }
+      }
+    }
+    for (const { caller, origin, write } of captureActivations) {
+      spend();
+      if (origin.active && write.active === false) {
+        write.active = true;
+        caller.dirty = true;
+        any = true;
       }
     }
     return any;
@@ -1526,6 +2419,7 @@ export function analyzeDataFlow(program, options = {}) {
     writers = new Map();
     for (const b of built)
       for (const d of b.cfg.defs) {
+        spend();
         if (d.baseSymbolId === undefined || !isActive(d, b.defsById)) continue;
         if (!writers.has(d.baseSymbolId))
           writers.set(d.baseSymbolId, new Set());
@@ -1541,43 +2435,87 @@ export function analyzeDataFlow(program, options = {}) {
       useToDefs.get(u).push(d);
     };
     for (const d of cfg.defs) {
+      spend();
       if (!isActive(d, defsById)) continue;
       const effect = effectOf(d, defsById);
       if (effect) {
         const rec = callByKey.get(effect.call);
+        spend(rec.argUses.length);
         for (const u of rec.argUses) link(u, d.id);
       }
-      for (const src of d.sources ?? [])
-        if (callPasses(src.chain)) link(src.use, d.id);
+      for (const u of valueSources(d)) link(u, d.id);
     }
     const defToUses = new Map();
+    const usesById = new Map(cfg.uses.map((u) => [u.id, u]));
     for (const f of b.solved.flow) {
+      spend();
       if (!defToUses.has(f.def)) defToUses.set(f.def, []);
       defToUses.get(f.def).push(f.use);
     }
     const returnUses = new Set();
     for (const r of cfg.returns)
-      for (const src of r.sources)
-        if (callPasses(src.chain)) returnUses.add(src.use);
+      if (b.solved.reachable.has(r.node))
+        for (const u of valueSources(r)) returnUses.add(u);
     const localDeclared = new Set(
       cfg.defs
         .filter((d) => d.kind === "declaration" || d.kind === "parameter")
         .map((d) => d.symbolId),
     );
-    const sum = { toReturn: new Set(), mutated: new Set(), escapes: new Set() };
+    const sum = {
+      toReturn: new Set(),
+      mutated: new Set(),
+      escapes: new Set(),
+      freeReturns: new Set(),
+    };
+    // Walk backwards from the returned value to discover free variables
+    // used by the return, rather than treating every captured variable as
+    // a return dependency.
+    const reaching = new Map();
+    for (const f of b.solved.flow) {
+      spend();
+      if (!reaching.has(f.use)) reaching.set(f.use, []);
+      reaching.get(f.use).push(f.def);
+    }
+    const seenReturnUses = new Set(returnUses);
+    const seenReturnDefs = new Set();
+    const returnQueue = [...returnUses];
+    while (returnQueue.length) {
+      spend();
+      const uid = returnQueue.pop();
+      const u = usesById.get(uid);
+      if (u?.external) sum.freeReturns.add(u.baseSymbolId ?? u.symbolId);
+      for (const did of reaching.get(uid) ?? []) {
+        spend();
+        if (seenReturnDefs.has(did)) continue;
+        seenReturnDefs.add(did);
+        for (const src of valueSources(defsById.get(did))) {
+          if (seenReturnUses.has(src)) continue;
+          seenReturnUses.add(src);
+          returnQueue.push(src);
+        }
+      }
+    }
     const classes = cfg.aliasClasses;
     const classOf = (sym) => classes.find((c) => c.includes(sym)) ?? [sym];
     for (const p of cfg.paramDefs) {
       const symbols = new Set(p.symbolIds.flatMap((x) => classOf(x)));
       // mutation: any active heap write based on the parameter or an alias,
       // here or in another function (closure) writing the same symbol
-      for (const sym of symbols)
-        if (writers.get(sym)?.has(b.id)) sum.mutated.add(p.index);
+      for (const slots of b.solved.heapWrites?.values() ?? []) {
+        spend(slots.length);
+        if (
+          slots.some((slot) =>
+            p.defIds.some((id) => slot[0] === "definition:" + id),
+          )
+        )
+          sum.mutated.add(p.index);
+      }
       for (const sym of p.symbolIds)
         for (const fnId2 of writers.get(sym) ?? [])
           if (fnId2 !== b.id) sum.mutated.add(p.index);
       if (p.symbolIds.some((x) => captured.has(x))) {
-        sum.toReturn.add(p.index);
+        if (cfg.returns.some((r) => r.mayCarryClosure))
+          sum.toReturn.add(p.index);
         sum.escapes.add(p.index);
       }
       const seenD = new Set(p.defIds);
@@ -1587,6 +2525,7 @@ export function analyzeDataFlow(program, options = {}) {
         spend();
         const dId = queue.pop();
         const d = defsById.get(dId);
+        if (p.objectLike && d.external) sum.escapes.add(p.index);
         if (
           d.baseSymbolId !== undefined &&
           !localDeclared.has(d.baseSymbolId) &&
@@ -1595,10 +2534,16 @@ export function analyzeDataFlow(program, options = {}) {
         )
           sum.escapes.add(p.index);
         for (const u of defToUses.get(dId) ?? []) {
+          spend();
           if (seenU.has(u)) continue;
           seenU.add(u);
-          if (returnUses.has(u)) sum.toReturn.add(p.index);
+          if (returnUses.has(u)) {
+            sum.toReturn.add(p.index);
+            if (p.objectLike && !usesById.get(u).baseOfAccess)
+              sum.escapes.add(p.index);
+          }
           for (const d2 of useToDefs.get(u) ?? []) {
+            spend();
             if (seenD.has(d2)) continue;
             seenD.add(d2);
             queue.push(d2);
@@ -1607,8 +2552,11 @@ export function analyzeDataFlow(program, options = {}) {
       }
       // passing to an unknown callee or to a callee that lets it escape
       for (const rec of cfg.calls) {
+        if (rec.receiver && symbols.has(rec.receiver) && !rec.namespaceCall)
+          sum.escapes.add(p.index);
         for (const a of rec.args) {
-          if (!p.symbolIds.includes(a.rootSymbol)) continue;
+          spend();
+          if (!a.objectLike || !symbols.has(a.rootSymbol)) continue;
           if (!rec.callee) sum.escapes.add(p.index);
           else if (
             argMaps(rec, rec.callee, state.get(rec.callee.id).escapes)(a.index)
@@ -1619,11 +2567,10 @@ export function analyzeDataFlow(program, options = {}) {
     }
     return sum;
   };
-  const sameSet = (x, y) => x.size === y.size && [...x].every((v) => y.has(v));
   let rounds = 0;
   let stable = false;
-  if (!interFailed) activateEffects();
   try {
+    if (!interFailed) activateEffects();
     while (!interFailed && rounds < limits.maxSummaryRounds) {
       rounds++;
       for (const b of built) {
@@ -1644,6 +2591,12 @@ export function analyzeDataFlow(program, options = {}) {
         if (!b.solved?.converged) {
           // fail closed: unknown function behaviour
           const st = state.get(b.id);
+          for (const symbol of externalReads.get(b.id)?.keys() ?? []) {
+            if (!st.freeReturns.has(symbol)) {
+              st.freeReturns.add(symbol);
+              changed = true;
+            }
+          }
           for (const p of b.cfg.paramDefs) {
             for (const set of [st.toReturn, st.mutated, st.escapes])
               if (!set.has(p.index)) {
@@ -1655,7 +2608,7 @@ export function analyzeDataFlow(program, options = {}) {
         }
         const next = summarize(b);
         const cur = state.get(b.id);
-        for (const key of ["toReturn", "mutated", "escapes"]) {
+        for (const key of ["toReturn", "mutated", "escapes", "freeReturns"]) {
           for (const v of next[key])
             if (!cur[key].has(v)) {
               cur[key].add(v);
@@ -1668,7 +2621,6 @@ export function analyzeDataFlow(program, options = {}) {
         stable = true;
         break;
       }
-      void sameSet;
     }
   } catch (error) {
     if (!(error instanceof LimitError)) throw error;
@@ -1678,9 +2630,13 @@ export function analyzeDataFlow(program, options = {}) {
   if (!stable && !interFailed) {
     skip("interprocedural-summaries-did-not-converge");
     for (const b of built) {
-      for (const d of b.cfg.defs) if (d.kind === "call-effect") d.active = true;
+      for (const d of b.cfg.defs)
+        if (d.kind === "call-effect" || d.kind === "capture-effect")
+          d.active = true;
       b.dirty = true;
       const st = state.get(b.id);
+      for (const symbol of externalReads.get(b.id)?.keys() ?? [])
+        st.freeReturns.add(symbol);
       for (const p of b.cfg.paramDefs) {
         st.toReturn.add(p.index);
         st.mutated.add(p.index);
@@ -1706,7 +2662,8 @@ export function analyzeDataFlow(program, options = {}) {
       );
       continue;
     }
-    if (!solved.converged) skip("did-not-converge: " + id);
+    if (!solved.converged)
+      skip("did-not-converge: " + id + (b.failed ? " (" + b.failed + ")" : ""));
     const emitDefs = cfg.defs.filter((d) => isActive(d, b.defsById));
     if (
       result.nodes.length + cfg.nodes.length > limits.maxTotalNodes ||
@@ -1765,75 +2722,71 @@ export function analyzeDataFlow(program, options = {}) {
     for (const f of solved.flow) result.flow.push({ ...f, function: id });
     for (const a of cfg.aliases) result.aliases.push({ ...a, function: id });
   }
-  result.interprocedural = interFailed
-    ? {
-        version: 1,
-        failed: interFailed,
-        argumentEdges: [],
-        returnEdges: [],
-        captureEdges: [],
-        effects: [],
-        summaries: [],
-        limitations: [
-          "interprocedural analysis skipped: " + interFailed,
-          "call effects and cross-function flow are not reflected",
-        ],
-      }
-    : buildInterprocedural({
-        built: built.filter((b) => summaries.has(b.fn)),
-        callByKey,
-        state,
-        callPasses,
-        argMaps,
-        paramFor,
-        limits,
-        skip,
-        isNew,
-        result,
-        rounds,
-        stable,
-      });
+  const failedInterprocedural = (reason) => ({
+    version: 1,
+    failed: reason,
+    converged: false,
+    summaryRounds: rounds,
+    argumentEdges: [],
+    returnEdges: [],
+    captureEdges: [],
+    effects: [],
+    summaries: [],
+    limitations: [
+      "interprocedural analysis skipped: " + reason,
+      "cross-function flow is incomplete",
+    ],
+  });
+  try {
+    result.interprocedural = interFailed
+      ? failedInterprocedural(interFailed)
+      : buildInterprocedural({
+          built: built.filter((b) => summaries.has(b.fn)),
+          state,
+          callPasses,
+          valueSources,
+          argumentTargets,
+          limits,
+          skip,
+          rounds,
+          stable,
+          spend,
+        });
+  } catch (error) {
+    if (!(error instanceof LimitError)) throw error;
+    skip("interprocedural-skipped: " + error.kind);
+    result.interprocedural = failedInterprocedural(error.kind);
+  }
   result.stats.interproceduralEdges =
     result.interprocedural.argumentEdges.length +
     result.interprocedural.returnEdges.length +
-    result.interprocedural.captureEdges.length;
+    result.interprocedural.captureEdges.length +
+    result.interprocedural.effects.filter((e) => e.kind === "capture-write")
+      .length;
 
-  // Static call targets only. This is NOT argument or return propagation.
-  try {
-    for (const sf of sourceFiles) {
-      if (program.getSyntacticDiagnostics(sf).length) continue;
-      const visit = (node, depth = 0) => {
-        spend();
-        if (depth > 256) throw new LimitError("syntax-depth");
-        if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-          if (result.calls.length >= limits.maxCalls)
-            throw new LimitError("calls");
-          const target = resolveTarget(node, (d) => summaries.has(d));
-          const summary = summaries.get(target);
-          const call = {
-            id: "call:" + relPath(sf.fileName, root) + ":" + node.getStart(sf),
-            location: locOf(node, sf, root),
-            argumentCount: node.arguments?.length ?? 0,
-            resolved: Boolean(summary),
-            targetFunction: summary?.id ?? null,
-            kind: "call",
-          };
-          result.calls.push(call);
-          if (!summary)
-            result.unresolved.push({
-              kind: "unknown-call",
-              call: call.id,
-              location: call.location,
-              reason: "no-included-static-implementation",
-            });
-        }
-        ts.forEachChild(node, (child) => visit(child, depth + 1));
+  // Report the same call records used by the solver. Skipped regions are
+  // explicitly incomplete and cannot contribute dangling call endpoints.
+  for (const b of built) {
+    if (!summaries.has(b.fn)) continue;
+    for (const rec of b.cfg.calls) {
+      const target = rec.callee && summaries.get(rec.callee.fn);
+      const call = {
+        id: rec.key,
+        location: locOf(rec.node, rec.node.getSourceFile(), root),
+        argumentCount: rec.args.length,
+        resolved: Boolean(target),
+        targetFunction: target?.id ?? null,
+        kind: "call",
       };
-      visit(sf);
+      result.calls.push(call);
+      if (!target)
+        result.unresolved.push({
+          kind: "unknown-call",
+          call: call.id,
+          location: call.location,
+          reason: "no-included-static-implementation",
+        });
     }
-  } catch (error) {
-    if (!(error instanceof LimitError)) throw error;
-    skip("call-analysis-skipped: " + error.kind);
   }
   result.stats.functions = result.functions.length;
   result.stats.definitions = result.definitions.length;
@@ -1850,10 +2803,11 @@ export function analyzeDataFlow(program, options = {}) {
 /* ------------------------------------------------------------------ */
 
 function buildInterprocedural(ctx) {
-  const { built, callByKey, state, callPasses, argMaps, paramFor, limits } =
-    ctx;
+  const { built, state, callPasses, argumentTargets, limits, spend } = ctx;
   const out = {
     version: 1,
+    converged: ctx.stable,
+    summaryRounds: ctx.rounds,
     argumentEdges: [],
     returnEdges: [],
     captureEdges: [],
@@ -1864,19 +2818,27 @@ function buildInterprocedural(ctx) {
       "summaries are may-analyses; no purity is claimed",
     ],
   };
+  let captureWriteCount = 0;
   const budget = () => {
     if (
       out.argumentEdges.length +
         out.returnEdges.length +
-        out.captureEdges.length >=
+        out.captureEdges.length +
+        captureWriteCount >=
       limits.maxInterproceduralEdges
     ) {
       ctx.skip("interprocedural-edge-limit");
+      out.truncated = true;
       return false;
     }
     return true;
   };
   const inScope = new Set(built.map((b) => b.id));
+  const emittedDefs = new Set(
+    built.flatMap((b) =>
+      b.cfg.defs.filter((d) => isActive(d, b.defsById)).map((d) => d.id),
+    ),
+  );
 
   // call graph SCCs (Tarjan), deterministic by function order
   const index = new Map();
@@ -1888,8 +2850,10 @@ function buildInterprocedural(ctx) {
   let sccCount = 0;
   const succ = (b) => {
     const ids = new Set();
-    for (const rec of b.cfg.calls)
+    for (const rec of b.cfg.calls) {
+      spend();
       if (rec.callee && inScope.has(rec.callee.id)) ids.add(rec.callee.id);
+    }
     return [...ids].sort();
   };
   const byId = new Map(built.map((b) => [b.id, b]));
@@ -1940,25 +2904,39 @@ function buildInterprocedural(ctx) {
     const bySlot = new Map();
     for (const u of b.cfg.uses)
       u.argChain.forEach((slot, at) => {
+        spend();
         if (!bySlot.has(slot)) bySlot.set(slot, []);
         bySlot.get(slot).push({ id: u.id, rest: u.argChain.slice(at + 1) });
       });
+    const callsBySlot = new Map();
+    for (const inner of b.cfg.calls)
+      inner.chain.forEach((slot, at) => {
+        spend();
+        if (!callsBySlot.has(slot)) callsBySlot.set(slot, []);
+        callsBySlot
+          .get(slot)
+          .push({ id: inner.key, rest: inner.chain.slice(at + 1) });
+      });
     const defsByCall = new Map();
     for (const d of b.cfg.defs)
-      for (const c of d.calls ?? []) {
-        if (!defsByCall.has(c.call)) defsByCall.set(c.call, []);
-        defsByCall.get(c.call).push({ id: d.id, chain: c.chain });
-      }
+      if (isActive(d, b.defsById))
+        for (const c of d.calls ?? []) {
+          spend();
+          if (!defsByCall.has(c.call)) defsByCall.set(c.call, []);
+          defsByCall.get(c.call).push({ id: d.id, chain: c.chain });
+        }
     const returnsByCall = new Map();
     for (const r of b.cfg.returns)
       for (const c of r.calls) {
+        spend();
         if (!returnsByCall.has(c.call)) returnsByCall.set(c.call, []);
         returnsByCall.get(c.call).push({ node: r.node, chain: c.chain });
       }
     for (const rec of b.cfg.calls) {
+      spend();
       if (!rec.callee) {
         const escapes = rec.args
-          .filter((a) => a.rootSymbol)
+          .filter((a) => a.objectLike)
           .map((a) => a.rootSymbol)
           .sort();
         out.effects.push({
@@ -1966,6 +2944,7 @@ function buildInterprocedural(ctx) {
           call: rec.key,
           function: b.id,
           escapingArguments: escapes,
+          ...(rec.receiver ? { receiver: rec.receiver } : {}),
           assumption:
             "object-like arguments may be mutated or retained; result unknown",
         });
@@ -1973,16 +2952,32 @@ function buildInterprocedural(ctx) {
       }
       const callee = rec.callee;
       if (!inScope.has(callee.id)) continue;
+      for (const write of rec.captureWrites ?? []) {
+        spend();
+        if (!emittedDefs.has(write.from) || !emittedDefs.has(write.to))
+          continue;
+        if (!budget()) break;
+        out.effects.push({
+          kind: "capture-write",
+          call: rec.key,
+          function: b.id,
+          from: write.from,
+          to: write.to,
+        });
+        captureWriteCount++;
+      }
       for (const arg of rec.args) {
         if (!budget()) break;
         const from = (bySlot.get(`${rec.key}#${arg.index}`) ?? [])
           .filter((x) => callPasses(x.rest))
           .map((x) => x.id);
-        if (!from.length) continue;
-        const targets = arg.spread
-          ? callee.cfg.paramDefs.filter((p) => p.index >= arg.index || p.rest)
-          : [paramFor(callee, arg.index)].filter(Boolean);
+        const fromCalls = (callsBySlot.get(`${rec.key}#${arg.index}`) ?? [])
+          .filter((x) => callPasses(x.rest))
+          .map((x) => x.id);
+        const targets = argumentTargets(rec, callee, arg.index);
         for (const p of targets) {
+          if (!budget()) break;
+          spend(from.length + fromCalls.length + p.defIds.length);
           out.argumentEdges.push({
             kind: "argument-to-parameter",
             call: rec.key,
@@ -1992,6 +2987,8 @@ function buildInterprocedural(ctx) {
             parameterIndex: p.index,
             spread: arg.spread || undefined,
             from,
+            fromCalls,
+            argumentLocation: arg.location,
             to: p.defIds,
           });
         }
@@ -1999,55 +2996,87 @@ function buildInterprocedural(ctx) {
       // return-to-caller
       const fromUses = [];
       for (const r of callee.cfg.returns)
-        for (const src of r.sources)
-          if (callPasses(src.chain)) fromUses.push(src.use);
+        if (callee.solved.reachable?.has(r.node))
+          fromUses.push(...ctx.valueSources(r));
       const toDefs = (defsByCall.get(rec.key) ?? [])
         .filter((x) => callPasses(x.chain))
         .map((x) => x.id);
       const toReturns = (returnsByCall.get(rec.key) ?? [])
         .filter((x) => callPasses(x.chain))
         .map((x) => x.node);
-      if ((toDefs.length || toReturns.length) && budget())
+      if ((toDefs.length || toReturns.length) && budget()) {
+        spend(
+          fromUses.length +
+            toDefs.length +
+            toReturns.length +
+            callee.cfg.returns.length,
+        );
         out.returnEdges.push({
           kind: "return-to-caller",
           call: rec.key,
           caller: b.id,
           callee: callee.id,
           from: [...new Set(fromUses)],
+          capturedInputs: (rec.captureReads ?? [])
+            .filter((u) => state.get(callee.id).freeReturns.has(u.symbolId))
+            .map((u) => u.id),
+          fromReturns: callee.cfg.returns
+            .filter((r) => callee.solved.reachable?.has(r.node))
+            .map((r) => r.node),
+          returnArgumentIndices: rec.args
+            .filter((arg) =>
+              argumentTargets(rec, callee, arg.index).some((p) =>
+                state.get(callee.id).toReturn.has(p.index),
+              ),
+            )
+            .map((arg) => arg.index),
           toDefinitions: toDefs,
           toReturns,
         });
+      }
     }
   }
 
-  // closure / module capture and cross-function writes: flow-insensitive
+  // Closure/module relationships are flow-insensitive may edges. Include
+  // captured object bases and property writes, with wildcard matches.
   const defsBySymbol = new Map();
   for (const b of built) {
-    const byDef = new Map(b.cfg.defs.map((d) => [d.id, d]));
     for (const d of b.cfg.defs) {
-      if (d.baseSymbolId !== undefined || !isActive(d, byDef)) continue;
-      if (!defsBySymbol.has(d.symbolId)) defsBySymbol.set(d.symbolId, []);
-      defsBySymbol.get(d.symbolId).push({ id: d.id, fn: b.id });
+      if (!isActive(d, b.defsById) || d.kind === "capture-effect") continue;
+      const key = d.baseSymbolId ?? d.symbolId;
+      if (!defsBySymbol.has(key)) defsBySymbol.set(key, []);
+      defsBySymbol.get(key).push({ def: d, fn: b.id });
     }
   }
   for (const b of built) {
     for (const u of b.cfg.uses) {
-      if (u.kind !== "read" || u.baseOfAccess) continue;
-      for (const d of defsBySymbol.get(u.symbolId) ?? []) {
-        if (d.fn === b.id) continue;
+      if (u.kind !== "read" && u.kind !== "property-read") continue;
+      for (const { def: d, fn } of defsBySymbol.get(
+        u.baseSymbolId ?? u.symbolId,
+      ) ?? []) {
+        spend();
+        if (fn === b.id) continue;
+        if (d.baseSymbolId !== undefined) {
+          if (u.baseOfAccess) continue;
+          if (
+            u.kind === "property-read" &&
+            !pathOverlaps(d.propertyPath ?? [null], u.propertyPath ?? [null])
+          )
+            continue;
+        } else if (u.kind === "property-read") continue;
         if (!budget()) break;
         out.captureEdges.push({
           kind: u.importedFrom ? "import" : "capture",
           from: d.id,
           to: u.id,
-          fromFunction: d.fn,
+          fromFunction: fn,
           toFunction: b.id,
           flowInsensitive: true,
+          ...(d.baseSymbolId !== undefined ? { via: "heap" } : {}),
         });
       }
     }
   }
-  void ctx.result;
   return out;
 }
 

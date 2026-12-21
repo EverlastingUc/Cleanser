@@ -966,3 +966,33 @@ test("clean, refactor, verify and snapshots refuse malformed UTF-8 source", asyn
     }
   });
 });
+
+test("symbols CLI serializes data-flow call sites and their endpoints without writing files", async () => {
+  await withTempProject(async (root) => {
+    assert.equal(runCli(["init"], root).status, 0);
+    const source =
+      "function pick(a:number,b:number){return a;} const p=1,q=2; const x=pick(p,q), y=pick(q,p);";
+    await fs.writeFile(path.join(root, "main.ts"), source);
+    const before = (await fs.readdir(root)).sort();
+    const first = runCli(["symbols"], root);
+    assert.equal(first.status, 0, first.stderr);
+    const { dataFlow } = JSON.parse(first.stdout);
+    assert.equal(dataFlow.version, 1);
+    assert.equal(dataFlow.stats.converged, true);
+    const calls = new Set(dataFlow.calls.map((c) => c.id));
+    const edges = dataFlow.interprocedural.returnEdges;
+    assert.equal(edges.length, 2);
+    assert.ok(
+      edges.every(
+        (e) =>
+          calls.has(e.call) &&
+          e.returnArgumentIndices.join(",") === "0" &&
+          e.toDefinitions.length === 1,
+      ),
+    );
+    assert.notEqual(edges[0].toDefinitions[0], edges[1].toDefinitions[0]);
+    assert.equal(runCli(["symbols"], root).stdout, first.stdout);
+    assert.deepEqual((await fs.readdir(root)).sort(), before);
+    assert.equal(await fs.readFile(path.join(root, "main.ts"), "utf8"), source);
+  });
+});

@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 264 are labelled Implemented and 73 Partial. These labels do not establish independent runtime verification. All 74 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 265 are labelled Implemented and 72 Partial. These labels do not establish independent runtime verification. All 72 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -39,7 +39,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 **Completion gate.** Resolve static calls across included modules, including aliases and destructured bindings. Test shadowing, var hoisting, closures, loop scopes and reference locations. Verify graph edges for branches, labeled transfers, exceptions and finally. Document unresolved dynamic calls and lifetime approximations.
 
 - #106 **Control flow graph generation**. The metrics graph builds deterministic JavaScript and TypeScript nodes and edges for branches, loops, switch cases, returns, throws, and basic try/catch flow; exceptions and some labeled transfers remain approximate.
-- #107 **Data flow analysis**. The symbols workflow exposes bounded JS/TS intraprocedural may-reaching definitions, ordered reads and writes, branches, loops, lexical bindings, CFG nodes, syntactic alias candidates, property writes and static call candidates. Unsupported control flow (including try/finally, switch and conditional writes) and limits are reported explicitly. Precise interprocedural argument/return propagation, closure and heap/property flow remain unimplemented.
 
 ### C. Project cleanup and documentation analysis
 

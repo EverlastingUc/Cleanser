@@ -252,8 +252,11 @@ test("read sees latest ordered definition in the same node; var redeclaration is
         "var x = 1; var x; let a = x, b = (x = 2), c = x; x += 3; let d = x;",
     }),
   );
-  const defs = r.definitions.filter((d) => d.symbolId.endsWith(":x"));
+  const allDefs = r.definitions.filter((d) => d.symbolId.endsWith(":x"));
+  const defs = allDefs.filter((d) => d.kind !== "hoisted-var");
   const uses = r.references.filter((u) => u.symbolId.endsWith(":x"));
+  assert.equal(allDefs.length, 4);
+  assert.equal(allDefs.filter((d) => d.kind === "hoisted-var").length, 1);
   assert.equal(defs.length, 3);
   assert.equal(uses.length, 4);
   assert.deepEqual(
@@ -697,9 +700,24 @@ test("closure capture: captured reads link to every other-function write, not to
   );
   const cap = r.interprocedural.captureEdges;
   const cDefs = r.definitions.filter(
-    (d) => d.symbolId.endsWith(":c") && d.kind !== "property-write",
+    (d) =>
+      d.symbolId.endsWith(":c") &&
+      d.kind !== "property-write" &&
+      d.kind !== "capture-effect",
   );
   assert.equal(cDefs.length, 2);
+  const callEffects = r.definitions.filter(
+    (d) => d.symbolId.endsWith(":c") && d.kind === "capture-effect",
+  );
+  assert.equal(callEffects.length, 1);
+  assert.ok(
+    r.interprocedural.effects.some(
+      (e) =>
+        e.kind === "capture-write" &&
+        e.to === callEffects[0].id &&
+        cDefs.some((d) => d.id === e.from),
+    ),
+  );
   const getUse = r.references.find(
     (u) =>
       u.symbolId.endsWith(":c") &&
@@ -805,6 +823,11 @@ test("graph endpoints are valid: every edge references an existing node, definit
   }
   for (const e of r.interprocedural.captureEdges)
     assert.ok(defs.has(e.from) && uses.has(e.to));
+  for (const e of r.interprocedural.effects)
+    if (e.kind === "capture-write")
+      assert.ok(defs.has(e.from) && defs.has(e.to));
+  for (const e of r.interprocedural.returnEdges)
+    for (const u of e.capturedInputs ?? []) assert.ok(uses.has(u));
 });
 
 test("negative disconnection: unrelated functions and symbols stay disconnected", () => {
@@ -858,5 +881,498 @@ test("call effects on aliased objects propagate to every alias without crashing"
   assert.equal(
     loud.definitions.filter((d) => d.kind === "call-effect").length,
     2,
+  );
+});
+
+function summaryOf(result, name) {
+  const fn = result.functions.find((f) => f.name === name);
+  assert.ok(fn, name);
+  return result.interprocedural.summaries.find((s) => s.function === fn.id);
+}
+
+test("defaults depend on earlier parameters and default side effects are not parameter definitions", () => {
+  const r = inter(
+    "let g=0; function f(a:number,b=a,c=(g=1)){return b;} let x=1; f(x);",
+  );
+  assert.deepEqual(summaryOf(r, "f").parametersReachingReturn, [0, 1]);
+  const r2 = inter("let g=0; function f(a=(g=1)){return a;} let x=2; f(x);");
+  const edge = r2.interprocedural.argumentEdges[0];
+  assert.deepEqual(
+    edge.to.map((id) => r2.definitions.find((d) => d.id === id).kind),
+    ["parameter"],
+  );
+});
+
+test("spread and arguments after spread map to every feasible parameter position", () => {
+  const r = inter(
+    "function f(a:number,b:number,c:number){return c;} function invoke(xs:number[],tail:number){return f(...xs,tail);} ",
+  );
+  assert.deepEqual(
+    r.interprocedural.argumentEdges.map((e) => [
+      e.argumentIndex,
+      e.parameterIndex,
+    ]),
+    [
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [1, 0],
+      [1, 1],
+      [1, 2],
+    ],
+  );
+  assert.deepEqual(summaryOf(r, "invoke").parametersReachingReturn, [0, 1]);
+});
+
+test("spread expansion honors the exact edge cap and call ids stay unique", () => {
+  const r = analyzeDataFlow(
+    makeProgram({
+      "a.ts":
+        "function f(a:number,b:number,c:number){return a;} let xs=[1]; f(...xs);",
+    }),
+    { limits: { maxInterproceduralEdges: 1 } },
+  );
+  assert.equal(r.interprocedural.argumentEdges.length, 1);
+  assert.equal(r.stats.converged, false);
+  const chained = inter(
+    "function factory(){return (n:number)=>n;} let p=1; const q=factory()(p);",
+  );
+  assert.equal(
+    new Set(chained.calls.map((c) => c.id)).size,
+    chained.calls.length,
+  );
+  const bounded = analyzeDataFlow(
+    makeProgram({
+      "a.ts":
+        "function f(a:number){return a;} let p=1; const a=f(p); const b=f(p);",
+    }),
+    { limits: { maxCalls: 1 } },
+  );
+  assert.equal(bounded.stats.converged, false);
+  const ids = new Set(bounded.calls.map((c) => c.id));
+  for (const e of [
+    ...bounded.interprocedural.argumentEdges,
+    ...bounded.interprocedural.returnEdges,
+    ...bounded.interprocedural.effects,
+  ])
+    assert.ok(ids.has(e.call));
+});
+
+test("a field alias mutation reaches its containing field and an alias made after a write sees that write", () => {
+  const r = inter(
+    "function f(){const a={p:{x:1}}; a.p={x:2}; const b=a; const c=a.p; c.x=3; return [b.p,a.p];}",
+  );
+  const write = r.definitions.find(
+    (d) =>
+      d.kind === "property-write" && d.symbolId.endsWith(":a.p") && !d.viaAlias,
+  );
+  const bRead = r.references.find((u) => u.symbolId.endsWith(":b.p"));
+  assert.ok(r.flow.some((e) => e.def === write.id && e.use === bRead.id));
+  const cWrite = r.definitions.find(
+    (d) =>
+      d.kind === "property-write" && d.symbolId.endsWith(":c.x") && !d.viaAlias,
+  );
+  const aRead = r.references.filter((u) => u.symbolId.endsWith(":a.p")).at(-1);
+  assert.ok(
+    r.flow.some(
+      (e) =>
+        e.use === aRead.id &&
+        r.definitions.find((d) => d.id === e.def).location.offset ===
+          cWrite.location.offset,
+    ),
+  );
+});
+
+test("unknown method receivers and deletion are conservative heap writes", () => {
+  const r = inter(
+    "function f(o:{p?:number,m:()=>void}){delete o.p; o.m(); return o.p;}",
+  );
+  const last = r.references.filter((u) => u.symbolId.endsWith(":o.p")).at(-1);
+  const defs = r.flow
+    .filter((e) => e.use === last.id)
+    .map((e) => r.definitions.find((d) => d.id === e.def));
+  assert.ok(defs.some((d) => d.kind === "property-write"));
+  assert.ok(defs.some((d) => d.kind === "call-effect"));
+  assert.deepEqual(summaryOf(r, "f").parametersMutated, [0]);
+});
+
+test("switch case tests may be skipped and cannot kill earlier definitions", () => {
+  const src =
+    "function f(n:number){let x=0; switch(n){case 0: break; case (x=1): break;} return x;}";
+  const r = inter(src);
+  assert.deepEqual(reachingLines(r, "x", 1, src.lastIndexOf("x") + 1), [
+    ...cols(src, "x=0"),
+    ...cols(src, "x=1"),
+  ]);
+});
+
+test("call targets are based on immutable bindings and namespace imports rather than a compatible type", () => {
+  const r = inter({
+    "a.ts":
+      "export function id(x:number){return x;} export function drop(x:number){return 0;}",
+    "b.ts":
+      'import * as ns from "./a"; import {id as original, drop} from "./a"; const alias=original; let mutable=original; mutable=drop; let p=1; const a=alias(p); const b=ns.id(p); const c=mutable(p); function f(cb:typeof original){return cb(p);}',
+  });
+  const calls = r.calls.map((c) => [c.location.file, c.resolved]);
+  assert.deepEqual(calls, [
+    ["b.ts", true],
+    ["b.ts", true],
+    ["b.ts", false],
+    ["b.ts", false],
+  ]);
+  const ret = r.interprocedural.returnEdges;
+  assert.equal(ret.length, 2);
+  assert.notEqual(ret[0].call, ret[1].call);
+  assert.ok(
+    ret.every(
+      (e) =>
+        e.toDefinitions.length === 1 &&
+        e.returnArgumentIndices.length === 1 &&
+        e.returnArgumentIndices[0] === 0,
+    ),
+  );
+  assert.notEqual(ret[0].toDefinitions[0], ret[1].toDefinitions[0]);
+});
+
+test("closure and import property writes reach matching captured field reads without merging shadowed bindings", () => {
+  const r = inter({
+    "a.ts":
+      "export const o={p:0,q:0}; export function write(){o.p=1;} function other(){const o={p:3};return o.p;}",
+    "b.ts":
+      'import {o as imported} from "./a"; function read(){return [imported.p,imported.q];}',
+  });
+  const write = r.definitions.find(
+    (d) => d.kind === "property-write" && d.symbolId.endsWith(":o.p"),
+  );
+  const read = r.references.find(
+    (u) => u.importedFrom && u.symbolId.endsWith(":o.p"),
+  );
+  const unrelated = r.references.filter(
+    (u) =>
+      u.symbolId.endsWith(":o.q") ||
+      (u.symbolId.endsWith(":o.p") && !u.importedFrom),
+  );
+  assert.ok(
+    r.interprocedural.captureEdges.some(
+      (e) =>
+        e.from === write.id &&
+        e.to === read.id &&
+        e.kind === "import" &&
+        e.via === "heap",
+    ),
+  );
+  assert.ok(
+    !r.interprocedural.captureEdges.some(
+      (e) => e.from === write.id && unrelated.some((u) => u.id === e.to),
+    ),
+  );
+});
+
+test("return of a literal has a return-node endpoint and summary budget exhaustion is explicit", () => {
+  const r = inter("function constant(){return 42;} const x=constant();");
+  const edge = r.interprocedural.returnEdges[0];
+  assert.deepEqual(edge.from, []);
+  assert.equal(edge.fromReturns.length, 1);
+  assert.ok(
+    r.nodes.some((n) => n.id === edge.fromReturns[0] && n.kind === "return"),
+  );
+  const limited = analyzeDataFlow(
+    makeProgram({
+      "a.ts":
+        "function a(p:number){return b(p);} function b(p:number){return p;} const x=a(1);",
+    }),
+    { limits: { maxSummaryRounds: 1 } },
+  );
+  assert.equal(limited.stats.converged, false);
+  assert.equal(limited.interprocedural.converged, false);
+  assert.ok(
+    limited.limitations.includes("interprocedural-summaries-did-not-converge"),
+  );
+});
+
+test("literal and nested call arguments retain call-site endpoints without invented reads", () => {
+  const r = inter(
+    "function constant(){return 42;} function id(x:number){return x;} const a=id(constant()); const b=id(7);",
+  );
+  const edges = r.interprocedural.argumentEdges;
+  assert.equal(edges.length, 2);
+  const constant = r.calls.find(
+    (c) =>
+      c.targetFunction === r.functions.find((f) => f.name === "constant").id,
+  );
+  assert.deepEqual(edges[0].fromCalls, [constant.id]);
+  assert.deepEqual(edges[1].from, []);
+  assert.deepEqual(edges[1].fromCalls, []);
+  assert.notEqual(edges[0].call, edges[1].call);
+  assert.equal(edges[1].argumentLocation.file, "a.ts");
+});
+
+test("accessor effects are marked incomplete, and a literal return does not inherit an unrelated closure capture", () => {
+  const r = inter(
+    "function f(o:number){function nested(){return o;} return 42;}",
+  );
+  assert.deepEqual(summaryOf(r, "f").parametersReachingReturn, []);
+  const accessor = inter("const o={get p(){return 1;}}; const v=o.p;");
+  assert.equal(accessor.stats.converged, false);
+  assert.ok(
+    accessor.limitations.some((l) =>
+      l.startsWith("accessor-effects-not-modeled"),
+    ),
+  );
+});
+
+test("nested property paths distinguish siblings and quoted dotted keys", () => {
+  const r = inter(
+    'function f(){const o={a:{x:0,y:0},"a.x":0}; o.a.x=1; o["a.x"]=2; return [o.a.x,o.a.y,o["a.x"]];}',
+  );
+  const exact = r.references.filter(
+    (u) => u.kind === "property-read" && u.propertyPath?.length === 2,
+  );
+  const x = exact.find((u) => u.propertyPath.join(".") === "a.x");
+  const y = exact.find((u) => u.propertyPath.join(".") === "a.y");
+  const quoted = r.references.find(
+    (u) => u.propertyPath?.length === 1 && u.propertyPath[0] === "a.x",
+  );
+  assert.ok(x && y && quoted);
+  const writes = (use) =>
+    r.flow
+      .filter((e) => e.use === use.id)
+      .map((e) => r.definitions.find((d) => d.id === e.def))
+      .filter((d) => d.kind === "property-write");
+  assert.deepEqual(
+    writes(x).map((d) => d.propertyPath),
+    [["a", "x"]],
+  );
+  assert.deepEqual(writes(y), []);
+  assert.deepEqual(
+    writes(quoted).map((d) => d.propertyPath),
+    [["a.x"]],
+  );
+});
+
+test("flow-sensitive aliases survive source rebinding without contaminating new objects", () => {
+  const r = inter(
+    "function f(){let a={x:0}; const b=a; const c=a; a.x=1; a={x:2}; b.x=3; return [a.x,c.x];}",
+  );
+  const a = r.references.filter((u) => u.symbolId.endsWith(":a.x")).at(-1);
+  const c = r.references.filter((u) => u.symbolId.endsWith(":c.x")).at(-1);
+  const writes = (use) =>
+    r.flow
+      .filter((e) => e.use === use.id)
+      .map((e) => r.definitions.find((d) => d.id === e.def))
+      .filter((d) => d.kind === "property-write");
+  assert.deepEqual(writes(a), []);
+  assert.ok(
+    writes(c).some(
+      (d) =>
+        d.location.offset ===
+        r.definitions.find((d) => d.symbolId.endsWith(":b.x") && !d.viaAlias)
+          .location.offset,
+    ),
+  );
+});
+
+test("field replacement separates an existing nested alias from the replacement", () => {
+  const r = inter(
+    "function f(){const a={p:{x:0}}; const b=a.p; b.x=1; a.p={x:2}; b.x=3; return [a.p.x,b.x];}",
+  );
+  const a = r.references
+    .filter((u) => u.propertyPath?.join(".") === "p.x")
+    .at(-1);
+  const b = r.references.filter((u) => u.symbolId.endsWith(":b.x")).at(-1);
+  const writes = (use) =>
+    r.flow
+      .filter((e) => e.use === use.id)
+      .map((e) => r.definitions.find((d) => d.id === e.def))
+      .filter((d) => d.kind === "property-write");
+  assert.ok(a && b);
+  assert.ok(
+    !writes(a).some(
+      (d) =>
+        d.location.offset ===
+        r.definitions.find((d) => d.symbolId.endsWith(":b.x") && !d.viaAlias)
+          .location.offset,
+    ),
+  );
+  assert.ok(writes(b).some((d) => d.symbolId.endsWith(":b.x")));
+});
+
+test("namespace destructuring resolves immutable imported callable aliases", () => {
+  const r = inter({
+    "a.ts": "export function pick(x:number){return x;}",
+    "b.ts":
+      'import * as ns from "./a"; const {pick: take}=ns; let p=1; const y=take(p);',
+  });
+  assert.equal(r.calls.filter((c) => c.resolved).length, 1);
+  assert.deepEqual(r.interprocedural.returnEdges[0].returnArgumentIndices, [0]);
+});
+
+test("old field aliases retain writes across replacement and conditional replacements preserve both possibilities", () => {
+  const r = inter(
+    "function f(flag:boolean){const a={p:{x:0}}; const b=a.p; b.x=1; if(flag) a.p={x:2}; return [a.p.x,b.x];}",
+  );
+  const write = r.definitions.find(
+    (d) => d.symbolId.endsWith(":b.x") && !d.viaAlias,
+  );
+  const a = r.references.find((u) => u.propertyPath?.join(".") === "p.x");
+  const b = r.references.filter((u) => u.symbolId.endsWith(":b.x")).at(-1);
+  assert.ok(r.flow.some((e) => e.def === write.id && e.use === a.id));
+  assert.ok(r.flow.some((e) => e.def === write.id && e.use === b.id));
+  const definite = inter(
+    "function f(){const a={p:{x:0}}; const b=a.p; b.x=1; a.p={x:2}; return b.x;}",
+  );
+  const old = definite.definitions.find(
+    (d) => d.symbolId.endsWith(":b.x") && !d.viaAlias,
+  );
+  const read = definite.references.find((u) => u.symbolId.endsWith(":b.x"));
+  assert.ok(definite.flow.some((e) => e.def === old.id && e.use === read.id));
+});
+
+test("parameter rebinding is not mutation of the caller's object", () => {
+  const r = inter(
+    "function f(o:{x:number}){o={x:0}; o.x=1;} const obj={x:2}; f(obj); const x=obj.x;",
+  );
+  assert.deepEqual(summaryOf(r, "f").parametersMutated, []);
+  assert.equal(r.definitions.filter((d) => d.kind === "call-effect").length, 0);
+});
+
+test("known closure writes reach caller reads only at their call sites", () => {
+  const r = inter(
+    "let x=0; function change(){x=1;} function wrapper(){change();} const before=x; wrapper(); const after=x;",
+  );
+  const reads = r.references.filter(
+    (u) => u.symbolId.endsWith(":x") && !u.captureCall && !u.external,
+  );
+  const effects = r.definitions.filter(
+    (d) => d.kind === "capture-effect" && !d.external,
+  );
+  assert.equal(reads.length, 2);
+  assert.equal(effects.length, 1);
+  assert.ok(
+    !r.flow.some((e) => e.def === effects[0].id && e.use === reads[0].id),
+  );
+  assert.ok(
+    r.flow.some((e) => e.def === effects[0].id && e.use === reads[1].id),
+  );
+  assert.ok(
+    r.interprocedural.effects.some(
+      (e) => e.kind === "capture-write" && e.to === effects[0].id,
+    ),
+  );
+});
+
+test("closure return dependencies follow actual captured reads, not unrelated closures", () => {
+  const r = inter(
+    "function f(p:number,q:number){function nested(){return p;} return q;} function g(p:number,q:number){function nested(){return p;} return nested();} function h(p:number){let x=0; function set(){x=p;} set(); return x;}",
+  );
+  assert.deepEqual(summaryOf(r, "f").parametersReachingReturn, [1]);
+  assert.deepEqual(summaryOf(r, "g").parametersReachingReturn, [0]);
+  assert.deepEqual(summaryOf(r, "h").parametersReachingReturn, [0]);
+});
+
+test("var hoisting models pre-initializer reads and distinguishes loop-scoped let", () => {
+  const code =
+    "function f(){const pre=x; if (false){var x=2;} const post=x; let i=9; for(let i=0;i<2;i++){const inside=i;} return i;}";
+  const r = inter(code);
+  const x = r.definitions.filter((d) => d.symbolId.endsWith(":x"));
+  const pre = r.references.find((u) => u.symbolId.endsWith(":x"));
+  const initial = x.find((d) => d.kind === "hoisted-var");
+  assert.ok(initial);
+  assert.equal(code.slice(pre.location.offset, pre.location.offset + 1), "x");
+  assert.deepEqual(
+    r.flow.filter((e) => e.use === pre.id).map((e) => e.def),
+    [initial.id],
+  );
+  const i = r.references.filter((u) => u.symbolId.endsWith(":i")).at(-1);
+  const inside = r.references.filter(
+    (u) => u.symbolId.endsWith(":i") && u.id !== i.id,
+  );
+  assert.ok(inside.every((u) => u.symbolId !== i.symbolId));
+  assert.ok(
+    r.flow
+      .filter((e) => e.use === i.id)
+      .every(
+        (e) =>
+          r.definitions.find((d) => d.id === e.def).symbolId === i.symbolId,
+      ),
+  );
+});
+
+test("computed heap keys conservatively overlap every sibling, with explicit heap budget failure", () => {
+  const r = inter(
+    "function f(k:string){const a={x:0,y:0}; a[k]=2; return [a.x,a.y];}",
+  );
+  const write = r.definitions.find((d) => d.kind === "property-write");
+  assert.deepEqual(write.propertyPath, [null]);
+  for (const u of r.references.filter((u) => u.kind === "property-read"))
+    assert.ok(r.flow.some((e) => e.def === write.id && e.use === u.id));
+  const limited = analyzeDataFlow(
+    makeProgram({ "a.ts": "const a={x:0}; a.x=1; const b=a.x;" }),
+    { limits: { maxHeapFacts: 1 } },
+  );
+  assert.equal(limited.stats.converged, false);
+  assert.ok(limited.limitations.some((l) => l.startsWith("did-not-converge")));
+});
+
+test("detected accessor access conservatively mutates the receiver", () => {
+  const r = inter(
+    "const a={x:0,get p(){return 1;}}; const b=a.p; const c=a.x;",
+  );
+  const effect = r.definitions.find((d) => d.kind === "accessor-effect");
+  const read = r.references.find((u) => u.symbolId.endsWith(":a.x"));
+  assert.ok(effect && read);
+  assert.ok(r.flow.some((e) => e.def === effect.id && e.use === read.id));
+  assert.equal(r.stats.converged, false);
+});
+
+test("conditional object aliases may refer to either allocation after a join", () => {
+  const r = inter(
+    "function f(c:boolean){const a={x:0},b={x:0},z={x:0}; const q=c?a:b; q.x=1; return [a.x,b.x,z.x];}",
+  );
+  const write = r.definitions.find(
+    (d) => d.symbolId.endsWith(":q.x") && !d.viaAlias,
+  );
+  assert.ok(write);
+  for (const name of ["a", "b", "z"]) {
+    const use = r.references.find((u) =>
+      u.symbolId.endsWith(":" + name + ".x"),
+    );
+    assert.equal(
+      r.flow.some((e) => e.def === write.id && e.use === use.id),
+      name !== "z",
+    );
+  }
+});
+
+test("immutable destructuring of a direct object literal resolves its callable", () => {
+  const r = inter(
+    "function id(x:number){return x;} const {fn:alias}={fn:id}; const out=alias(2);",
+  );
+  assert.equal(r.calls.length, 1);
+  assert.equal(
+    r.calls[0].targetFunction,
+    r.functions.find((f) => f.name === "id").id,
+  );
+  assert.equal(r.interprocedural.argumentEdges.length, 1);
+});
+
+test("transitive captured heap effects distinguish read-only and mutating callees", () => {
+  const r = inter(
+    "const a={x:0}; function read(p:{x:number}){return p.x;} function mutate(p:{x:number}){p.x=3;} function f(){read(a);} function g(){mutate(a);} f(); const before=a.x; g(); const after=a.x;",
+  );
+  const effects = r.definitions.filter(
+    (d) =>
+      d.kind === "capture-effect" && !d.external && d.symbolId.includes(":a."),
+  );
+  assert.equal(effects.length, 1);
+  const reads = r.references.filter(
+    (u) => u.kind === "property-read" && u.symbolId.endsWith(":a.x"),
+  );
+  assert.equal(reads.length, 2);
+  assert.ok(
+    !r.flow.some((e) => e.def === effects[0].id && e.use === reads[0].id),
+  );
+  assert.ok(
+    r.flow.some((e) => e.def === effects[0].id && e.use === reads[1].id),
   );
 });

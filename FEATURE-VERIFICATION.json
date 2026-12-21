@@ -1844,16 +1844,20 @@
       "id": 107,
       "name": "Data flow analysis",
       "category": "Code Structure Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "feature-tested; remains Partial",
-      "catalogueScopeNotes": "The symbols workflow exposes bounded JS/TS intraprocedural may-reaching definitions, ordered reads and writes, branches, loops, lexical bindings, CFG nodes, syntactic alias candidates, property writes and static call candidates. Unsupported control flow (including try/finally, switch and conditional writes) and limits are reported explicitly. Precise interprocedural argument/return propagation, closure and heap/property flow remain unimplemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "Bounded JS/TS may-reaching definitions cover ordered reads and writes, hoisted var and lexical scopes, branches, loops, switch, try/finally and conditional writes. Included static calls resolve immutable aliases, namespace and supported destructured bindings; call-site argument/return, captured input/write and recursive parameter summaries connect regions. Flow-sensitive allocation-site heap identities track nested paths, aliases, rebinding and conditional joins. Unknown dispatch, escaped closure timing, arbitrary getter/setter effects and runtime allocation identity are conservative or explicitly incomplete; whole-program soundness is not claimed.",
       "sourceEvidence": [
         "src/data-flow.js",
         "src/symbols.js",
         "src/analyzer.js"
       ],
-      "testEvidence": ["tests/data-flow.test.js", "tests/symbols.test.js"],
-      "evidenceGranularity": "Focused tests cover ordered reaching definitions, branches, loops and transfers, lexical shadowing, call candidates, invalid syntax, deterministic output, limits and unresolved cases. Full interprocedural propagation is not verified.",
+      "testEvidence": [
+        "tests/data-flow.test.js",
+        "tests/symbols.test.js",
+        "tests/cli.test.js"
+      ],
+      "evidenceGranularity": "Focused regressions exercise static and nested calls, argument and return endpoints, imported and destructured aliases, recursive summaries, captured input and writes at call sites, hoisting, shadowing, loop scopes, allocation-site nested heap paths, conditional aliases, rebinding, unknown keys and accessor uncertainty, control-flow transfers, deterministic output and resource limits. CLI JSON is exercised. The bounded roadmap gate is met; exact runtime dispatch and whole-program soundness are not established.",
       "runtimeVerification": "focused_tests"
     },
     {

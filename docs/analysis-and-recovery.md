@@ -44,42 +44,95 @@ run enclosing `finally` blocks), switch fallthrough, labeled `break` and
 optional chains and parameter or binding defaults). A conditional write adds a
 definition without killing earlier ones. It distinguishes compiler symbols,
 replays ordered events within statements, and excludes disconnected
-control-flow nodes from reaching edges.
+control-flow nodes from reaching edges. A `hoisted-var` definition at region
+entry represents the initial binding before its initializer; a later bare
+`var` redeclaration is not another write. Lexical symbols distinguish loop
+bindings and shadowed names, but temporal dead zones and per-iteration
+closure lifetimes are not evaluated.
 
-Heap flow is a may-analysis. A property write `a.p = v` defines the path
-`a.p`; dynamic keys and deeper chains write `a.*`, which never kills a specific
-path. Reassigning `a` resets its paths; mutating `a` does not. Aliases
-(`b = a`, or an object-typed `c = a.field`) form flow-insensitive classes, and
-a write through one member is a conditional write through every member.
-`via: "heap"` marks flow that is not an exact-symbol match.
+Heap flow is a bounded may-analysis. Property definitions and references
+include `propertyPath`, an ordered list of exact string keys with `null`
+representing an unknown suffix. Nested fields and names containing dots are
+distinct. Allocation-site identities and field pointers are joined over the
+CFG. An alias retains the object it held when its assignment occurred, even
+if its original binding or its containing field is later replaced. An alias
+created after a write can see that write; conditional aliases and branch joins
+retain possible identities. Unknown keys are weak wildcard writes. Exact
+unconditional writes to a single known slot can replace facts; loop regions
+use weak heap updates to account for repeated allocations. Legacy syntactic
+alias candidates and `viaAlias` definitions remain in the report, but heap
+reaching edges depend on flow-sensitive possible addresses. `via: "heap"`
+marks those edges. Allocation sites are not distinct runtime instances, object
+literal initialization is represented by binding definitions rather than
+individual field initialization, and arbitrary alias-producing expressions
+and destructured object-value aliases are not fully modeled.
 
-The `interprocedural` object adds, for statically resolved calls included in
-the program, `argument-to-parameter` and `return-to-caller` edges, per-function
-summaries (`parametersReachingReturn`, `parametersMutated`,
-`parametersEscaping`, call-graph SCC and `recursive`), `capture` and `import`
-edges that link reads to writes in other functions or modules
-(flow-insensitive), and `unknown-call-effects` records. Summaries are computed
-by a monotone fixed point over recursion and mutual recursion. A callee that
-mutates a parameter makes the call site a conditional heap write on each
-object-like argument; an unresolved callee is assumed to mutate and retain
-every object-like argument and to return an unknown value. Rest parameters and
-spread arguments map conservatively. Alias entries remain syntactic
-candidates. Call targets are static candidates, not proof of runtime dispatch
-or purity; no purity claim is made. Methods, callbacks passed as values,
-`this`, getters/setters and tagged templates are not resolved.
+The `interprocedural` object adds call-site `argument-to-parameter` and
+`return-to-caller` edges, per-function summaries (`parametersReachingReturn`,
+`parametersMutated`, `parametersEscaping`, call-graph SCC and `recursive`),
+flow-insensitive `capture` and `import` edges for cross-region binding and
+property writes, and `unknown-call-effects` records. For included static
+calls, possible captured reads are introduced at the call site and matched
+to the callee's returned free variables. Possible captured writes appear as
+conditional `capture-effect` definitions, with `capture-write` records
+linking their original definition to the call-site definition. Such writes
+precede later caller uses but do not kill other possible reaching definitions.
+Transitive effects of static calls propagate through wrappers; captured
+write dependencies are deliberately conservative. Flow-insensitive capture
+edges remain for timing that cannot be proven (for example escaping closures
+and callbacks). Summaries use a monotone fixed point over recursion and mutual
+recursion. A callee that mutates an object parameter makes the call site a
+conditional heap write on object-like arguments; assigning a new object to
+the parameter itself is not a mutation of the caller's object. Unknown calls
+may mutate or retain object-like arguments and method receivers and return
+unknown values. Effects through arbitrary expressions and objects retained
+by external code are not comprehensively modeled.
 
-Unsupported regions (classes, `with`) are skipped with a limitation, as are
-malformed files. Limits include 500 regions, 4,000 CFG nodes and 5,000
-definitions or references per region, 64 solver iterations, 64 summary rounds,
-50,000 total nodes, definitions or references, 100,000 reaching edges, 100,000
-interprocedural edges, 1,000 alias candidates, 10,000 calls, 250,000
-intermediate state entries per region and 12,000,000 counted work units.
-Incomplete or non-converged analyses are marked; non-converged regions emit no
-reaching edges, and when the work budget is exhausted before summaries finish
-the `interprocedural` object reports `failed` with empty edge lists. These are
-deterministic analysis limits, not a process-wide memory or time guarantee. The
-programmatic `analyzeDataFlow(program, { rootDir, limits })` helper accepts
-lower limits. No project code is run and no automatic edits are offered.
+Targets are limited to included function implementations, direct function
+bindings, constant aliases, namespace imports and immutable destructuring of
+namespace or supported direct object literals. A compatible type alone is
+insufficient; mutable aliases, callback parameters and general method dispatch
+are unresolved. Default initializers contribute dependencies within the
+callee; default evaluation is may-flow even for an explicitly supplied
+argument. Rest and spread map to every feasible position under unknown spread
+lengths.
+
+Report schema version 1 retains existing fields. Call IDs now include both
+start and end offsets (chained calls can share a start); treat them as opaque
+report-local IDs. Argument edges include `argumentLocation` and `fromCalls`
+for nested call results; literal arguments have no source reads. Return edges
+include `fromReturns` for literal and expression returns, `capturedInputs`
+for call-site captured reads affecting the result, and
+`returnArgumentIndices` for the callee summary's possible argument dependencies
+at this call site. Use the `call` ID to match arguments and returns. Parameter
+and function summary nodes are shared across call sites, so simply traversing
+all graph edges is not context-sensitive data-flow analysis. Neither static
+calls nor absent effects establish runtime dispatch or purity. Detected
+accessor accesses add a weak receiver wildcard mutation and mark the report
+incomplete: the hidden getter/setter call and its arbitrary external effects
+are not fully modeled. `this`, callbacks passed as values, tagged templates,
+proxies and general dynamic property behavior remain outside precise analysis.
+Exception paths and switch tests are conservative approximations. This is a
+bounded static inspection feature, not a whole-program soundness guarantee.
+
+Unsupported regions (classes, `with`) and malformed files are skipped with a
+limitation. Limits include 500 regions, 4,000 CFG nodes and 5,000 definitions or
+references per region, 64 solver iterations, 64 summary rounds, 50,000 total
+nodes, definitions or references, 100,000 reaching edges, 100,000
+interprocedural edges, 1,000 alias candidates, 10,000 calls, 250,000 intermediate
+state entries per region, 50,000 interned heap facts per region, an eight-key
+heap path depth (longer paths collapse to a wildcard), and 12,000,000 counted
+work units. Total construction
+limits include inactive potential definitions. Calls are reported from emitted
+CFG regions so edges cannot point to omitted call sites. Incomplete results set
+`stats.converged` to false; non-converged regions emit no reaching edges.
+`interprocedural.converged` and `summaryRounds` describe summary convergence;
+`truncated` marks an exhausted interprocedural edge budget. If the work budget
+is exhausted before interprocedural analysis finishes, `failed` and empty edge
+lists are returned. These are deterministic analysis limits, not a process-wide
+memory or time guarantee. The programmatic
+`analyzeDataFlow(program, { rootDir, limits })` helper accepts lower limits. No
+project code is run and no automatic edits are offered.
 
 ## Authorize fixes by rule
 
