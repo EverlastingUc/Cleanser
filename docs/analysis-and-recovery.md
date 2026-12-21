@@ -36,26 +36,50 @@ definitions, references, may-reaching-definition edges, syntactic alias
 candidates, property writes, static call candidates, unresolved relationships
 and limitations. Locations are project-relative. IDs refer to one report.
 
-The analysis models explicit intraprocedural writes and merges across branches
-and supported loops with a bounded fixed-point solver. It distinguishes
-compiler symbols, replays ordered events within statements, and excludes
-disconnected control-flow nodes from reaching edges. Alias entries are
-syntactic candidates, not proof of shared heap identity. Call targets are
-static candidates, not proof of runtime dispatch or purity. Unknown calls and
-captured or external references are reported separately. There is no
-interprocedural argument/return, precise heap, or closure propagation.
+The analysis models explicit writes and merges across branches and loops with
+a bounded fixed-point solver. Control flow covers try/catch/finally (any
+statement in a `try` may throw to its handler; `return`, `break` and `continue`
+run enclosing `finally` blocks), switch fallthrough, labeled `break` and
+`continue`, and conditional writes (`&&`, `||`, `??`, `?:`, logical assignment,
+optional chains and parameter or binding defaults). A conditional write adds a
+definition without killing earlier ones. It distinguishes compiler symbols,
+replays ordered events within statements, and excludes disconnected
+control-flow nodes from reaching edges.
 
-Unsupported regions (including try/catch/finally, switch, labeled transfers,
-classes and conditional expression writes) are skipped with a limitation.
-Malformed files are skipped. Limits include 500 regions, 4,000 CFG nodes and
-5,000 definitions or references per region, 64 solver iterations, 50,000
-total nodes, definitions or references, 100,000 reaching edges, 1,000 alias
-candidates, 10,000 calls, 250,000 intermediate state entries per region and
-2,000,000 counted work units. Incomplete or non-converged analyses are marked;
-non-converged regions emit no reaching edges. These are deterministic analysis
-limits, not a process-wide memory or time guarantee. The programmatic
-`analyzeDataFlow(program, { rootDir, limits })` helper accepts lower limits.
-No project code is run and no automatic edits are offered.
+Heap flow is a may-analysis. A property write `a.p = v` defines the path
+`a.p`; dynamic keys and deeper chains write `a.*`, which never kills a specific
+path. Reassigning `a` resets its paths; mutating `a` does not. Aliases
+(`b = a`, or an object-typed `c = a.field`) form flow-insensitive classes, and
+a write through one member is a conditional write through every member.
+`via: "heap"` marks flow that is not an exact-symbol match.
+
+The `interprocedural` object adds, for statically resolved calls included in
+the program, `argument-to-parameter` and `return-to-caller` edges, per-function
+summaries (`parametersReachingReturn`, `parametersMutated`,
+`parametersEscaping`, call-graph SCC and `recursive`), `capture` and `import`
+edges that link reads to writes in other functions or modules
+(flow-insensitive), and `unknown-call-effects` records. Summaries are computed
+by a monotone fixed point over recursion and mutual recursion. A callee that
+mutates a parameter makes the call site a conditional heap write on each
+object-like argument; an unresolved callee is assumed to mutate and retain
+every object-like argument and to return an unknown value. Rest parameters and
+spread arguments map conservatively. Alias entries remain syntactic
+candidates. Call targets are static candidates, not proof of runtime dispatch
+or purity; no purity claim is made. Methods, callbacks passed as values,
+`this`, getters/setters and tagged templates are not resolved.
+
+Unsupported regions (classes, `with`) are skipped with a limitation, as are
+malformed files. Limits include 500 regions, 4,000 CFG nodes and 5,000
+definitions or references per region, 64 solver iterations, 64 summary rounds,
+50,000 total nodes, definitions or references, 100,000 reaching edges, 100,000
+interprocedural edges, 1,000 alias candidates, 10,000 calls, 250,000
+intermediate state entries per region and 12,000,000 counted work units.
+Incomplete or non-converged analyses are marked; non-converged regions emit no
+reaching edges, and when the work budget is exhausted before summaries finish
+the `interprocedural` object reports `failed` with empty edge lists. These are
+deterministic analysis limits, not a process-wide memory or time guarantee. The
+programmatic `analyzeDataFlow(program, { rootDir, limits })` helper accepts
+lower limits. No project code is run and no automatic edits are offered.
 
 ## Authorize fixes by rule
 

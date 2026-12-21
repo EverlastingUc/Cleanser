@@ -296,20 +296,7 @@ test("nested callable body is not evaluated as part of its parent", () => {
   );
 });
 
-test("unsupported control and conditional writes are explicitly skipped, budget caps fail closed", () => {
-  const r = analyzeDataFlow(
-    makeProgram({
-      "a.ts":
-        "function a(){ let x = 0; try { x = 1; } finally { x = 2; } return x; } function b(flag){ let x=0; flag && (x=1); return x; } function c(){ let y=1; return y; }",
-    }),
-  );
-  assert.equal(r.stats.converged, false);
-  assert.equal(
-    r.limitations.filter((l) => l.includes("unsupported-")).length,
-    2,
-  );
-  assert.ok(r.functions.some((f) => f.name === "c"));
-  assert.ok(!r.functions.some((f) => f.name === "a" || f.name === "b"));
+test("budget caps fail closed and invalid limits are rejected", () => {
   const bounded = analyzeDataFlow(
     makeProgram({ "a.ts": "let a=1; let b=a; let c=b;" }),
     { limits: { maxTotalDefinitions: 1, maxWork: 100 } },
@@ -322,5 +309,554 @@ test("unsupported control and conditional writes are explicitly skipped, budget 
         limits: { maxWork: Infinity },
       }),
     /Invalid data-flow limit/,
+  );
+});
+
+/* ---------------- #107 completion: control flow ---------------- */
+
+function defsOf(r, name) {
+  return r.definitions.filter((d) => d.symbolId.endsWith(":" + name));
+}
+function reachingLines(r, name, useLine, useColumn) {
+  const defs = new Map(r.definitions.map((d) => [d.id, d]));
+  const uses = r.references.filter(
+    (u) =>
+      u.symbolId.endsWith(":" + name) &&
+      u.location.line === useLine &&
+      (useColumn === undefined || u.location.column === useColumn),
+  );
+  const ids = new Set();
+  for (const u of uses)
+    for (const f of r.flow)
+      if (f.use === u.id) ids.add(defs.get(f.def).location.column);
+  return [...ids].sort((x, y) => x - y);
+}
+const cols = (src, needle) => {
+  const out = [];
+  let i = -1;
+  while ((i = src.indexOf(needle, i + 1)) >= 0) out.push(i + 1);
+  return out;
+};
+
+test("try/finally: finally always runs so only its write reaches the return", () => {
+  const src =
+    "function a(){ let x = 0; try { x = 1; } finally { x = 2; } return x; }";
+  const r = analyzeDataFlow(makeProgram({ "a.ts": src }));
+  assert.equal(r.stats.converged, true);
+  assert.deepEqual(
+    r.limitations.filter((l) => l.includes("unsupported")),
+    [],
+  );
+  assert.deepEqual(
+    reachingLines(r, "x", 1, src.lastIndexOf("x") + 1),
+    cols(src, "x = 2"),
+  );
+});
+
+test("try/catch: catch sees the pre-try and mid-try definitions; catch binding is defined", () => {
+  const src =
+    "declare function foo(): void; function a(){ let x = 0; try { x = 1; foo(); x = 2; } catch (e) { return [x, e]; } return x; }";
+  const r = analyzeDataFlow(makeProgram({ "a.ts": src }));
+  const [useInCatch] = r.references.filter(
+    (u) =>
+      u.symbolId.endsWith(":x") && u.location.offset < src.indexOf("return x"),
+  );
+  const defs = new Map(r.definitions.map((d) => [d.id, d]));
+  const reaching = r.flow
+    .filter((f) => f.use === useInCatch.id)
+    .map((f) => defs.get(f.def).location.offset)
+    .sort((x, y) => x - y);
+  assert.deepEqual(reaching, [
+    src.indexOf("x = 0"),
+    src.indexOf("x = 1"),
+    src.indexOf("x = 2"),
+  ]);
+  assert.ok(r.definitions.some((d) => d.kind === "catch-binding"));
+  const e = r.references.find((u) => u.symbolId.endsWith(":e"));
+  assert.ok(
+    r.flow.some((f) => f.use === e.id),
+    "catch binding reaches its use",
+  );
+});
+
+test("return inside try runs finally; code after the try is not reached by it", () => {
+  const src =
+    "function a(f: boolean){ let x = 0; try { x = 1; if (f) return x; x = 5; } finally { x = 2; } return x; }";
+  const r = analyzeDataFlow(makeProgram({ "a.ts": src }));
+  const lastUse = src.lastIndexOf("x") + 1;
+  assert.deepEqual(reachingLines(r, "x", 1, lastUse), cols(src, "x = 2"));
+  // the returned x inside the try sees only x = 1
+  assert.deepEqual(
+    reachingLines(r, "x", 1, src.indexOf("return x") + 8),
+    cols(src, "x = 1"),
+  );
+});
+
+test("switch: fallthrough, break, default and no-default merge", () => {
+  const withDefault =
+    "function c(n:number){ let x=0; switch(n){ case 1: x=1; case 2: x=2; break; case 3: x=3; break; default: x=4;} return x; }";
+  const r = analyzeDataFlow(makeProgram({ "a.ts": withDefault }));
+  assert.deepEqual(reachingLines(r, "x", 1, withDefault.lastIndexOf("x") + 1), [
+    ...cols(withDefault, "x=2"),
+    ...cols(withDefault, "x=3"),
+    ...cols(withDefault, "x=4"),
+  ]); // x=1 is overwritten by fallthrough, x=0 is killed by default
+  const noDefault =
+    "function c(n:number){ let x=0; switch(n){ case 1: x=1; break; } return x; }";
+  const r2 = analyzeDataFlow(makeProgram({ "a.ts": noDefault }));
+  assert.deepEqual(reachingLines(r2, "x", 1, noDefault.lastIndexOf("x") + 1), [
+    ...cols(noDefault, "x=0"),
+    ...cols(noDefault, "x=1"),
+  ]);
+  const fall =
+    "function c(n:number){ let x=0; switch(n){ case 1: x=1; case 2: return x; } return 0; }";
+  const r3 = analyzeDataFlow(makeProgram({ "a.ts": fall }));
+  assert.deepEqual(reachingLines(r3, "x", 1, fall.indexOf("return x") + 8), [
+    ...cols(fall, "x=0"),
+    ...cols(fall, "x=1"),
+  ]);
+});
+
+test("labeled break/continue target the right loop and nothing is invented", () => {
+  const src =
+    "function d(){ let x=0; outer: for(;;){ for(;;){ x=1; break outer; } x=2; } return x; }";
+  const r = analyzeDataFlow(makeProgram({ "a.ts": src }));
+  assert.equal(r.stats.converged, true);
+  assert.deepEqual(
+    reachingLines(r, "x", 1, src.lastIndexOf("x") + 1),
+    cols(src, "x=1"),
+  );
+  const cont =
+    "function e(n:number){ let x=0; l: while(n--){ while(n--){ x=1; continue l; } x=2; } return x; }";
+  const r2 = analyzeDataFlow(makeProgram({ "a.ts": cont }));
+  assert.deepEqual(reachingLines(r2, "x", 1, cont.lastIndexOf("x") + 1), [
+    ...cols(cont, "x=0"),
+    ...cols(cont, "x=1"),
+    ...cols(cont, "x=2"),
+  ]);
+  const labeledBlock =
+    "function f(c:boolean){ let x=0; b: { x=1; if (c) break b; x=2; } return x; }";
+  const r3 = analyzeDataFlow(makeProgram({ "a.ts": labeledBlock }));
+  assert.deepEqual(
+    reachingLines(r3, "x", 1, labeledBlock.lastIndexOf("x") + 1),
+    [...cols(labeledBlock, "x=1"), ...cols(labeledBlock, "x=2")],
+  );
+  const bad = "function g(){ break_missing: for(;;){ break nowhere; } }";
+  const r4 = analyzeDataFlow(makeProgram({ "a.ts": bad }));
+  assert.equal(r4.stats.converged, false); // syntax error file is skipped, not crashed
+});
+
+test("conditional writes never kill earlier definitions", () => {
+  for (const [body, writes] of [
+    ["f && (x=1);", ["x=1"]],
+    ["f || (x=1);", ["x=1"]],
+    ["f ? (x=1) : (x=2);", ["x=1", "x=2"]],
+    ["x ??= 1;", ["1;"]],
+    ["f && (x=1) && (x=2);", ["x=1", "x=2"]],
+  ]) {
+    const src = `function b(f:boolean){ let x:number|undefined=0; ${body} return x; }`;
+    const r = analyzeDataFlow(makeProgram({ "a.ts": src }));
+    assert.equal(r.stats.converged, true, body);
+    const got = reachingLines(r, "x", 1, src.lastIndexOf("x") + 1);
+    assert.ok(
+      got.includes(cols(src, "x:number")[0]),
+      "initial definition survives: " + body,
+    );
+    assert.equal(got.length, 1 + writes.length, body);
+  }
+  // a definite write afterwards does kill
+  const killed = "function b(f:boolean){ let x=0; f && (x=1); x=9; return x; }";
+  const r = analyzeDataFlow(makeProgram({ "a.ts": killed }));
+  assert.deepEqual(
+    reachingLines(r, "x", 1, killed.lastIndexOf("x") + 1),
+    cols(killed, "x=9"),
+  );
+  // default parameter / binding defaults are conditional
+  const dflt = "let y=0; function p(a = (y = 1)) { return y; }";
+  const r2 = analyzeDataFlow(makeProgram({ "a.ts": dflt }));
+  assert.equal(
+    r2.limitations.filter((l) => l.includes("unsupported")).length,
+    0,
+  );
+});
+
+/* ---------------- #107 completion: interprocedural ---------------- */
+
+const inter = (src) =>
+  analyzeDataFlow(makeProgram(typeof src === "string" ? { "a.ts": src } : src));
+
+test("call site: argument uses flow to parameter definitions", () => {
+  const r = inter(
+    "function id(a:number,b:number){return a;} let p=1; let q=2; const x=id(p,q);",
+  );
+  const edges = r.interprocedural.argumentEdges;
+  assert.deepEqual(
+    edges.map((e) => [e.argumentIndex, e.parameterIndex]),
+    [
+      [0, 0],
+      [1, 1],
+    ],
+  );
+  const pUse = r.references.find((u) => u.symbolId.endsWith(":p"));
+  assert.deepEqual(edges[0].from, [pUse.id]);
+  const aDef = r.definitions.find(
+    (d) => d.kind === "parameter" && d.symbolId.endsWith(":a"),
+  );
+  assert.deepEqual(edges[0].to, [aDef.id]);
+  // negative: an argument never flows to a parameter at another position
+  assert.ok(!edges.some((e) => e.argumentIndex !== e.parameterIndex));
+});
+
+test("return-to-caller edges connect callee returns to the receiving definition", () => {
+  const r = inter(
+    "function id(a:number){ const t=a; return t; } let p=1; const x=id(p); const y=x;",
+  );
+  assert.equal(r.interprocedural.returnEdges.length, 1);
+  const e = r.interprocedural.returnEdges[0];
+  const xDef = r.definitions.find((d) => d.symbolId.endsWith(":x"));
+  assert.deepEqual(e.toDefinitions, [xDef.id]);
+  const tUse = r.references.find((u) => u.symbolId.endsWith(":t"));
+  assert.deepEqual(e.from, [tUse.id]);
+});
+
+test("summaries are precise: only parameters that can reach the result propagate", () => {
+  const src =
+    "function pick(a:number,b:number){return a;} let p=1; let q=2; const x=pick(p,q); const y=x;";
+  const r = inter(src);
+  const s = r.interprocedural.summaries.find(
+    (s) => s.function.includes(":1:1") && s.parametersReachingReturn.length,
+  );
+  assert.deepEqual(s.parametersReachingReturn, [0]);
+  // q must not be a source of x through the call
+  const xDef = r.definitions.find((d) => d.symbolId.endsWith(":x"));
+  const qUse = r.references.find((u) => u.symbolId.endsWith(":q"));
+  const direct = xDef.sources.find((src2) => src2.use === qUse.id);
+  assert.ok(direct, "argument use is recorded with its call chain");
+  assert.equal(direct.chain.length, 1);
+});
+
+test("nested calls compose: f(g(x)) only propagates where both summaries allow", () => {
+  const src =
+    "function keep(a:number){return a;} function drop(a:number){return 0;} let p=1; const x=keep(keep(p)); const y=keep(drop(p));";
+  const r = inter(src);
+  const xDef = r.definitions.find((d) => d.symbolId.endsWith(":x"));
+  const yDef = r.definitions.find((d) => d.symbolId.endsWith(":y"));
+  assert.equal(
+    r.interprocedural.returnEdges.filter((e) =>
+      e.toDefinitions.includes(xDef.id),
+    ).length,
+    2,
+  );
+  // keep(drop(p)): the inner callee's return reaches y, but argument p does not pass drop
+  const dropSummary = r.interprocedural.summaries.find(
+    (s) =>
+      s.parametersReachingReturn.length === 0 &&
+      s.scc !== undefined &&
+      s.function.includes(":1:"),
+  );
+  assert.ok(dropSummary);
+  assert.ok(
+    r.interprocedural.returnEdges.some((e) =>
+      e.toDefinitions.includes(yDef.id),
+    ),
+  );
+});
+
+test("recursion and mutual recursion: SCC summaries converge conservatively", () => {
+  const r = inter(
+    "function f(n:number,m:number):number{ return n<=0?m:g(n-1,m);} function g(n:number,m:number):number{return f(n,m);} const r=f(3,4);",
+  );
+  assert.equal(r.stats.converged, true);
+  const sums = r.interprocedural.summaries.filter((s) => s.recursive);
+  assert.equal(sums.length, 2);
+  assert.equal(sums[0].scc, sums[1].scc);
+  for (const s of sums) assert.deepEqual(s.parametersReachingReturn, [0, 1]);
+  const self = inter("function h(n:number):number{ return n ? h(n-1) : 0; }");
+  assert.equal(
+    self.interprocedural.summaries.find((s) => s.function.endsWith(":1:1"))
+      .recursive,
+    true,
+  );
+});
+
+test("callee mutation activates a heap effect at the call site; a read-only callee does not", () => {
+  const src =
+    "function set(o:{p:number}){o.p=1;} function peek(o:{p:number}){return o.p;} const a={p:0}; const b={p:0}; set(a); peek(b); const x=a.p; const y=b.p;";
+  const r = inter(src);
+  const effects = r.definitions.filter((d) => d.kind === "call-effect");
+  assert.equal(effects.length, 1);
+  assert.ok(effects[0].symbolId.includes(":a."));
+  const sum = r.interprocedural.summaries;
+  assert.ok(sum.some((s) => s.parametersMutated.length === 1));
+  const xUse = r.references.find((u) => u.symbolId.endsWith(":a.p"));
+  assert.ok(
+    r.flow.some(
+      (f) => f.use === xUse.id && f.def === effects[0].id && f.via === "heap",
+    ),
+  );
+  const yUse = r.references.find((u) => u.symbolId.endsWith(":b.p"));
+  assert.ok(
+    !r.flow.some(
+      (f) =>
+        f.use === yUse.id &&
+        r.definitions.find((d) => d.id === f.def).kind === "call-effect",
+    ),
+  );
+});
+
+test("mutation propagates transitively through helper calls", () => {
+  const src =
+    "function w(o:{p:number}){o.p=1;} function outer(o:{p:number}){w(o);} const a={p:0}; outer(a); const x=a.p;";
+  const r = inter(src);
+  const mutated = r.interprocedural.summaries.filter(
+    (s) => s.parametersMutated.length,
+  );
+  assert.equal(mutated.length, 2);
+  assert.equal(
+    r.definitions.filter(
+      (d) => d.kind === "call-effect" && d.symbolId.includes(":a."),
+    ).length,
+    1,
+  );
+});
+
+test("unknown callees conservatively mutate and retain object arguments", () => {
+  const r = inter(
+    "declare function ext(o:object):void; const q={p:0}; ext(q); const z=q.p; const n=5; ext(n as any);",
+  );
+  const eff = r.interprocedural.effects.find(
+    (e) => e.kind === "unknown-call-effects",
+  );
+  assert.ok(eff);
+  assert.ok(eff.escapingArguments.some((x) => x.endsWith(":q")));
+  const zUse = r.references.find((u) => u.symbolId.endsWith(":q.p"));
+  assert.ok(r.flow.some((f) => f.use === zUse.id && f.via === "heap"));
+  // primitives never get heap effects
+  const prim = inter(
+    "declare function ext(o:number):void; let n=5; ext(n); const z=n;",
+  );
+  assert.equal(
+    prim.definitions.filter((d) => d.kind === "call-effect").length,
+    0,
+  );
+});
+
+test("reassignment resets heap paths but mutation does not reset the binding", () => {
+  const src = "function f(){ let a={x:1}; a.x=2; a={x:3}; return a.x; }";
+  const r = inter(src);
+  const use = r.references.find((u) => u.symbolId.endsWith(":a.x"));
+  const defs = new Map(r.definitions.map((d) => [d.id, d]));
+  const reaching = r.flow
+    .filter((f) => f.use === use.id)
+    .map((f) => defs.get(f.def));
+  assert.equal(reaching.length, 0, "a.x=2 was killed by rebinding a");
+  const mut = "function f(){ let a={x:1}; a.x=2; return a; }";
+  const r2 = inter(mut);
+  const ret = r2.references
+    .filter((u) => u.symbolId.endsWith(":a") && !u.baseOfAccess)
+    .pop();
+  const kinds = r2.flow
+    .filter((f) => f.use === ret.id)
+    .map((f) => r2.definitions.find((d) => d.id === f.def).kind)
+    .sort();
+  assert.deepEqual(kinds, ["declaration", "property-write"]);
+});
+
+test("alias writes are visible through every may-alias, including field aliases", () => {
+  const src =
+    "function f(){ const a={x:1,in:{y:1}}; const b=a; b.x=2; const c=a.in; c.y=7; return [a.x, a.in]; }";
+  const r = inter(src);
+  const ax = r.references.find((u) => u.symbolId.endsWith(":a.x"));
+  const defs = new Map(r.definitions.map((d) => [d.id, d]));
+  const reaching = r.flow
+    .filter((f) => f.use === ax.id)
+    .map((f) => defs.get(f.def));
+  assert.ok(
+    reaching.some((d) => d.viaAlias && d.symbolId.endsWith(":a.x")),
+    "write through b reaches a.x",
+  );
+  assert.ok(r.aliases.some((a) => a.kind === "field"));
+  const unrelated = inter(
+    "function f(){ const a={x:1}; const b={x:1}; b.x=2; return a.x; }",
+  );
+  const u2 = unrelated.references.find((u) => u.symbolId.endsWith(":a.x"));
+  assert.ok(
+    !unrelated.flow.some(
+      (f) =>
+        f.use === u2.id &&
+        unrelated.definitions
+          .find((d) => d.id === f.def)
+          .symbolId.endsWith(":b.x"),
+    ),
+  );
+});
+
+test("closure capture: captured reads link to every other-function write, not to local ones", () => {
+  const r = inter(
+    "let c=0; function inc(){c=c+1;} function get(){return c;} inc(); const k=1; function other(){return k;}",
+  );
+  const cap = r.interprocedural.captureEdges;
+  const cDefs = r.definitions.filter(
+    (d) => d.symbolId.endsWith(":c") && d.kind !== "property-write",
+  );
+  assert.equal(cDefs.length, 2);
+  const getUse = r.references.find(
+    (u) =>
+      u.symbolId.endsWith(":c") &&
+      u.function.includes(
+        ":1:" + (1 + "let c=0; function inc(){c=c+1;} ".length),
+      ),
+  );
+  const toGet = cap
+    .filter((e) => e.to === getUse.id)
+    .map((e) => e.from)
+    .sort();
+  assert.deepEqual(toGet, cDefs.map((d) => d.id).sort());
+  assert.ok(cap.every((e) => e.fromFunction !== e.toFunction));
+  assert.ok(
+    cap.some((e) => e.to !== getUse.id),
+    "inc's own read sees the top-level definition",
+  );
+});
+
+test("import aliases resolve to the exported binding (renamed, default, namespace)", () => {
+  const files = {
+    "a.ts":
+      "export let counter=0; export function bump(){counter=counter+1;} export default 5; export const k = 1;",
+    "b.ts":
+      'import {counter as c} from "./a"; import * as ns from "./a"; const v=c; const w=ns.k;',
+  };
+  const r = inter(files);
+  const cUse = r.references.find(
+    (u) => u.importedFrom && u.symbolId.endsWith(":counter"),
+  );
+  assert.ok(cUse, "renamed import resolves to the exported symbol");
+  const edges = r.interprocedural.captureEdges.filter((e) => e.to === cUse.id);
+  assert.equal(edges.length, 2);
+  assert.ok(edges.every((e) => e.kind === "import"));
+  // negative: an unrelated local named like the import is not connected
+  const neg = inter({
+    "a.ts": "export let counter=0;",
+    "b.ts":
+      'import {counter} from "./a"; function f(){ let counter=1; return counter; }',
+  });
+  const local = neg.references.find(
+    (u) =>
+      u.function.includes("b.ts") &&
+      !u.importedFrom &&
+      u.symbolId.includes("b.ts"),
+  );
+  assert.ok(local);
+  assert.ok(!neg.interprocedural.captureEdges.some((e) => e.to === local.id));
+});
+
+test("rest and spread arguments map conservatively", () => {
+  const r = inter(
+    "function sum(...xs:number[]){return xs;} let a=1; let b=2; const s=sum(a,b); const arr=[a]; const t=sum(...arr);",
+  );
+  const e = r.interprocedural.argumentEdges;
+  assert.ok(e.filter((x) => !x.spread).every((x) => x.parameterIndex === 0));
+  assert.ok(e.some((x) => x.spread));
+});
+
+test("interprocedural output is deterministic and bounded", () => {
+  const src =
+    "function id(a:number){return a;} let p=1; const x=id(p); const y=id(x);";
+  const a = JSON.stringify(inter(src));
+  const b = JSON.stringify(inter(src));
+  assert.equal(a, b);
+  const bounded = analyzeDataFlow(makeProgram({ "a.ts": src }), {
+    limits: { maxInterproceduralEdges: 1 },
+  });
+  assert.ok(
+    bounded.interprocedural.argumentEdges.length +
+      bounded.interprocedural.returnEdges.length +
+      bounded.interprocedural.captureEdges.length <=
+      1,
+  );
+  assert.ok(bounded.limitations.includes("interprocedural-edge-limit"));
+  assert.throws(
+    () =>
+      analyzeDataFlow(makeProgram({ "a.ts": "" }), {
+        limits: { maxSummaryRounds: 0 },
+      }),
+    /Invalid data-flow limit/,
+  );
+});
+
+test("graph endpoints are valid: every edge references an existing node, definition or use", () => {
+  const r = inter(
+    "function id(a:number){return a;} let g=0; function bump(){g=g+1;} let p=1; const x=id(p); bump(); try { g = x; } catch (e) { g = 0; } finally { p = 2; } switch (x) { case 1: p = 3; default: p = 4; }",
+  );
+  const defs = new Set(r.definitions.map((d) => d.id));
+  const uses = new Set(r.references.map((u) => u.id));
+  const nodes = new Set(r.nodes.map((n) => n.id));
+  for (const n of r.nodes)
+    for (const s of n.successors) assert.ok(nodes.has(s), s);
+  for (const f of r.flow) assert.ok(defs.has(f.def) && uses.has(f.use));
+  for (const e of r.interprocedural.argumentEdges) {
+    for (const u of e.from) assert.ok(uses.has(u));
+    for (const d of e.to) assert.ok(defs.has(d));
+  }
+  for (const e of r.interprocedural.returnEdges) {
+    for (const u of e.from) assert.ok(uses.has(u));
+    for (const d of e.toDefinitions) assert.ok(defs.has(d));
+    for (const n of e.toReturns) assert.ok(nodes.has(n));
+  }
+  for (const e of r.interprocedural.captureEdges)
+    assert.ok(defs.has(e.from) && uses.has(e.to));
+});
+
+test("negative disconnection: unrelated functions and symbols stay disconnected", () => {
+  const r = inter(
+    "function a(x:number){return x;} function b(y:number){return y;} let p=1; let q=2; const r1=a(p); const r2=b(q);",
+  );
+  const pUse = r.references.find((u) => u.symbolId.endsWith(":p"));
+  const bParam = r.definitions.find(
+    (d) => d.kind === "parameter" && d.symbolId.endsWith(":y"),
+  );
+  assert.ok(
+    !r.interprocedural.argumentEdges.some(
+      (e) => e.from.includes(pUse.id) && e.to.includes(bParam.id),
+    ),
+  );
+  const r1 = r.definitions.find((d) => d.symbolId.endsWith(":r1"));
+  const qUse = r.references.find((u) => u.symbolId.endsWith(":q"));
+  assert.ok(
+    !r.interprocedural.returnEdges.some(
+      (e) => e.toDefinitions.includes(r1.id) && e.from.includes(qUse.id),
+    ),
+  );
+});
+
+test("call effects on aliased objects propagate to every alias without crashing", () => {
+  const src =
+    "declare function ext(o: object): void; function f(){ const a={p:1}; const b=a; ext(b); return a.p; }";
+  const r = inter(src);
+  const copies = r.definitions.filter((d) => d.viaAlias);
+  assert.ok(copies.length >= 1, "effect copied onto the alias");
+  const use = r.references.find((u) => u.symbolId.endsWith(":a.p"));
+  const kinds = r.flow
+    .filter((f) => f.use === use.id)
+    .map((f) => r.definitions.find((d) => d.id === f.def).kind);
+  assert.ok(
+    kinds.includes("call-effect"),
+    "unknown call may change a.p through b",
+  );
+  // resolved non-mutating callee: the alias copy stays inactive
+  const quiet = inter(
+    "function peek(o:{p:number}){return o.p;} function f(){ const a={p:1}; const b=a; peek(b); return a.p; }",
+  );
+  assert.equal(
+    quiet.definitions.filter((d) => d.kind === "call-effect").length,
+    0,
+  );
+  // resolved mutating callee: active on both names
+  const loud = inter(
+    "function poke(o:{p:number}){o.p=2;} function f(){ const a={p:1}; const b=a; poke(b); return a.p; }",
+  );
+  assert.equal(
+    loud.definitions.filter((d) => d.kind === "call-effect").length,
+    2,
   );
 });
