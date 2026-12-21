@@ -324,7 +324,7 @@ test("resolves built-in analysis presets before applying per-rule overrides", as
     async (root) => {
       await assert.rejects(
         loadConfig(root),
-        /must be "recommended", "strict", or "security"/,
+        /must be "recommended", "beginner", "strict", or "security"/,
       );
     },
   );

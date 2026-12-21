@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+import { ruleExamples } from "./rule-explanation.js";
+import {
+  readBaseline,
+  createBaseline,
+  baselineFilter,
+} from "./diagnostic-baseline.js";
 import { replayRun, verifyHistory } from "./run-recovery.js";
 import {
   inspectTransaction,
@@ -583,7 +589,26 @@ Run "cleanser <command> --help" for command details.
 }
 
 function parseArguments(args) {
+  // Normalize documented aliases before validating options.
+  args = args.map((arg) => (arg === "--changed-only" ? "--changed" : arg));
+  if (args[0] === "clean" && args.includes("--dry-run")) {
+    args = ["preview", ...args.slice(1).filter((arg) => arg !== "--dry-run")];
+  }
   const [inputCommand = "help", ...options] = args;
+  if (inputCommand === "baseline") {
+    if (
+      options.length &&
+      !(options.length === 1 && ["--help", "-h"].includes(options[0]))
+    )
+      throw new Error("Expected cleanser baseline");
+    return { command: "baseline", help: options.length > 0 };
+  }
+  if (
+    inputCommand === "hook" &&
+    options[0] === "install" &&
+    options.length === 1
+  )
+    return { command: "hooks", hookAction: "install", hookName: "pre-commit" };
   if (["packs", "adapter"].includes(inputCommand)) {
     if (options.length === 1 && ["-h", "--help"].includes(options[0]))
       return { command: inputCommand, help: true };
@@ -1482,6 +1507,13 @@ async function run() {
       );
     return;
   }
+  if (command === "baseline") {
+    const config = await loadConfig();
+    const findings = await analyzeProject({ config });
+    const count = await createBaseline(process.cwd(), findings);
+    console.log(`Recorded ${count} findings in .cleanser-baseline.json.`);
+    return;
+  }
   if (command === "init") {
     await init();
     return;
@@ -1866,6 +1898,11 @@ async function run() {
     console.log(
       `${rule.id} (${severity})\n${rule.description}\n${rule.id === "near-duplicate-code" ? "Disabled by default. Enable with cleanser.analysis.rules.near-duplicate-code: info. Similarity is a heuristic, not proof of equivalent behavior." : "Review the reported location before changing code."}\nConfigure severity under cleanser.analysis.rules.`,
     );
+    const examples = ruleExamples(rule.id);
+    if (examples)
+      console.log(
+        `Example to review:\n${examples[0]}\nSuggested approach:\n${examples[1]}`,
+      );
     return;
   }
   if (command === "graph") {
@@ -2195,6 +2232,8 @@ async function run() {
     const changedFiles = parsed.changedOnly
       ? await listChangedFiles({ root: process.cwd() })
       : undefined;
+    const baseline = await readBaseline(process.cwd());
+    const includeFinding = baselineFilter(baseline);
     if (parsed.format === "ndjson") {
       const { streamAnalysis } = await import("./analysis-stream.js");
       try {
@@ -2202,6 +2241,7 @@ async function run() {
           config,
           changedFiles,
           plugin: parsed.plugin,
+          includeFinding,
         });
         console.error(JSON.stringify({ type: "summary", ...summary }));
         if (summary.warning || summary.error) process.exitCode = 1;
@@ -2239,21 +2279,34 @@ async function run() {
               (a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0),
       );
     }
+    const newFindings = allFindings.filter(includeFinding);
     const findings =
       command === "security"
-        ? allFindings.filter((finding) => SECURITY_RULE.test(finding.ruleId))
-        : allFindings;
+        ? newFindings.filter((finding) => SECURITY_RULE.test(finding.ruleId))
+        : newFindings;
     const format = parsed.json
       ? "json"
       : (parsed.format ??
         (command === "report" || command === "security" ? "markdown" : "text"));
     if (format === "text") {
       for (const finding of findings) {
+        const severity = colorize(
+          finding.severity,
+          finding.severity === "error"
+            ? "31"
+            : finding.severity === "warning"
+              ? "33"
+              : "36",
+        );
         console.log(
-          `${finding.filePath}:${finding.line}:${finding.column} ${finding.severity} ${finding.ruleId} ${finding.message}`,
+          `${finding.filePath}:${finding.line}:${finding.column} ${severity} ${finding.ruleId} ${finding.message}`,
         );
       }
-      console.log(`\nFound ${findings.length} finding(s).`);
+      const counts = { error: 0, warning: 0, info: 0 };
+      for (const finding of findings) counts[finding.severity]++;
+      console.log(
+        `\nFound ${findings.length} finding(s). ${counts.error} errors, ${counts.warning} warnings, ${counts.info} info.`,
+      );
     } else {
       console.log(
         renderFindings(

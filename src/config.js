@@ -214,9 +214,13 @@ export function validateConfig(config) {
   if (typeof config.enabled !== "boolean") {
     throw new Error('"cleanser.enabled" must be true or false.');
   }
-  if (!["recommended", "strict", "security"].includes(config.analysis.preset)) {
+  if (
+    !["recommended", "beginner", "strict", "security"].includes(
+      config.analysis.preset,
+    )
+  ) {
     throw new Error(
-      '"cleanser.analysis.preset" must be "recommended", "strict", or "security".',
+      '"cleanser.analysis.preset" must be "recommended", "beginner", "strict", or "security".',
     );
   }
   const threshold = config.analysis.duplicate_min_statements;
@@ -424,7 +428,11 @@ export function validateConfig(config) {
 function presetRules(preset) {
   const rules = {};
   const registry = listRules();
-  if (preset === "strict") {
+  if (preset === "beginner") {
+    for (const rule of registry) {
+      if (rule.severity === "info") rules[rule.id] = "off";
+    }
+  } else if (preset === "strict") {
     for (const rule of registry) {
       if (rule.severity === "info") rules[rule.id] = "warning";
     }

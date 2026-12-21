@@ -1,3 +1,4 @@
+import { readIgnorePatterns, isIgnored } from "./ignore.js";
 import { cleanupExtensions, inspectLanguage } from "./polyglot.js";
 import { compareXmlContent, inspectData } from "./data-analysis.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -879,6 +880,7 @@ export function isIncludedPath(relativePath, config) {
 }
 
 export async function collectProjectFiles(root, config, { signal } = {}) {
+  const ignorePatterns = await readIgnorePatterns(root);
   const found = [];
   const pending = [root];
 
@@ -912,7 +914,11 @@ export async function collectProjectFiles(root, config, { signal } = {}) {
       const absolute = path.join(current, entry.name);
       const relative = path.relative(root, absolute).split(path.sep).join("/");
 
-      if (entry.isSymbolicLink()) continue;
+      if (
+        entry.isSymbolicLink() ||
+        isIgnored(relative, ignorePatterns, matchesPattern)
+      )
+        continue;
 
       if (entry.isDirectory()) {
         if (!isExcludedDirectory(relative, config)) pending.push(absolute);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import ts from "typescript";
 
 // Only syntax consumers share these trees. TypeScript's binder mutates trees,
@@ -5,11 +6,12 @@ import ts from "typescript";
 const entries = new Map();
 let bytes = 0;
 export function parseSyntax(filePath, source, kind) {
+  const digest = createHash("sha256").update(source).digest("hex");
   const key = JSON.stringify([filePath, kind]);
   const previous = entries.get(key);
   if (previous) {
     entries.delete(key);
-    if (previous.tree.text === source) {
+    if (previous.digest === digest && previous.tree.text === source) {
       entries.set(key, previous);
       return previous.tree;
     }
@@ -29,7 +31,7 @@ export function parseSyntax(filePath, source, kind) {
       bytes -= entries.get(oldest).bytes;
       entries.delete(oldest);
     }
-    entries.set(key, { tree, bytes: size });
+    entries.set(key, { tree, digest, bytes: size });
     bytes += size;
   }
   return tree;

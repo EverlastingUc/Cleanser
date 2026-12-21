@@ -1,3 +1,5 @@
+import { isProviderToken } from "./secret-patterns.js";
+import { ignoredLines } from "./ignore.js";
 import { allowsRuleFix } from "./approval-policy.js";
 import { parseSyntax } from "./ast-cache.js";
 import { inspectData } from "./data-analysis.js";
@@ -4446,6 +4448,7 @@ function analyzeTree(
       ts.isNoSubstitutionTemplateLiteral(node)
     ) {
       const value = node.text;
+      if (isProviderToken(value)) push("hardcoded-api-key", node);
       if (containsPrivateKey(value)) {
         push("private-key", node);
       }
@@ -5667,12 +5670,22 @@ export async function analyzeProject({
       if (!unique.has(key)) unique.set(key, effectiveFinding);
     }
 
-    const ordered = [...unique.values()].sort(
-      (left, right) =>
-        compareText(left.filePath, right.filePath) ||
-        left.start - right.start ||
-        compareText(left.ruleId, right.ruleId),
+    const source = sourceByPath.get(
+      path.normalize(path.resolve(absoluteRoot, relative)),
     );
+    const suppressed =
+      source === undefined ? new Map() : ignoredLines(source, ts, relative);
+    const ordered = [...unique.values()]
+      .filter((finding) => {
+        const rules = suppressed.get(finding.line);
+        return !rules?.has("*") && !rules?.has(finding.ruleId);
+      })
+      .sort(
+        (left, right) =>
+          compareText(left.filePath, right.filePath) ||
+          left.start - right.start ||
+          compareText(left.ruleId, right.ruleId),
+      );
 
     for (const item of ordered) {
       if (onFinding) await onFinding(item);

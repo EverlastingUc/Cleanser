@@ -8,6 +8,7 @@ export async function streamAnalysis({
   changedFiles,
   plugin,
   output = process.stdout,
+  includeFinding = () => true,
 }) {
   const summary = { total: 0, info: 0, warning: 0, error: 0 };
   let failure;
@@ -16,6 +17,7 @@ export async function streamAnalysis({
   }
   output.on("error", onError);
   async function onFinding(item) {
+    if (!includeFinding(item)) return;
     if (failure) throw failure;
     if (output.destroyed || output.writableEnded)
       throw new Error("Analysis output closed.");

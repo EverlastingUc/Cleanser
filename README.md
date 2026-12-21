@@ -93,3 +93,5 @@ A clean formatting result or analysis score is **not** a guarantee that code is 
 ## License
 
 [MIT](LICENSE) © 2026 Everlasting
+
+See [Adoption and CI](docs/adoption.md) for ignore files, baselines, presets and command aliases.
