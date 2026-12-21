@@ -98,11 +98,10 @@ export function renderControlFlowGraphs(report) {
         const from = idByNode.get(edge.from);
         const to = idByNode.get(edge.to);
         if (!from || !to) continue;
-        lines.push(
-          edge.kind === "next"
-            ? `  ${from} --> ${to}`
-            : `  ${from} -->|${edge.kind.replaceAll("|", " ")}| ${to}`,
-        );
+        const arrow = edge.approximate ? "-.->" : "-->";
+        const label =
+          edge.kind === "next" ? "" : `|${edge.kind.replaceAll("|", " ")}|`;
+        lines.push(`  ${from} ${arrow}${label} ${to}`);
       }
     }
   }

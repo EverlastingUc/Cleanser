@@ -1,300 +1,429 @@
 import ts from "typescript";
 
+const LIMITS = Object.freeze({
+  maxNodes: 4000,
+  maxEdges: 12000,
+  maxDepth: 128,
+  maxWork: 50000,
+});
+
+class GraphLimit extends Error {}
+
 function compareText(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function buildControlFlowGraph(functionNode, sourceFile) {
+// This graph models statements within a single function. A transfer target
+// remembers the protected region that owns it. Only the intervening finally
+// blocks run when control transfers to that target.
+export function buildControlFlowGraph(functionNode, sourceFile, options = {}) {
   if (!ts.isFunctionLike(functionNode) || !functionNode.body) return undefined;
+  const limits = { ...LIMITS, ...options };
+  for (const [key, value] of Object.entries(limits)) {
+    const minimum = key === "maxNodes" ? 2 : 1;
+    if (
+      !Object.hasOwn(LIMITS, key) ||
+      !Number.isSafeInteger(value) ||
+      value < minimum ||
+      value > LIMITS[key]
+    )
+      throw new RangeError("Invalid control-flow limit: " + key);
+  }
+
+  const start = functionNode.getStart(sourceFile);
+  const end = functionNode.getEnd();
+  const entry = {
+    id: "entry",
+    kind: "entry",
+    label: "entry",
+    start,
+    end: start,
+    reachable: true,
+  };
+  const exit = {
+    id: "exit",
+    kind: "exit",
+    label: "exit",
+    start: end,
+    end,
+    reachable: false,
+  };
   const nodes = [];
   const edges = [];
-  const knownNodes = new Set();
+  const occurrences = new Map();
   const knownEdges = new Set();
-  const entryId = "entry";
-  const exitId = "exit";
+  const limitations = new Set();
+  let work = 0;
+  let depth = 0;
+  function spend() {
+    if (++work > limits.maxWork) throw new GraphLimit("maxWork");
+  }
 
-  function addNode(node, kind, label) {
-    const start = node?.getStart(sourceFile) ?? 0;
-    const end = node?.getEnd() ?? start;
-    const id = `b${start}`;
-    if (!knownNodes.has(id)) {
-      knownNodes.add(id);
-      nodes.push({ id, kind, label, start, end });
-    }
+  function text(node) {
+    const offset = node.getStart(sourceFile);
+    return sourceFile.text
+      .slice(offset, Math.min(node.getEnd(), offset + 160))
+      .replace(/\s+/gu, " ")
+      .trim();
+  }
+
+  function addNode(node, kind, label = text(node), synthetic = false) {
+    spend();
+    if (nodes.length + 2 >= limits.maxNodes) throw new GraphLimit("maxNodes");
+    const start = synthetic ? node.getEnd() : node.getStart(sourceFile);
+    const end = node.getEnd();
+    const occurrence = occurrences.get(start) ?? 0;
+    occurrences.set(start, occurrence + 1);
+    const id = "b" + start + (occurrence ? "_" + occurrence : "");
+    nodes.push({ id, kind, label, start, end, reachable: false });
     return id;
   }
 
-  function addEdge(from, to, kind = "next") {
-    if (!from || !to) return;
-    const key = `${from}\0${to}\0${kind}`;
+  function edge(from, to, kind = "next", approximate = false) {
+    spend();
+    const key = [from, to, kind, approximate].join("\0");
     if (knownEdges.has(key)) return;
+    if (edges.length >= limits.maxEdges) throw new GraphLimit("maxEdges");
     knownEdges.add(key);
-    edges.push({ from, to, kind });
+    edges.push({ from, to, kind, approximate });
   }
 
-  nodes.push(
-    { id: entryId, kind: "entry", label: "entry", start: 0, end: 0 },
-    {
-      id: exitId,
-      kind: "exit",
-      label: "exit",
-      start: sourceFile.text.length,
-      end: sourceFile.text.length,
-    },
-  );
-  knownNodes.add(entryId);
-  knownNodes.add(exitId);
+  function merge(node, next) {
+    const id = addNode(node, "merge", "merge", true);
+    edge(id, next);
+    return id;
+  }
 
-  function buildSequence(statements, next, context) {
-    let first = next;
-    for (let index = statements.length - 1; index >= 0; index--) {
-      first = buildStatement(statements[index], first, context);
-    }
+  const target = (id, context) => ({ id, scope: context.scope });
+  const leave = { id: exit.id, scope: null };
+
+  // Use a distinct copy for each continuation. A shared cleanup exit with
+  // multiple successors would incorrectly let a return resume normal code.
+  // A transfer inside cleanup uses the outer context, superseding the pending
+  // completion. The cache also bounds duplication for repeated destinations.
+  function route(destination, context, reason) {
+    spend();
+    const scope = context.scope;
+    if (scope === destination.scope) return destination.id;
+    const key = reason + ":" + destination.id;
+    if (scope.entries.has(key)) return scope.entries.get(key);
+    const after = route(destination, scope.outer, reason);
+    const resume = addNode(scope.block, "resume", "resume " + reason, true);
+    edge(resume, after, reason === "normal" ? "next" : reason);
+    const body = statement(scope.block, resume, scope.outer);
+    const first = addNode(scope.block, "finally", "finally (" + reason + ")");
+    edge(first, body);
+    scope.entries.set(key, first);
     return first;
   }
 
-  function buildStatement(statement, next, context) {
-    if (ts.isBlock(statement)) {
-      return buildSequence(statement.statements, next, context);
-    }
+  // No expression evaluation is performed. These cases are syntactically
+  // safe to evaluate at statement granularity. Other expressions may throw.
+  function mayThrow(node) {
+    return (
+      !!node &&
+      !(
+        ts.isLiteralExpression(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isRegularExpressionLiteral(node) ||
+        node.kind === ts.SyntaxKind.TrueKeyword ||
+        node.kind === ts.SyntaxKind.FalseKeyword ||
+        node.kind === ts.SyntaxKind.NullKeyword
+      )
+    );
+  }
 
-    if (ts.isIfStatement(statement)) {
-      const condition = addNode(
-        statement,
-        "condition",
-        statement.expression.getText(sourceFile),
-      );
-      const consequent = buildStatement(statement.thenStatement, next, context);
-      const alternate = statement.elseStatement
-        ? buildStatement(statement.elseStatement, next, context)
-        : next;
-      addEdge(condition, consequent, "true");
-      addEdge(condition, alternate, "false");
-      return condition;
-    }
+  function exception(id, context) {
+    limitations.add("implicit-exceptions");
+    edge(id, route(context.throwTarget, context, "throw"), "exception", true);
+  }
 
-    if (
-      ts.isWhileStatement(statement) ||
-      ts.isForStatement(statement) ||
-      ts.isForInStatement(statement) ||
-      ts.isForOfStatement(statement)
-    ) {
-      const expression = ts.isWhileStatement(statement)
-        ? statement.expression.getText(sourceFile)
-        : ts.isForStatement(statement)
-          ? [
-              statement.initializer?.getText(sourceFile),
-              statement.condition?.getText(sourceFile) ?? "true",
-              statement.incrementor?.getText(sourceFile),
-            ]
-              .filter(Boolean)
-              .join("; ")
-          : `${statement.initializer.getText(sourceFile)} of ${statement.expression.getText(sourceFile)}`;
-      const condition = addNode(statement, "condition", expression);
-      const loopContext = {
-        ...context,
-        breakTarget: next,
-        continueTarget: condition,
-      };
-      const body = buildStatement(statement.statement, condition, loopContext);
-      addEdge(condition, body, "true");
-      if (!ts.isForStatement(statement) || statement.condition !== undefined) {
-        addEdge(condition, next, "false");
-      }
-      return condition;
-    }
-
-    if (ts.isDoStatement(statement)) {
-      const condition = addNode(
-        statement,
-        "condition",
-        statement.expression.getText(sourceFile),
-      );
-      const loopContext = {
-        ...context,
-        breakTarget: next,
-        continueTarget: condition,
-      };
-      const body = buildStatement(statement.statement, condition, loopContext);
-      addEdge(condition, body, "true");
-      addEdge(condition, next, "false");
-      return body;
-    }
-
-    if (ts.isSwitchStatement(statement)) {
-      const condition = addNode(
-        statement,
-        "condition",
-        statement.expression.getText(sourceFile),
-      );
-      const switchContext = { ...context, breakTarget: next };
-      const clauseEntries = [];
-      let fallthrough = next;
-      for (
-        let index = statement.caseBlock.clauses.length - 1;
-        index >= 0;
-        index--
-      ) {
-        const clause = statement.caseBlock.clauses[index];
-        const clauseBody = buildSequence(
-          clause.statements,
-          fallthrough,
-          switchContext,
-        );
-        const label = ts.isDefaultClause(clause)
-          ? "default"
-          : `case ${clause.expression.getText(sourceFile)}`;
-        const clauseNode = addNode(clause, "case", label);
-        addEdge(clauseNode, clauseBody);
-        clauseEntries[index] = { clause, node: clauseNode };
-        fallthrough = clauseNode;
-      }
-      let hasDefault = false;
-      for (const { clause, node } of clauseEntries) {
-        addEdge(
-          condition,
-          node,
-          ts.isDefaultClause(clause)
-            ? "default"
-            : `case ${clause.expression.getText(sourceFile)}`,
-        );
-        if (ts.isDefaultClause(clause)) hasDefault = true;
-      }
-      if (!hasDefault) addEdge(condition, next, "no-match");
-      return condition;
-    }
-
-    if (ts.isTryStatement(statement)) {
-      const finallyEntry = statement.finallyBlock
-        ? buildStatement(statement.finallyBlock, next, {
-            ...context,
-            finallyTarget: context.finallyTarget,
-          })
-        : next;
-      const catchEntry = statement.catchClause
-        ? buildStatement(statement.catchClause.block, finallyEntry, {
-            ...context,
-            finallyTarget: context.finallyTarget,
-          })
-        : finallyEntry;
-      const protectedContext = {
-        ...context,
-        finallyTarget: statement.finallyBlock
-          ? finallyEntry
-          : context.finallyTarget,
-        exceptionTarget: statement.catchClause
-          ? catchEntry
-          : context.exceptionTarget,
-      };
-      const tryEntry = buildStatement(
-        statement.tryBlock,
-        finallyEntry,
-        protectedContext,
-      );
-      if (!statement.catchClause && !statement.finallyBlock) return tryEntry;
-      const branch = addNode(statement, "branch", "try");
-      addEdge(branch, tryEntry, "normal");
-      if (statement.catchClause) addEdge(branch, catchEntry, "exception");
-      else addEdge(branch, finallyEntry, "exception");
-      return branch;
-    }
-
-    if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) {
-      const kind = ts.isReturnStatement(statement) ? "return" : "throw";
-      const label = statement.getText(sourceFile).replace(/\s+/gu, " ").trim();
-      const terminal = addNode(statement, kind, label);
-      const target = ts.isThrowStatement(statement)
-        ? (context.exceptionTarget ?? context.finallyTarget ?? exitId)
-        : (context.finallyTarget ?? exitId);
-      addEdge(terminal, target, kind);
-      return terminal;
-    }
-
-    if (ts.isBreakStatement(statement) || ts.isContinueStatement(statement)) {
-      const isContinue = ts.isContinueStatement(statement);
-      const labelTarget = statement.label
-        ? context.labels?.get(statement.label.text)
-        : undefined;
-      const target = statement.label
-        ? labelTarget?.[isContinue ? "continueTarget" : "breakTarget"]
-        : isContinue
-          ? context.continueTarget
-          : context.breakTarget;
-      const terminal = addNode(
-        statement,
-        isContinue ? "continue" : "break",
-        statement.getText(sourceFile),
-      );
-      addEdge(terminal, target ?? exitId, isContinue ? "continue" : "break");
-      return terminal;
-    }
-
-    if (ts.isLabeledStatement(statement)) {
-      const labels = new Map(context.labels ?? []);
-      const nested = statement.statement;
-      const isLoop =
-        ts.isWhileStatement(nested) ||
-        ts.isDoStatement(nested) ||
-        ts.isForStatement(nested) ||
-        ts.isForInStatement(nested) ||
-        ts.isForOfStatement(nested);
-      labels.set(statement.label.text, {
-        breakTarget: next,
-        continueTarget: isLoop ? `b${nested.getStart(sourceFile)}` : undefined,
-      });
-      return buildStatement(statement.statement, next, { ...context, labels });
-    }
-
-    const label = statement
-      .getText(sourceFile)
-      .replace(/\s+/gu, " ")
-      .trim()
-      .slice(0, 120);
-    const id = addNode(statement, "statement", label);
-    addEdge(id, next);
+  function evaluate(node, context, kind = "statement", label) {
+    const id = addNode(node, kind, label);
+    if (mayThrow(node)) exception(id, context);
     return id;
   }
 
-  const functionContext = {
-    breakTarget: exitId,
-    continueTarget: exitId,
-    exceptionTarget: exitId,
-    finallyTarget: undefined,
-    labels: new Map(),
-  };
-  const body = functionNode.body;
-  const first = ts.isBlock(body)
-    ? buildSequence(body.statements, exitId, functionContext)
-    : addNode(body, "return", body.getText(sourceFile));
-  if (!ts.isBlock(body)) addEdge(first, exitId, "return");
-  addEdge(entryId, first);
+  function sequence(statements, next, context) {
+    let first = next;
+    for (let i = statements.length - 1; i >= 0; i--)
+      first = statement(statements[i], first, context);
+    return first;
+  }
 
-  const controlNodes = nodes
-    .filter((node) => node.id !== entryId && node.id !== exitId)
-    .sort(
-      (left, right) =>
-        left.start - right.start ||
-        compareText(left.kind, right.kind) ||
-        compareText(left.id, right.id),
-    );
-  nodes.splice(
-    0,
-    nodes.length,
-    { id: entryId, kind: "entry", label: "entry", start: 0, end: 0 },
-    ...controlNodes,
-    {
-      id: exitId,
-      kind: "exit",
-      label: "exit",
-      start: sourceFile.text.length,
-      end: sourceFile.text.length,
-    },
+  function withLabels(context, labels, breakId, continueId) {
+    if (!labels.length) return context;
+    const bindings = new Map(context.labels);
+    for (const label of labels) {
+      spend();
+      bindings.set(label, {
+        breakTarget: target(breakId, context),
+        continueTarget: continueId ? target(continueId, context) : undefined,
+      });
+    }
+    return { ...context, labels: bindings };
+  }
+
+  function loop(node, next, context, labels) {
+    const after = merge(node, next);
+    let condition, first, advance;
+    const classic = ts.isForStatement(node);
+    const iterator = ts.isForInStatement(node) || ts.isForOfStatement(node);
+    if (iterator) {
+      const mode = ts.isForInStatement(node) ? "in" : "of";
+      const init = evaluate(node.expression, context, "initializer");
+      condition = addNode(
+        node,
+        "condition",
+        text(node.initializer) + " " + mode + " " + text(node.expression),
+      );
+      exception(condition, context);
+      edge(init, condition);
+      first = init;
+      limitations.add("iterator-protocol");
+    } else {
+      const expr = classic ? node.condition : node.expression;
+      condition = expr
+        ? evaluate(expr, context, "condition")
+        : addNode(node, "condition", "true");
+      first = condition;
+      if (classic && node.initializer) {
+        first = evaluate(node.initializer, context, "initializer");
+        edge(first, condition);
+      }
+      if (classic && node.incrementor) {
+        advance = evaluate(node.incrementor, context, "update");
+        edge(advance, condition);
+      }
+    }
+    advance ??= condition;
+    const inner = {
+      ...withLabels(context, labels, after, advance),
+      breakTarget: target(after, context),
+      continueTarget: target(advance, context),
+    };
+    const body = statement(node.statement, advance, inner);
+    edge(condition, body, "true");
+    if (!classic || node.condition) edge(condition, after, "false");
+    return ts.isDoStatement(node) ? body : first;
+  }
+
+  function switchFlow(node, next, context) {
+    const after = merge(node, next);
+    const inner = { ...context, breakTarget: target(after, context) };
+    const clauses = node.caseBlock.clauses;
+    const bodies = [];
+    let fallback = after;
+    let following = after;
+    // Fallthrough visits the next body, never the next case expression.
+    for (let i = clauses.length - 1; i >= 0; i--) {
+      spend();
+      const clause = clauses[i];
+      const body = sequence(clause.statements, following, inner);
+      const isDefault = ts.isDefaultClause(clause);
+      const entry = addNode(
+        clause,
+        "case",
+        isDefault ? "default" : "case " + text(clause.expression),
+      );
+      edge(entry, body);
+      if (isDefault) fallback = entry;
+      bodies[i] = following = entry;
+    }
+    let test = fallback;
+    for (let i = clauses.length - 1; i >= 0; i--) {
+      const clause = clauses[i];
+      if (ts.isDefaultClause(clause)) continue;
+      const check = evaluate(clause.expression, context, "case-test");
+      edge(check, bodies[i], "match");
+      edge(check, test, "no-match");
+      test = check;
+    }
+    const dispatch = evaluate(node.expression, context, "condition");
+    edge(dispatch, test);
+    return dispatch;
+  }
+
+  function tryFlow(node, next, context) {
+    const protectedContext = node.finallyBlock
+      ? {
+          ...context,
+          scope: {
+            block: node.finallyBlock,
+            outer: context,
+            entries: new Map(),
+          },
+        }
+      : context;
+    const normal = route(target(next, context), protectedContext, "normal");
+    let inside = protectedContext;
+    if (node.catchClause) {
+      const handler = node.catchClause;
+      const start = addNode(handler, "catch", "catch");
+      if (
+        handler.variableDeclaration &&
+        !ts.isIdentifier(handler.variableDeclaration.name)
+      )
+        exception(start, protectedContext);
+      edge(start, statement(handler.block, normal, protectedContext));
+      // An exception raised by this catch cannot re-enter its own handler.
+      inside = {
+        ...protectedContext,
+        throwTarget: target(start, protectedContext),
+      };
+    }
+    const first = addNode(node, "branch", "try");
+    edge(first, statement(node.tryBlock, normal, inside), "normal");
+    return first;
+  }
+
+  function statement(node, next, context) {
+    spend();
+    if (++depth > limits.maxDepth) throw new GraphLimit("maxDepth");
+    try {
+      return build(node, next, context);
+    } finally {
+      depth--;
+    }
+  }
+
+  function build(node, next, context) {
+    const labels = [];
+    while (ts.isLabeledStatement(node)) {
+      spend();
+      labels.push(node.label.text);
+      node = node.statement;
+    }
+    if (ts.isIterationStatement(node, false))
+      return loop(node, next, context, labels);
+    context = withLabels(context, labels, next);
+    if (ts.isBlock(node)) return sequence(node.statements, next, context);
+    if (ts.isIfStatement(node)) {
+      const after = merge(node, next);
+      const condition = evaluate(node.expression, context, "condition");
+      edge(condition, statement(node.thenStatement, after, context), "true");
+      edge(
+        condition,
+        node.elseStatement
+          ? statement(node.elseStatement, after, context)
+          : after,
+        "false",
+      );
+      return condition;
+    }
+    if (ts.isSwitchStatement(node)) return switchFlow(node, next, context);
+    if (ts.isTryStatement(node)) return tryFlow(node, next, context);
+    if (ts.isReturnStatement(node) || ts.isThrowStatement(node)) {
+      const throwing = ts.isThrowStatement(node);
+      const kind = throwing ? "throw" : "return";
+      const terminal = addNode(node, kind);
+      if (!throwing && mayThrow(node.expression)) exception(terminal, context);
+      edge(
+        terminal,
+        route(throwing ? context.throwTarget : leave, context, kind),
+        kind,
+      );
+      return terminal;
+    }
+    if (ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
+      const kind = ts.isContinueStatement(node) ? "continue" : "break";
+      const binding = node.label
+        ? context.labels.get(node.label.text)
+        : context;
+      const destination = binding?.[kind + "Target"];
+      const id = addNode(node, kind);
+      if (!destination) limitations.add("unresolved-transfer");
+      edge(id, route(destination ?? leave, context, kind), kind, !destination);
+      return id;
+    }
+    if (ts.isWithStatement(node)) {
+      limitations.add("dynamic-scope");
+      const id = evaluate(node.expression, context, "with");
+      edge(id, statement(node.statement, next, context));
+      return id;
+    }
+    const id = addNode(node, "statement");
+    if (ts.isVariableStatement(node)) {
+      if (node.declarationList.flags & ts.NodeFlags.Using)
+        limitations.add("resource-disposal");
+      for (const decl of node.declarationList.declarations) {
+        spend();
+        if (mayThrow(decl.initializer) || !ts.isIdentifier(decl.name)) {
+          exception(id, context);
+          break;
+        }
+      }
+    } else if (ts.isExpressionStatement(node)) {
+      if (mayThrow(node.expression)) exception(id, context);
+    } else if (
+      !ts.isFunctionDeclaration(node) &&
+      !ts.isEmptyStatement(node) &&
+      !ts.isDebuggerStatement(node) &&
+      !ts.isTypeAliasDeclaration(node) &&
+      !ts.isInterfaceDeclaration(node)
+    ) {
+      limitations.add("opaque-statement");
+      exception(id, context);
+    }
+    edge(id, next);
+    return id;
+  }
+
+  const context = { scope: null, throwTarget: leave, labels: new Map() };
+  try {
+    const body = functionNode.body;
+    if (
+      functionNode.asteriskToken ||
+      functionNode.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+    )
+      limitations.add("suspension");
+    if (ts.isBlock(body)) edge(entry.id, statement(body, exit.id, context));
+    else {
+      const expression = evaluate(body, context, "return");
+      edge(entry.id, expression);
+      edge(expression, exit.id, "return");
+    }
+  } catch (error) {
+    if (!(error instanceof GraphLimit)) throw error;
+    // No dangling partial subgraph or apparent proof of unreachability.
+    return {
+      nodes: [entry, { ...exit, reachable: true }],
+      edges: [
+        { from: entry.id, to: exit.id, kind: "unknown", approximate: true },
+      ],
+      approximate: true,
+      truncated: true,
+      limitations: [error.message],
+    };
+  }
+  const successors = new Map();
+  for (const { from, to } of edges) {
+    if (!successors.has(from)) successors.set(from, []);
+    successors.get(from).push(to);
+  }
+  const reachable = new Set([entry.id]);
+  for (const id of reachable)
+    for (const next of successors.get(id) ?? []) reachable.add(next);
+  for (const node of nodes) node.reachable = reachable.has(node.id);
+  exit.reachable = reachable.has(exit.id);
+  nodes.sort(
+    (a, b) =>
+      a.start - b.start ||
+      compareText(a.kind, b.kind) ||
+      compareText(a.id, b.id),
   );
   edges.sort(
-    (left, right) =>
-      compareText(left.from, right.from) ||
-      compareText(left.kind, right.kind) ||
-      compareText(left.to, right.to),
+    (a, b) =>
+      compareText(a.from, b.from) ||
+      compareText(a.kind, b.kind) ||
+      compareText(a.to, b.to),
   );
-  return { nodes, edges };
+  return {
+    nodes: [entry, ...nodes, exit],
+    edges,
+    approximate: limitations.size > 0,
+    truncated: false,
+    limitations: [...limitations].sort(),
+  };
 }

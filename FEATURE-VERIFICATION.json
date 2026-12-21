@@ -1823,22 +1823,22 @@
       "id": 106,
       "name": "Control flow graph generation",
       "category": "Code Structure Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The metrics graph builds deterministic JavaScript and TypeScript nodes and edges for branches, loops, switch cases, returns, throws, and basic try/catch flow; exceptions and some labeled transfers remain approximate.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "Bounded JavaScript and TypeScript function graphs expose deterministic IDs, source ranges, entry reachability, branches, merges, loops, ordered switch tests, labeled transfers and separate finally continuations. Metrics JSON and Mermaid distinguish modeled transfers from possible exceptions. Iterator cleanup, suspension, dynamic scope and expression-level behavior remain approximate. Budget exhaustion is explicit.",
       "sourceEvidence": [
-        "src/analyzer.js",
         "src/control-flow.js",
-        "src/dependency-graph.js",
-        "src/metrics.js"
+        "src/analyzer.js",
+        "src/metrics.js",
+        "src/cli.js"
       ],
       "testEvidence": [
-        "tests/analyzer.test.js",
-        "tests/dependency-graph.test.js",
-        "tests/metrics.test.js"
+        "tests/control-flow.test.js",
+        "tests/metrics.test.js",
+        "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Graph paths and negative reachability assertions exercise nested cleanup, overridden transfers, handler selection, loop updates, switch fallthrough, labels, deterministic endpoints, function-local ranges and bounded fallback. CLI and metrics fixtures verify Mermaid output and possible exceptions.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 107,

@@ -28,6 +28,44 @@ Metrics use up to two worker threads for 32 or more candidates on multi-core sys
 
 The default trends command reads the latest baseline without writing. The record option saves up to 200 time-stamped samples in `.cleanser-history/quality-v1.json`. Deltas are current minus previous. Samples include counts and scores only. Compare runs with matching configuration and project scope.
 
+## Function control flow
+
+Run `cleanser metrics --format=json` for each JavaScript or TypeScript
+function's `controlFlowGraph`, or `cleanser graph --format=cfg` for Mermaid.
+The graph covers the body of one function at a time. A nested function has
+its own graph. Parameter initialization and interprocedural calls are outside
+this view.
+
+Each node has a graph-local ID, kind, label, zero-based UTF-16 `start` and
+exclusive `end` offsets, and a `reachable` flag computed from entry. Synthetic
+joins and continuation nodes use zero-width spans. Multiple copies of a
+`finally` body share source spans and have different IDs. Use IDs to follow
+edges and spans to correlate nodes with source. IDs are deterministic for
+the same input and limits, and may change after edits.
+
+A classic `for` loop separates initialization, testing and update. A
+`continue` targets the update if present. Switch tests follow source order
+and fallthrough goes directly to the next body, including when `default`
+is in the middle. A transfer runs only the enclosing `finally` blocks it
+leaves, from inside out. Normal flow, returns, throws and jumps resume at
+their own destinations. A transfer in a `finally` block replaces the
+pending completion. Explicit throws enter the nearest applicable handler.
+
+Edges carry `from`, `to`, `kind` and `approximate`. Dotted Mermaid edges
+mark estimates, such as a possible exception while evaluating an expression.
+The graph's `approximate` flag and `limitations` list also identify unsupported
+details such as iterator cleanup, async or generator suspension, implicit
+resource disposal and dynamic scope. Expressions are treated as units.
+The graph does not prove which conditions are true at runtime or authorize
+deleting a statement. Check reachability across all copies of a source span.
+
+Each function allows 4,000 nodes, 12,000 edges, 128 levels of statement
+construction and 50,000 counted work units. The third argument to
+`buildControlFlowGraph` can lower `maxNodes`, `maxEdges`, `maxDepth` or
+`maxWork`. If a budget is exhausted, the graph reports `truncated: true`
+and the limit name, with a single approximate `unknown` edge from entry
+to exit. Do not infer reachability from a truncated graph.
+
 ## Data-flow inspection
 
 `cleanser symbols` includes a versioned `dataFlow` JSON object with

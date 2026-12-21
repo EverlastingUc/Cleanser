@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
   createBaseline,
@@ -14,7 +15,7 @@ import { readIgnorePatterns, isIgnored, ignoredLines } from "../src/ignore.js";
 import { matchesPattern } from "../src/cleaner.js";
 import ts from "typescript";
 const run = promisify(execFile);
-const cli = new URL("../src/cli.js", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "cleanser-adoption-"));

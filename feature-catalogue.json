@@ -743,8 +743,8 @@
       "id": 106,
       "name": "Control flow graph generation",
       "category": "Code Structure Analysis",
-      "status": "Partial",
-      "notes": "The metrics graph builds deterministic JavaScript and TypeScript nodes and edges for branches, loops, switch cases, returns, throws, and basic try/catch flow; exceptions and some labeled transfers remain approximate."
+      "status": "Implemented",
+      "notes": "Bounded JavaScript and TypeScript function graphs expose deterministic IDs, source ranges, entry reachability, branches, merges, loops, ordered switch tests, labeled transfers and separate finally continuations. Metrics JSON and Mermaid distinguish modeled transfers from possible exceptions. Iterator cleanup, suspension, dynamic scope and expression-level behavior remain approximate. Budget exhaustion is explicit."
     },
     {
       "id": 107,

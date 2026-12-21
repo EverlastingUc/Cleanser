@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 265 are labelled Implemented and 72 Partial. These labels do not establish independent runtime verification. All 72 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 266 are labelled Implemented and 71 Partial. These labels do not establish independent runtime verification. All 71 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -38,7 +38,7 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 **Completion gate.** Resolve static calls across included modules, including aliases and destructured bindings. Test shadowing, var hoisting, closures, loop scopes and reference locations. Verify graph edges for branches, labeled transfers, exceptions and finally. Document unresolved dynamic calls and lifetime approximations.
 
-- #106 **Control flow graph generation**. The metrics graph builds deterministic JavaScript and TypeScript nodes and edges for branches, loops, switch cases, returns, throws, and basic try/catch flow; exceptions and some labeled transfers remain approximate.
+The bounded metrics and Mermaid control-flow scope is implemented. See [Function control flow](docs/analysis-and-recovery.md#function-control-flow) for modeled transfers and approximations.
 
 ### C. Project cleanup and documentation analysis
 

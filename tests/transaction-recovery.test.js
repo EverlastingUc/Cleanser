@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { cleanProject, writeAtomically } from "../src/cleaner.js";
@@ -228,16 +229,34 @@ test("a real process crash between writes is recoverable via the CLI", async (t)
     let replacements = 0;
     fs.rename = async (from, ...rest) => {
       if (String(from).includes(".cleanser-tmp-") && ++replacements === 2) {
-        process.kill(process.pid, "SIGKILL");
+        // Pause before the second replacement until the parent stops us.
+        process.channel.ref();
+        process.send("before-second-rename");
+        return new Promise(() => {});
       }
       return rename(from, ...rest);
     };
     await cleanProject({ root: ${JSON.stringify(root)}, config: await loadConfig(${JSON.stringify(root)}) });
   `;
-  await assert.rejects(
-    run(process.execPath, ["--input-type=module", "-e", script]),
-    (error) => error.signal === "SIGKILL",
+  // On Windows a self-terminated process can report an ordinary exit code.
+  // Have the parent request termination only at the known crash point.
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+    stdio: ["ignore", "ignore", "pipe", "ipc"],
+    timeout: 60_000,
+  });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+  let stoppedAtCheckpoint = false;
+  child.once("message", (message) => {
+    if (message === "before-second-rename")
+      stoppedAtCheckpoint = child.kill("SIGKILL");
+  });
+  const [code, signal] = await once(child, "close");
+  assert.ok(
+    stoppedAtCheckpoint,
+    `Child exited early (${code}, ${signal}): ${stderr}`,
   );
+  assert.equal(signal, "SIGKILL");
 
   const states = await Promise.all(
     files.map((file) => fs.readFile(file, "utf8")),
@@ -254,6 +273,14 @@ test("a real process crash between writes is recoverable via the CLI", async (t)
   const status = JSON.parse((await exec("recover")).stdout);
   assert.equal(status.pending, true);
   assert.equal(status.lock.alive, false);
+  assert.equal(
+    status.files.filter((file) => file.state === "written").length,
+    1,
+  );
+  assert.equal(
+    status.files.filter((file) => file.state === "untouched").length,
+    2,
+  );
 
   const outcome = JSON.parse(
     (await exec("recover", "--rollback", "--yes")).stdout,

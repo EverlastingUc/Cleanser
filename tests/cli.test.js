@@ -118,6 +118,7 @@ test("graph command renders dependency, call, and control-flow views", async () 
         "export function showValue(flag) { if (flag) return readValue(); return value; }",
         "function readValue() { return value; }",
         'import { other as execute } from "./value.js"; function invoke(){ execute(); }',
+        "function guarded(){ try { return readValue(); } finally { release(); } }",
       ].join("\n"),
     );
     await fs.writeFile(
@@ -160,6 +161,9 @@ test("graph command renders dependency, call, and control-flow views", async () 
     assert.match(controlFlow.stdout, /condition: flag/);
     assert.match(controlFlow.stdout, /\|true\|/);
     assert.match(controlFlow.stdout, /\|false\|/);
+    assert.match(controlFlow.stdout, /guarded — finally: finally \(return\)/);
+    assert.match(controlFlow.stdout, /guarded — resume: resume return/);
+    assert.match(controlFlow.stdout, /-\.->\|exception\|/);
   });
 });
 
