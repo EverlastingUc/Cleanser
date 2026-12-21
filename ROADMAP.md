@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 263 are labelled Implemented and 74 Partial. These labels do not establish independent runtime verification. All 74 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 264 are labelled Implemented and 73 Partial. These labels do not establish independent runtime verification. All 74 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -24,7 +24,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 - #30 **Dead code detection**. The analyzer reports unused local bindings and compiler-proven unreachable statements. Whole-file reachability and cross-module dead-code removal are not implemented.
 - #36 **Redundant conditions detection**. The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented.
-- #40 **Unnecessary type declarations detection**. The analyzer reports matching primitive annotations on mutable bindings and equal-type const bindings for bounded literal, primitive identifier, unary, arithmetic and template expressions. Literal widening, uncertain expressions and contextual typing are excluded. Findings remain informational; broader structural and alias types are not covered.
 - #45 **Nullish coalescing conversion**. The analyzer suggests ?? for loose null checks whose retained branch reads the same local variable. This avoids truthiness changes; strict equality patterns and non-local expressions are not covered, and no source is rewritten.
 - #48 **Nested condition simplification**. The analyzer reports repeated stable conditions in an else-if chain as a review suggestion. General nested-condition rewriting is not performed.
 - #50 **Duplicate condition elimination**. The analyzer reports repeated stable conditions in else-if chains. VS Code can remove a directly repeated, comment-free else-if branch while retaining its final else branch; broader branch rewriting is not covered.

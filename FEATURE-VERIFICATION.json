@@ -845,9 +845,9 @@
       "id": 40,
       "name": "Unnecessary type declarations detection",
       "category": "Code Quality Detection",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "scoped-local-tests-passed; remains Partial",
-      "catalogueScopeNotes": "The analyzer reports matching primitive annotations on mutable bindings and equal-type const bindings for bounded literal, primitive identifier, unary, arithmetic and template expressions. Literal widening, uncertain expressions and contextual typing are excluded. Findings are informational; no annotations are removed automatically.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; scoped-local-tests-passed",
+      "catalogueScopeNotes": "Detects review-only redundant TypeScript annotations on initialized variables and class properties, defaulted function parameters, and function returns with simple expressions. Compiler probes compare independently inferred types for primitive, literal, structural, array and tuple types, including aliases. Widening, readonly and optional differences, uncertain expressions, recursive or callable types, and contextual callbacks are excluded. Probes are limited to 8 per file and 32 per analysis; oversized files and exhausted budgets report an analysis limit. No automatic removal is offered.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",

@@ -2593,3 +2593,180 @@ test("keeps const annotations that widen literals and reports equal primitive ty
     );
   });
 });
+
+test("compares structural annotations with independently inferred bindings", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "structural.ts"),
+      [
+        "type Point = { x: number; y: number };",
+        "interface Named { name: string }",
+        "let point: Point = { x: 1, y: 2 };",
+        'const named: Named = { name: "Ada" };',
+        "let nested: { point: Point } = { point: { x: 1, y: 2 } };",
+        "let readonlyValue: { readonly x: number } = { x: 1 };",
+        "let optionalValue: { x: number; y?: number } = { x: 1 };",
+        "let literalValue: { x: 1 } = { x: 1 };",
+        "let callback: { run: () => number } = { run: () => 1 };",
+        "let unsafe: Point = { x: 1, y: 2, extra: true };",
+        "let commented: /* keep */ Point = { x: 1, y: 2 };",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [3, 4, 5],
+    );
+  });
+});
+
+test("structural annotation probes respect scope and preserve uncertain contracts", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "scope.ts"),
+      [
+        "function sample() {",
+        "  type Local = { value: number };",
+        "  const ok: Local = { value: 1 };",
+        "  const recursive: { next?: unknown } = {};",
+        "  const widened: { value: number | string } = { value: 1 };",
+        "  const empty: object = {};",
+        "  return ok;",
+        "}",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [3],
+    );
+  });
+});
+
+test("compares array element types and preserves readonly and widened contracts", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "arrays.ts"),
+      [
+        "type Numbers = number[];",
+        "let a: Numbers = [1, 2];",
+        "const b: number[] = [3, 4];",
+        "let c: readonly number[] = [1];",
+        "let d: (number | string)[] = [1];",
+        "let e: number[] = [];",
+        "let f: number[] = [...a];",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [2, 3],
+    );
+  });
+});
+
+test("checks simple function returns and default parameter annotations", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "functions.ts"),
+      [
+        "type Point = { x: number };",
+        "function point(): Point { return { x: 1 }; }",
+        "function count(): number { return 1; }",
+        "function literal(): number { return 1 as const; }",
+        'function greet(name: string = "Ada") { return name; }',
+        "function narrow(value: number | string = 1) { return value; }",
+        "function required(value: number) { return value; }",
+        "function complex(): number { const x = 1; return x; }",
+        "async function asynchronous(): Promise<number> { return 1; }",
+        "function callback(): () => number { return () => 1; }",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [2, 3, 5, 8],
+    );
+  });
+});
+
+test("checks literal and tuple annotations without losing readonly or literal types", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "tuples.ts"),
+      [
+        'const label: "ok" = "ok";',
+        "const tuple: readonly [1, 2] = [1, 2] as const;",
+        "const widened: readonly number[] = [1, 2] as const;",
+        "let narrowed: { value: 1 } = { value: 1 };",
+        "function choose(flag: boolean): number { if (flag) return 1; return 2; }",
+        'function mixed(flag: boolean): number | string { return flag ? 1 : "x"; }',
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [1, 2],
+    );
+  });
+});
+
+test("checks initialized class properties without removing readonly or widened types", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "properties.ts"),
+      [
+        "type Point = { x: number };",
+        "class Example {",
+        "  point: Point = { x: 1 };",
+        "  count: number = 1;",
+        '  readonly label: string = "hello";',
+        "  optional?: number;",
+        "}",
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.deepEqual(
+      findings
+        .filter((finding) => finding.ruleId === "redundant-type-annotation")
+        .map((finding) => finding.line),
+      [3, 4],
+    );
+  });
+});
+
+test("reports when structural annotation inference reaches its per-file limit", async () => {
+  await withProject(async (root) => {
+    await fs.writeFile(
+      path.join(root, "limit.ts"),
+      [
+        "type Point = { x: number };",
+        ...Array.from(
+          { length: 10 },
+          (_, i) => `let p${i}: Point = { x: ${i} };`,
+        ),
+      ].join("\n"),
+    );
+    const findings = await analyzeProject({ root, config: DEFAULT_CONFIG });
+    assert.equal(
+      findings.filter(
+        (finding) => finding.ruleId === "redundant-type-annotation",
+      ).length,
+      8,
+    );
+    assert.equal(
+      findings.filter((finding) => finding.ruleId === "analysis-limit").length,
+      1,
+    );
+  });
+});

@@ -212,3 +212,20 @@ cleanser recover --discard --yes      # drop the journal without touching any fi
 Recovery changes a file only while its bytes still match the journal exactly. A file edited after the crash is reported as `diverged`, left untouched, and keeps the journal alive (exit code 1) until you decide; `--discard` then closes it. Leftover `.cleanser-tmp-*` files for journaled targets are removed.
 
 Recovery clears `.cleanser.lock` only when it names a dead process on the same host. A live process, another host or an unreadable owner is left for you to resolve. Process IDs can be reused, so check that no Cleanser process is running before confirming. Journals that fail a checksum or contain paths outside the project are rejected rather than trusted. Recovery works on text snapshots and does not run any project code.
+
+## Redundant TypeScript annotations
+
+The `redundant-type-annotation` rule reports review candidates for initialized
+variables and class properties, defaulted function parameters, and function
+returns whose expressions can be independently inferred. Primitive expressions
+are handled directly. For supported structural types, aliases, arrays and
+tuples, the analyzer checks a temporary in-memory compilation without the
+annotation and compares the inferred and declared types. It preserves
+literal widening, readonly and optional distinctions.
+
+Findings are informational. Explicit public contracts may be intentional.
+Cleanser does not remove annotations automatically. Callbacks, overloads,
+generic functions, complex expressions, recursive types and uncertain types
+are outside the supported proof. Structural probes are bounded to eight per
+file and 32 per analysis, with a 65,536-character source limit. A resource
+limit finding indicates that remaining candidates were not checked.

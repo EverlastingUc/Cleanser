@@ -33,7 +33,7 @@ const RULES = Object.freeze([
   },
   {
     id: "analysis-limit",
-    description: "A configured file exceeds a parser resource limit.",
+    description: "A configured analysis exceeds a resource limit.",
     severity: "warning",
   },
   {
@@ -190,7 +190,7 @@ const RULES = Object.freeze([
     id: "redundant-type-annotation",
     severity: "info",
     description:
-      "A primitive type annotation matches the inferred type of a binding.",
+      "A type annotation matches an independently inferred type; review whether the explicit contract is intentional.",
   },
   {
     id: "redundant-parentheses",
@@ -3305,7 +3305,14 @@ export function inspectSourceMetrics(source, filePath = "source.ts") {
   };
 }
 
-function analyzeTree(sourceFile, root, checker, findings) {
+function analyzeTree(
+  sourceFile,
+  root,
+  checker,
+  findings,
+  program,
+  probeBudget,
+) {
   const push = (ruleId, node, message) => {
     findings.push(createFinding(sourceFile, root, ruleId, node, message));
   };
@@ -3566,6 +3573,382 @@ function analyzeTree(sourceFile, root, checker, findings) {
     return true;
   }
 
+  let structuralProbes = 0;
+  let reportedProbeLimit = false;
+  function hasRedundantStructuralAnnotation(node) {
+    if (!node.type || /\.[cm]?jsx?$/i.test(sourceFile.fileName)) return false;
+
+    let statement;
+    let values;
+    let removeStart;
+    let kind;
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      ts.isIdentifier(node.name) &&
+      !node.exclamationToken &&
+      (ts.isTypeReferenceNode(node.type) ||
+        ts.isTypeLiteralNode(node.type) ||
+        ts.isArrayTypeNode(node.type) ||
+        ts.isTupleTypeNode(node.type) ||
+        ts.isLiteralTypeNode(node.type) ||
+        ts.isUnionTypeNode(node.type) ||
+        (ts.isTypeOperatorNode(node.type) &&
+          node.type.operator === ts.SyntaxKind.ReadonlyKeyword)) &&
+      ts.isVariableDeclarationList(node.parent) &&
+      ts.isVariableStatement(node.parent.parent) &&
+      node.parent.declarations.length === 1
+    ) {
+      statement = node.parent.parent;
+      values = [node.initializer];
+      removeStart = node.name.end;
+      kind = "variable";
+    } else if (
+      ts.isPropertyDeclaration(node) &&
+      node.initializer &&
+      ts.isIdentifier(node.name) &&
+      !node.questionToken &&
+      !node.exclamationToken &&
+      ts.isClassDeclaration(node.parent) &&
+      node.parent.name &&
+      !node.parent.typeParameters
+    ) {
+      statement = node.parent;
+      values = [node.initializer];
+      removeStart = node.name.end;
+      kind = "property";
+    } else if (
+      ts.isFunctionDeclaration(node) &&
+      node.name &&
+      node.body &&
+      !node.typeParameters &&
+      !node.asteriskToken &&
+      !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async)
+    ) {
+      statement = node;
+      values = [];
+      function collectReturns(current) {
+        if (
+          current !== node.body &&
+          (ts.isFunctionLike(current) || ts.isClassLike(current))
+        )
+          return;
+        if (ts.isReturnStatement(current)) {
+          if (!current.expression) values.push(undefined);
+          else values.push(current.expression);
+          return;
+        }
+        ts.forEachChild(current, collectReturns);
+      }
+      collectReturns(node.body);
+      if (!values.length || values.some((value) => !value)) return false;
+      removeStart = node.type.pos - 1;
+      kind = "return";
+    } else if (
+      ts.isParameter(node) &&
+      node.initializer &&
+      ts.isIdentifier(node.name) &&
+      !node.questionToken &&
+      !node.dotDotDotToken &&
+      ts.isFunctionDeclaration(node.parent) &&
+      node.parent.name &&
+      node.parent.body &&
+      !node.parent.typeParameters
+    ) {
+      statement = node.parent;
+      values = [node.initializer];
+      removeStart = node.name.end;
+      kind = "parameter";
+    } else return false;
+
+    if (kind === "return" || kind === "parameter") {
+      const symbol = checker.getSymbolAtLocation(statement.name);
+      if (
+        !symbol ||
+        (symbol.declarations ?? []).filter(ts.isFunctionDeclaration).length !==
+          1
+      )
+        return false;
+    }
+    if (
+      ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Ambient ||
+      sourceFile.text[node.type.pos - 1] !== ":" ||
+      removeStart > node.type.pos - 1 ||
+      hasCommentTrivia(sourceFile, removeStart, node.type.end)
+    )
+      return false;
+
+    // Avoid contextual callbacks, spreads, computed keys and other expressions
+    // whose inference can depend on the annotation.
+    function simpleValue(value, depth = 0) {
+      if (depth > 8) return false;
+      if (ts.isParenthesizedExpression(value))
+        return simpleValue(value.expression, depth + 1);
+      if (
+        ts.isAsExpression(value) &&
+        value.type.getText(sourceFile) === "const"
+      )
+        return simpleValue(value.expression, depth + 1);
+      if (ts.isArrayLiteralExpression(value)) {
+        return value.elements.every(
+          (element) =>
+            !ts.isSpreadElement(element) &&
+            !ts.isOmittedExpression(element) &&
+            simpleValue(element, depth + 1),
+        );
+      }
+      if (ts.isObjectLiteralExpression(value)) {
+        return value.properties.every((property) => {
+          if (ts.isShorthandPropertyAssignment(property))
+            return (
+              !property.objectAssignmentInitializer &&
+              simpleValue(property.name, depth + 1)
+            );
+          return (
+            ts.isPropertyAssignment(property) &&
+            !ts.isComputedPropertyName(property.name) &&
+            property.name.text !== "__proto__" &&
+            simpleValue(property.initializer, depth + 1)
+          );
+        });
+      }
+      return (
+        primitiveInitializerKind(value) !== undefined ||
+        value.kind === ts.SyntaxKind.NullKeyword
+      );
+    }
+    if (!values.every((value) => simpleValue(value))) return false;
+    if (
+      sourceFile.text.length > 65536 ||
+      structuralProbes >= 8 ||
+      probeBudget.remaining <= 0
+    ) {
+      if (!reportedProbeLimit) {
+        reportedProbeLimit = true;
+        push(
+          "analysis-limit",
+          node.type,
+          "Type annotation inference probes reached their resource limit; remaining structural annotations in this file were not checked.",
+        );
+      }
+      return false;
+    }
+    const start = statement.getStart(sourceFile);
+    if (
+      program
+        .getSemanticDiagnostics(sourceFile)
+        .some(
+          (diagnostic) =>
+            diagnostic.start !== undefined &&
+            diagnostic.start >= start &&
+            diagnostic.start < statement.end,
+        )
+    )
+      return false;
+
+    let alias = "__cleanserTypeProbe" + node.pos;
+    while (sourceFile.text.includes(alias)) alias += "_";
+    const original = sourceFile.text;
+    const annotation = node.type.getText(sourceFile);
+    const replacement =
+      original.slice(0, removeStart) +
+      original.slice(node.type.end, statement.end) +
+      "\ntype " +
+      alias +
+      " = " +
+      annotation +
+      ";\n" +
+      original.slice(statement.end);
+    structuralProbes++;
+    probeBudget.remaining--;
+    const options = { ...program.getCompilerOptions(), strictNullChecks: true };
+    const host = ts.createCompilerHost(options);
+    const getSourceFile = host.getSourceFile.bind(host);
+    const absolute = path.resolve(sourceFile.fileName);
+    const library = absolute + ".__cleanser_probe_lib__.d.ts";
+    host.getSourceFile = (name, version, onError, fresh) => {
+      const resolved = path.resolve(name);
+      if (resolved === library)
+        return ts.createSourceFile(
+          name,
+          "interface Array<T> { length: number; [n: number]: T } " +
+            "interface ReadonlyArray<T> { readonly length: number; readonly [n: number]: T }",
+          version,
+          true,
+          ts.ScriptKind.T,
+        );
+      if (resolved === absolute)
+        return ts.createSourceFile(
+          name,
+          replacement,
+          version,
+          true,
+          scriptKind(name),
+        );
+      return (
+        program.getSourceFile(name) ||
+        getSourceFile(name, version, onError, fresh)
+      );
+    };
+    const probe = ts.createProgram({
+      rootNames: [...program.getRootFileNames(), library],
+      options,
+      host,
+      oldProgram: program,
+    });
+    const tree = probe.getSourceFile(sourceFile.fileName);
+    if (!tree || probe.getSyntacticDiagnostics(tree).length) return false;
+    let binding;
+    let aliasNode;
+    function locate(current) {
+      if (
+        current.kind === node.kind &&
+        current.getStart(tree) === node.getStart(sourceFile)
+      )
+        binding = current;
+      if (ts.isTypeAliasDeclaration(current) && current.name.text === alias)
+        aliasNode = current;
+      ts.forEachChild(current, locate);
+    }
+    locate(tree);
+    if (!binding || !aliasNode) return false;
+    if (
+      probe
+        .getSemanticDiagnostics(tree)
+        .some(
+          (diagnostic) =>
+            diagnostic.start !== undefined &&
+            ((diagnostic.start >= binding.getStart(tree) &&
+              diagnostic.start < binding.end) ||
+              (diagnostic.start >= aliasNode.getStart(tree) &&
+                diagnostic.start < aliasNode.end)),
+        )
+    )
+      return false;
+    const probeChecker = probe.getTypeChecker();
+    const declared = probeChecker.getTypeFromTypeNode(aliasNode.type);
+    const signature =
+      kind === "return"
+        ? probeChecker.getSignatureFromDeclaration(binding)
+        : undefined;
+    if (kind === "return" && !signature) return false;
+    const inferred =
+      kind === "return"
+        ? probeChecker.getReturnTypeOfSignature(signature)
+        : probeChecker.getTypeAtLocation(binding.name);
+    if (
+      !probeChecker.isTypeAssignableTo(declared, inferred) ||
+      !probeChecker.isTypeAssignableTo(inferred, declared)
+    )
+      return false;
+
+    // Mutual assignability alone misses readonly and optional property changes.
+    function fingerprint(type, depth = 0, seen = new Set()) {
+      if (depth > 8 || seen.has(type)) return undefined;
+      const flags = type.flags;
+      if (
+        flags &
+        (ts.TypeFlags.Any |
+          ts.TypeFlags.Unknown |
+          ts.TypeFlags.TypeParameter |
+          ts.TypeFlags.Conditional |
+          ts.TypeFlags.IndexedAccess |
+          ts.TypeFlags.Never)
+      )
+        return undefined;
+      if (type.isUnion()) {
+        const parts = type.types.map((part) =>
+          fingerprint(part, depth + 1, seen),
+        );
+        return parts.every((part) => part !== undefined)
+          ? JSON.stringify(["union", ...parts.sort()])
+          : undefined;
+      }
+      if (!(flags & ts.TypeFlags.Object)) {
+        if (
+          flags &
+          (ts.TypeFlags.StringLike |
+            ts.TypeFlags.NumberLike |
+            ts.TypeFlags.BigIntLike |
+            ts.TypeFlags.BooleanLike |
+            ts.TypeFlags.Null |
+            ts.TypeFlags.Undefined)
+        )
+          return JSON.stringify([flags, probeChecker.typeToString(type)]);
+        return undefined;
+      }
+      if (probeChecker.isArrayType(type)) {
+        const element = probeChecker.getTypeArguments(type)[0];
+        const shape =
+          element && fingerprint(element, depth + 1, new Set(seen).add(type));
+        if (shape === undefined) return undefined;
+        const readonly = type.target?.symbol?.getName() === "ReadonlyArray";
+        return JSON.stringify(["array", readonly, shape]);
+      }
+      if (probeChecker.isTupleType(type)) {
+        const elements = probeChecker
+          .getTypeArguments(type)
+          .map((element) =>
+            fingerprint(element, depth + 1, new Set(seen).add(type)),
+          );
+        if (elements.some((element) => element === undefined)) return undefined;
+        return JSON.stringify([
+          "tuple",
+          Boolean(type.target.readonly),
+          type.target.elementFlags,
+          elements,
+        ]);
+      }
+      if (
+        type.objectFlags & ts.ObjectFlags.Mapped ||
+        probeChecker.getSignaturesOfType(type, ts.SignatureKind.Call).length ||
+        probeChecker.getSignaturesOfType(type, ts.SignatureKind.Construct)
+          .length ||
+        probeChecker.getIndexInfosOfType(type).length
+      )
+        return undefined;
+      const next = new Set(seen).add(type);
+      const properties = [];
+      for (const property of probeChecker.getPropertiesOfType(type)) {
+        const declarations = property.declarations ?? [];
+        if (
+          !declarations.length ||
+          declarations.some(
+            (declaration) =>
+              !ts.isPropertySignature(declaration) &&
+              !ts.isPropertyAssignment(declaration) &&
+              !ts.isShorthandPropertyAssignment(declaration),
+          )
+        )
+          return undefined;
+        const readonly = declarations.some((declaration) =>
+          Boolean(
+            ts.getCombinedModifierFlags(declaration) &
+            ts.ModifierFlags.Readonly,
+          ),
+        );
+        const value = fingerprint(
+          probeChecker.getTypeOfSymbolAtLocation(property, binding),
+          depth + 1,
+          next,
+        );
+        if (value === undefined) return undefined;
+        properties.push([
+          property.getName(),
+          Boolean(property.flags & ts.SymbolFlags.Optional),
+          readonly,
+          value,
+        ]);
+      }
+      properties.sort((a, b) => a[0].localeCompare(b[0], "en"));
+      return JSON.stringify(["object", properties]);
+    }
+    const originalShape = fingerprint(declared);
+    return (
+      originalShape !== undefined && originalShape === fingerprint(inferred)
+    );
+  }
+
   function stableLocalSymbol(node) {
     if (!ts.isIdentifier(node)) return undefined;
     const symbol = checker.getSymbolAtLocation(node);
@@ -3792,6 +4175,13 @@ function analyzeTree(sourceFile, root, checker, findings) {
       }
     }
 
+    if (hasRedundantStructuralAnnotation(node)) {
+      push(
+        "redundant-type-annotation",
+        node.type,
+        "This annotation matches the independently inferred type; review whether the explicit contract is intentional.",
+      );
+    }
     if (hasRedundantPrimitiveAnnotation(node)) {
       push(
         "redundant-type-annotation",
@@ -5126,6 +5516,7 @@ export async function analyzeProject({
     inputs.sort((a, b) =>
       compareText(a.split(path.sep).join("/"), b.split(path.sep).join("/")),
     );
+  const probeBudget = { remaining: 32 };
   for (const filePath of inputs) {
     const relative = path
       .relative(absoluteRoot, filePath)
@@ -5165,7 +5556,14 @@ export async function analyzeProject({
         [...syntax, ...program.getSemanticDiagnostics(sourceFile)],
         findings,
       );
-      analyzeTree(sourceFile, absoluteRoot, checker, findings);
+      analyzeTree(
+        sourceFile,
+        absoluteRoot,
+        checker,
+        findings,
+        program,
+        probeBudget,
+      );
       collectUnusedBindings(
         referenced,
         sourceFile,
