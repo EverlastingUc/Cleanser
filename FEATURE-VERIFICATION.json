@@ -4810,13 +4810,13 @@
       "id": 273,
       "name": "Interactive terminal UI",
       "category": "CLI Experience",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The clean command provides per-file interactive approval and safely declines when input closes. A richer full-screen terminal interface is not included.",
-      "sourceEvidence": ["src/cli.js"],
-      "testEvidence": ["tests/cli.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "The opt-in clean --tui full-screen terminal review displays scrollable diffs, risk and confidence, and per-file approval or decline. Cancel aborts before writes. Non-TTY sessions use --interactive instead. Terminal state is restored on exit.",
+      "sourceEvidence": ["src/terminal-ui.js", "src/cli.js", "src/cleaner.js"],
+      "testEvidence": ["tests/terminal-ui.test.js", "tests/cli.test.js"],
+      "evidenceGranularity": "feature-level terminal rendering, key handling and cancellation tests",
+      "runtimeVerification": "focused local tests passed"
     },
     {
       "id": 274,

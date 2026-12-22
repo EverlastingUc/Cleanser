@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createTerminalReview } from "./terminal-ui.js";
 import { ruleExamples } from "./rule-explanation.js";
 import {
   readBaseline,
@@ -116,7 +117,7 @@ An existing configuration is never overwritten.
 Cleanser ${VERSION} — ${command === "clean" ? "format project files" : "check formatting"}.
 
 Usage:
-  cleanser ${command} [--changed] [--quiet] [--verbose]${command === "clean" ? " [--interactive] [--allow-dirty] [--commit] [--message=TEXT]" : ""} [--max-files=N] [--max-bytes=N]
+  cleanser ${command} [--changed] [--quiet] [--verbose]${command === "clean" ? " [--interactive|--tui] [--allow-dirty] [--commit] [--message=TEXT]" : ""} [--max-files=N] [--max-bytes=N]
 
 ${
   command === "clean" || command === "format"
@@ -124,7 +125,7 @@ ${
     : "Checks configured files without modifying them."
 }
 Use --changed to limit work to Git changed files.
-${command === "clean" ? "Use --interactive to approve or decline each changed file before writing." : ""}
+${command === "clean" ? "Use --interactive for prompts or --tui for full-screen diff review before writing." : ""}
 Use --quiet to hide successful file and summary output.
 Use --verbose to include risk, confidence, and source-verification details.
 Use --allow-dirty to override configured Git working-tree protection for this run.
@@ -789,7 +790,7 @@ function parseArguments(args) {
           "--quiet",
           "--verbose",
           ...(command === "clean" ? ["--allow-dirty"] : []),
-          ...(command === "clean" ? ["--interactive"] : []),
+          ...(command === "clean" ? ["--interactive", "--tui"] : []),
           ...(command === "clean" ? ["--commit"] : []),
         ]
       : command === "refactor"
@@ -948,6 +949,7 @@ function parseArguments(args) {
     (command === "clean" || command === "check") &&
     options.length <= 9 &&
     !(options.includes("--quiet") && options.includes("--verbose")) &&
+    !(options.includes("--interactive") && options.includes("--tui")) &&
     !(
       options.includes("--commit") &&
       (options.includes("--allow-dirty") || options.includes("--changed"))
@@ -1087,6 +1089,7 @@ function parseArguments(args) {
     applyRefactors: command === "refactor" && options.includes("--apply"),
     verbose: options.includes("--verbose"),
     interactive: command === "clean" && options.includes("--interactive"),
+    tui: command === "clean" && options.includes("--tui"),
     allowDirty: command === "clean" && options.includes("--allow-dirty"),
     commitCleanup: command === "clean" && options.includes("--commit"),
     commitMessage: options
@@ -2350,9 +2353,13 @@ async function run() {
   const changedFiles = parsed.changedOnly
     ? await listChangedFiles({ root: process.cwd() })
     : undefined;
-  const approvalFlow = parsed.interactive ? createApprovalFlow() : undefined;
+  const approvalFlow = parsed.tui
+    ? createTerminalReview()
+    : parsed.interactive
+      ? createApprovalFlow()
+      : undefined;
   let progressDisplayed = false;
-  const showProgress = process.stdout.isTTY && !parsed.quiet;
+  const showProgress = process.stdout.isTTY && !parsed.quiet && !parsed.tui;
   const controller = new AbortController();
   const cancel = () => {
     controller.abort();

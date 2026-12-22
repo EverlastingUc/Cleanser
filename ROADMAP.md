@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 266 are labelled Implemented and 71 Partial. These labels do not establish independent runtime verification. All 71 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 267 are labelled Implemented and 70 Partial. These labels do not establish independent runtime verification. All 70 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -106,7 +106,6 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 - #250 **Configuration migration**. config migrate converts between .cleanser.clns YAML and .cleanser.json while preserving validated settings and rolling back on validation failure. Schema-version migration is not available.
 - #251 **Configuration diagnostics**. Config loading gives actionable schema, inheritance, path and EditorConfig errors; doctor reports the selected config, override count, supported file count and discovered EditorConfig files. Editor integration and automatic repair suggestions remain.
 - #255 **Shared team configuration**. Projects can safely extend a relative configuration file within the project root and layer local overrides. Remote shared packages and team-wide distribution are not implemented.
-- #273 **Interactive terminal UI**. The clean command provides per-file interactive approval and safely declines when input closes. A richer full-screen terminal interface is not included.
 
 ### H. Editor and CI integrations
 

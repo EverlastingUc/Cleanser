@@ -320,3 +320,17 @@ generic functions, complex expressions, recursive types and uncertain types
 are outside the supported proof. Structural probes are bounded to eight per
 file and 32 per analysis, with a 65,536-character source limit. A resource
 limit finding indicates that remaining candidates were not checked.
+
+## Full-screen terminal review
+
+Run `cleanser clean --tui` in an interactive terminal to review each proposed
+formatting change. Use the arrow keys to scroll vertically or horizontally,
+Page Up and Page Down to move by a screen, and Home or End to jump vertically.
+Press A to approve a file, D or N to decline, and Q or Escape to cancel the
+entire operation before writes begin. Ctrl+C also cancels. The terminal must
+be at least 20 columns by 6 rows. Use `cleanser clean --interactive` for
+line-based review in a terminal or a scripted input stream.
+
+The viewer displays the same verified formatting proposals as the normal
+clean command. Existing file approvals, backup and transaction safeguards
+remain active. The interface does not run in non-interactive terminals.

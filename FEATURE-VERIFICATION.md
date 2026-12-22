@@ -4,12 +4,12 @@
 
 | Status      | Count |
 | ----------- | ----: |
-| Implemented |   266 |
-| Partial     |    71 |
+| Implemented |   267 |
+| Partial     |    70 |
 | Planned     |     0 |
 | Duplicate   |     4 |
 
-The catalogue contains 337 canonical features, of which 71 remain partial. Current scope and feature-level source and test evidence are recorded in [the catalogue](feature-catalogue.json) and [verification register](FEATURE-VERIFICATION.json). A catalogue label does not independently establish a runtime pass for every possible input. The [release roadmap](ROADMAP.md) lists the remaining gates.
+The catalogue contains 337 canonical features, of which 70 remain partial. Current scope and feature-level source and test evidence are recorded in [the catalogue](feature-catalogue.json) and [verification register](FEATURE-VERIFICATION.json). A catalogue label does not independently establish a runtime pass for every possible input. The [release roadmap](ROADMAP.md) lists the remaining gates.
 
 AST Explorer moved from the additional entry CAT-341 to CAT-342. Its legacy ID applies only in the additional feature list. The numbered entry #341 remains regular expression risk detection. The CLI command `ast` is unchanged. Neither additional features nor duplicate entries contribute to the canonical count.
 

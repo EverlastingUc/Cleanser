@@ -1747,7 +1747,7 @@ async function cleanProjectOperation({
 
   const approvedFiles = new Set();
   const declinedFiles = new Set();
-  for (const item of changes) {
+  for (const [changeIndex, item] of changes.entries()) {
     throwIfAborted();
     const approved =
       write && approveChange
@@ -1759,6 +1759,8 @@ async function cleanProjectOperation({
             confidence: item.confidence,
             astEquivalent: item.astEquivalent,
             verificationMethod: item.verificationMethod,
+            index: changeIndex + 1,
+            total: changes.length,
           })
         : true;
     if (typeof approved !== "boolean") {

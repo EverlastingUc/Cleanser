@@ -1912,8 +1912,8 @@
       "id": 273,
       "name": "Interactive terminal UI",
       "category": "CLI Experience",
-      "status": "Partial",
-      "notes": "The clean command provides per-file interactive approval and safely declines when input closes. A richer full-screen terminal interface is not included."
+      "status": "Implemented",
+      "notes": "The opt-in clean --tui full-screen terminal review displays scrollable diffs, risk and confidence, and per-file approval or decline. Cancel aborts before writes. Non-TTY sessions use --interactive instead. Terminal state is restored on exit."
     },
     {
       "id": 274,
