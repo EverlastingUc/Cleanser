@@ -14,6 +14,7 @@ const SKIPPED_DIRECTORIES = new Set([
   ".git",
   "node_modules",
   ".cleanser-history",
+  ".cleanser-workspace-backups",
   ".cleanser-journal",
 ]);
 const BUILD_DIRECTORIES = new Set([

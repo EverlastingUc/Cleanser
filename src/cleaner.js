@@ -809,6 +809,7 @@ export function isProtectedProjectPath(relativePath, config) {
           ".cleanser-backups",
           ".cleanser-history",
           ".cleanser-cache",
+          ".cleanser-workspace-backups",
           JOURNAL_DIRECTORY,
         ].includes(segment),
       ) ||

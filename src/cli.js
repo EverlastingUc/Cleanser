@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+import {
+  planWorkspaceCleanup,
+  applyWorkspaceCleanup,
+  restoreWorkspaceCleanup,
+} from "./workspace-cleanup.js";
 import { createTerminalReview } from "./terminal-ui.js";
 import { ruleExamples } from "./rule-explanation.js";
 import {
@@ -437,6 +442,14 @@ Prints each rule ID, severity, and description.
     return;
   }
 
+  if (command === "workspace-clean" || command === "workspace-restore") {
+    console.log(
+      command === "workspace-clean"
+        ? "Usage: cleanser workspace-clean [--format=json]\n       cleanser workspace-clean --apply (--interactive | --approve=PATH ...)"
+        : "Usage: cleanser workspace-restore --run=ID --apply",
+    );
+    return;
+  }
   if (command === "audit") {
     console.log(
       [
@@ -574,6 +587,8 @@ Usage:
   cleanser ast        Inspect a JavaScript or TypeScript syntax tree
   cleanser doctor     Validate project configuration and setup
   cleanser config     Show the effective project configuration
+  cleanser workspace-clean    Preview or approve workspace cleanup
+  cleanser workspace-restore  Restore a workspace cleanup run
   cleanser audit      Inspect project files and dependencies (read-only)
   cleanser git        Inspect status, changes, diffs, history, and blame
   cleanser history    List and verify formatter backups and snapshots
@@ -596,6 +611,45 @@ function parseArguments(args) {
     args = ["preview", ...args.slice(1).filter((arg) => arg !== "--dry-run")];
   }
   const [inputCommand = "help", ...options] = args;
+  if (inputCommand === "workspace-clean") {
+    if (options.length === 1 && ["--help", "-h"].includes(options[0]))
+      return { command: inputCommand, help: true };
+    const apply = options.includes("--apply");
+    const interactive = options.includes("--interactive");
+    const json = options.includes("--format=json");
+    const approved = options
+      .filter((o) => o.startsWith("--approve="))
+      .map((o) => o.slice(10));
+    if (
+      new Set(options).size !== options.length ||
+      options.some(
+        (o) =>
+          !["--apply", "--interactive", "--format=json"].includes(o) &&
+          !o.startsWith("--approve="),
+      ) ||
+      (apply && (json || interactive === approved.length > 0)) ||
+      (!apply && (interactive || approved.length)) ||
+      approved.some((p) => !p)
+    )
+      throw new Error(
+        "Expected workspace-clean [--format=json] or --apply (--interactive | --approve=PATH ...).",
+      );
+    return {
+      command: inputCommand,
+      workspaceApply: apply,
+      workspaceInteractive: interactive,
+      workspaceApproved: approved,
+      json,
+    };
+  }
+  if (inputCommand === "workspace-restore") {
+    if (options.length === 1 && ["--help", "-h"].includes(options[0]))
+      return { command: inputCommand, help: true };
+    const run = options.find((o) => o.startsWith("--run="));
+    if (options.length !== 2 || !options.includes("--apply") || !run)
+      throw new Error("Expected workspace-restore --run=ID --apply.");
+    return { command: inputCommand, workspaceRun: run.slice(6) };
+  }
   if (inputCommand === "baseline") {
     if (
       options.length &&
@@ -1620,6 +1674,60 @@ async function run() {
         null,
         2,
       ),
+    );
+    return;
+  }
+  if (command === "workspace-clean") {
+    const config = await loadOptionalConfig();
+    const plan = await planWorkspaceCleanup({ config });
+    if (!parsed.workspaceApply) {
+      if (parsed.json) console.log(JSON.stringify(plan, null, 2));
+      else if (!plan.length)
+        console.log("No eligible workspace cleanup candidates.");
+      else
+        for (const entry of plan)
+          console.log(`REVIEW  ${entry.path} (${entry.ruleId})`);
+      return;
+    }
+    let approved = parsed.workspaceApproved;
+    if (parsed.workspaceInteractive) {
+      const flow = createApprovalFlow();
+      approved = [];
+      try {
+        for (const entry of plan) {
+          if (
+            await flow.approveChange({
+              filePath: path.resolve(entry.path),
+              risk: "cleanup",
+              confidence: entry.ruleId,
+            })
+          )
+            approved.push(entry.path);
+        }
+      } finally {
+        flow.close();
+      }
+    }
+    if (!approved.length) {
+      console.log("No candidates approved. Nothing changed.");
+      return;
+    }
+    const result = await applyWorkspaceCleanup({
+      config,
+      approved,
+      reviewedPlan: plan,
+    });
+    console.log(
+      `Quarantined ${result.removed.length} item(s). Restore with cleanser workspace-restore --run=${result.runId} --apply`,
+    );
+    return;
+  }
+  if (command === "workspace-restore") {
+    const result = await restoreWorkspaceCleanup({
+      runId: parsed.workspaceRun,
+    });
+    console.log(
+      `Restored ${result.restored.length} item(s) from ${result.runId}.`,
     );
     return;
   }

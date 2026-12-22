@@ -334,3 +334,28 @@ line-based review in a terminal or a scripted input stream.
 The viewer displays the same verified formatting proposals as the normal
 clean command. Existing file approvals, backup and transaction safeguards
 remain active. The interface does not run in non-interactive terminals.
+
+## Workspace cleanup
+
+Run `cleanser workspace-clean` to preview eligible candidates. Use
+`--format=json` for a machine-readable plan. The command never changes files
+without `--apply` and explicit approval.
+
+```sh
+cleanser workspace-clean --apply --interactive
+cleanser workspace-clean --apply --approve=scratch.tmp
+cleanser workspace-restore --run=RUN_ID --apply
+```
+
+Repeat `--approve=PATH` for multiple exact project-relative paths. Interactive
+review defaults to decline. Cleanser checks the plan again before moving
+approved files into `.cleanser-workspace-backups/`. The command prints the run
+ID needed to restore them. Restoration checks backup hashes and refuses to
+overwrite existing files. Keep the backup directory until recovery is no
+longer needed and exclude it from version control.
+
+Candidates are limited to temporary, backup and log files and empty
+directories. Git-tracked files, symbolic links, protected paths and files
+larger than 16 MiB are excluded. Configured file approvals also apply.
+Nonempty build directories, apparently unused source files and assets
+remain review-only. Git must be available to check tracking status.

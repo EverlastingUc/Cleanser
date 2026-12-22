@@ -876,8 +876,8 @@
       "id": 125,
       "name": "Workspace cleanup",
       "category": "Project Cleanup",
-      "status": "Partial",
-      "notes": "Audit lists cleanup candidates without deleting them; interactive cleanup and approval are not implemented."
+      "status": "Implemented",
+      "notes": "Workspace cleanup previews untracked temporary, backup and log files and empty directories. Explicitly approved candidates are quarantined with verified restoration; protected paths, symlinks and tracked files are excluded. Nonempty build directories and uncertain unused assets remain review-only."
     },
     {
       "id": 126,

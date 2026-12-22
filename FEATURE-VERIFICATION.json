@@ -2168,21 +2168,17 @@
       "id": 125,
       "name": "Workspace cleanup",
       "category": "Project Cleanup",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Audit lists cleanup candidates without deleting them; interactive cleanup and approval are not implemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "Workspace cleanup previews untracked temporary, backup and log files and empty directories. Explicitly approved candidates are quarantined with verified restoration; protected paths, symlinks and tracked files are excluded. Nonempty build directories and uncertain unused assets remain review-only.",
       "sourceEvidence": [
+        "src/workspace-cleanup.js",
         "src/project-audit.js",
-        "src/cleaner.js",
-        "src/dependency-graph.js"
+        "src/cli.js"
       ],
-      "testEvidence": [
-        "tests/project-audit.test.js",
-        "tests/cleaner.test.js",
-        "tests/dependency-graph.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": ["tests/workspace-cleanup.test.js"],
+      "evidenceGranularity": "feature-level preview, approval, quarantine, restore and safety tests",
+      "runtimeVerification": "focused local tests passed"
     },
     {
       "id": 126,
