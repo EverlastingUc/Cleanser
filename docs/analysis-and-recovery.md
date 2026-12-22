@@ -421,26 +421,26 @@ verification and appear in `summary.compilerProject`.
 
 Additional language comparisons use the following standalone adapters.
 
-| Language   | Required tool           | Comparison                                                |
-| ---------- | ----------------------- | --------------------------------------------------------- |
-| Python     | Python 3.8+             | Code objects, bytecode, constants and exception tables    |
-| C          | GCC or Clang            | Assembly                                                  |
-| C++        | G++ or Clang++          | Assembly                                                  |
-| Rust       | rustc                   | LLVM IR for a Rust 2021 library                           |
-| Java       | javac                   | Class files with annotation processing disabled           |
-| C#         | Roslyn csc              | Deterministic library assembly                            |
-| Go         | Go toolchain            | Object file with no project imports                       |
-| PHP        | PHP CLI with tokenizer  | Parser tokens, preserving all except whitespace tokens    |
-| Ruby       | MRI Ruby                | Instruction sequence binary                               |
-| Swift      | swiftc                  | LLVM IR                                                   |
-| Kotlin     | kotlinc with JDK        | JVM class files                                           |
-| Dart       | Dart SDK                | Kernel file                                               |
-| Lua        | luac                    | Stripped bytecode                                         |
-| SQL        | Python with SQLite      | EXPLAIN instructions for a standalone read-only statement |
-| Shell      | Bundled shell grammar   | Canonical parser/printer output                           |
-| PowerShell | pwsh                    | PowerShell parser tokens                                  |
-| Svelte     | Bundled Svelte compiler | Client/server JavaScript and CSS                          |
-| Astro      | Bundled Astro compiler  | Component JavaScript, CSS, scripts and metadata           |
+| Language   | Required tool                                        | Comparison                                                |
+| ---------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| Python     | Python 3.8+                                          | Code objects, bytecode, constants and exception tables    |
+| C          | GCC or Clang                                         | Assembly                                                  |
+| C++        | G++ or Clang++                                       | Assembly                                                  |
+| Rust       | rustc                                                | LLVM IR for a Rust 2021 library                           |
+| Java       | javac                                                | Class files with annotation processing disabled           |
+| C#         | Roslyn csc or installed .NET SDK                     | Deterministic library assembly                            |
+| Go         | Go toolchain                                         | Object file with no project imports                       |
+| PHP        | PHP CLI with tokenizer (built-in or local extension) | Parser tokens, preserving all except whitespace tokens    |
+| Ruby       | MRI Ruby                                             | Instruction sequence binary                               |
+| Swift      | swiftc                                               | LLVM IR                                                   |
+| Kotlin     | kotlinc with JDK                                     | JVM class files                                           |
+| Dart       | Dart SDK                                             | Kernel file                                               |
+| Lua        | luac                                                 | Stripped bytecode                                         |
+| SQL        | Python with SQLite                                   | EXPLAIN instructions for a standalone read-only statement |
+| Shell      | Bundled shell grammar                                | Canonical parser/printer output                           |
+| PowerShell | pwsh                                                 | PowerShell parser tokens                                  |
+| Svelte     | Bundled Svelte compiler                              | Client/server JavaScript and CSS                          |
+| Astro      | Bundled Astro compiler                               | Component JavaScript, CSS, scripts and metadata           |
 
 For languages without an ordinary compiler artifact, parser output is
 labelled separately in `compilerOutputMethod`. This is a fallback check
@@ -462,6 +462,13 @@ seconds each and captured outputs to 16 MiB. Missing toolchains produce
 code. Errors and differing artifacts also cause a nonzero exit code.
 The JSON report includes `compilerOutputMethod`, `compilerOutputStatus`,
 and `compilerOutputDifference` where applicable.
+
+For C#, the .NET SDK fallback locates its installed Roslyn compiler and
+matching framework reference assemblies. No MSBuild project or NuGet restore
+is used. PHP starts without the user's php.ini and enables only the installed
+tokenizer extension when needed. The repository CI includes a compiler
+adapter job that provisions Dart and .NET and requires the nine external
+language tests to run without skips.
 
 These standalone adapters do not resolve project dependencies, link native
 binaries, run build scripts or reconstruct package-specific compiler flags.

@@ -37,6 +37,27 @@ jobs:
         if: failure()
         run: node ./src/cli.js preview
 
+  compiler-adapters:
+    name: compiler adapters (required toolchains)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: "10.0.x"
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+        with:
+          sdk: stable
+      - run: npm ci
+      - name: Verify requested compiler adapters without skips
+        env:
+          CLEANSER_REQUIRED_COMPILERS: Rust,C#,Go,PHP,Ruby,Swift,Kotlin,Dart,PowerShell
+        run: node --test tests/polyglot-compiler.test.js tests/dotnet-compiler.test.js
+
   consumer-action:
     name: consumer GitHub Action
     needs: test
@@ -63,7 +84,7 @@ jobs:
       - run: npm run test:coverage
 
   package:
-    needs: [test, coverage, consumer-action]
+    needs: [test, coverage, consumer-action, compiler-adapters]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

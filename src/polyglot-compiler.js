@@ -5,6 +5,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
+import { findDotnetCompiler } from "./dotnet-compiler.js";
 
 const execute = promisify(execFile);
 const MAX_SOURCE = 2 * 1024 * 1024;
@@ -54,7 +55,8 @@ $tokens = token_get_all(file_get_contents($argv[1]), TOKEN_PARSE);
 $out = [];
 foreach ($tokens as $token) {
     if (is_array($token)) {
-        if ($token[0] !== T_WHITESPACE) $out[] = [$token[0], $token[1]];
+        if ($token[0] === T_OPEN_TAG) $out[] = [$token[0], rtrim($token[1])];
+        else if ($token[0] !== T_WHITESPACE) $out[] = [$token[0], $token[1]];
     } else $out[] = $token;
 }
 echo json_encode($out, JSON_THROW_ON_ERROR);
@@ -151,8 +153,17 @@ const specs = [
   {
     extensions: [".cs"],
     method: "csharp-assembly",
-    tools: ["csc"],
-    args: ({ input, output }) => [
+    tools: ["csc", "dotnet"],
+    dotnet: true,
+    args: ({ input, output, sdk }) => [
+      ...(sdk
+        ? [
+            "exec",
+            sdk.compiler,
+            "/nostdlib+",
+            ...sdk.references.map((file) => "/reference:" + file),
+          ]
+        : []),
       "/nologo",
       "/noconfig",
       "/target:library",
@@ -181,7 +192,18 @@ const specs = [
     extensions: [".php"],
     method: "php-parser-tokens",
     tools: ["php"],
-    args: ({ input }) => ["-n", "-r", PHP, input],
+    php: true,
+    args: ({ input, phpExtension }) => [
+      "-n",
+      "-d",
+      "display_errors=stderr",
+      "-d",
+      "log_errors=0",
+      ...(phpExtension ? ["-d", "extension=tokenizer"] : []),
+      "-r",
+      PHP,
+      input,
+    ],
     stdout: true,
   },
   {
@@ -447,6 +469,10 @@ function compilerEnvironment(directory, input, directories) {
     GOCACHE: path.join(directory, "go-cache"),
     DART_SUPPRESS_ANALYTICS: "true",
     DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+    DOTNET_CLI_HOME: directory,
+    DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
+    DOTNET_NOLOGO: "1",
+    DOTNET_MULTILEVEL_LOOKUP: "0",
     POWERSHELL_TELEMETRY_OPTOUT: "1",
     CLEANSER_INPUT: input,
   };
@@ -489,6 +515,50 @@ async function compareExternal(
       windowsHide: true,
     };
     const tool = path.basename(executable).replace(/\.exe$/i, "");
+    let sdk;
+    let phpExtension = false;
+    if (spec.dotnet && tool === "dotnet") {
+      try {
+        const { stdout } = await execute(executable, ["--list-sdks"], options);
+        sdk = await findDotnetCompiler(stdout.toString(), root);
+      } catch {}
+      if (!sdk)
+        return result(
+          spec,
+          "unavailable",
+          "The installed .NET SDK has no usable Roslyn compiler and reference pack.",
+        );
+    }
+    if (spec.php) {
+      const probe = async (extra) => {
+        try {
+          const { stdout } = await execute(
+            executable,
+            [
+              "-n",
+              "-d",
+              "display_errors=stderr",
+              ...extra,
+              "-r",
+              "echo function_exists('token_get_all') ? 'yes' : 'no';",
+            ],
+            options,
+          );
+          return stdout.toString().trim() === "yes";
+        } catch {
+          return false;
+        }
+      };
+      if (!(await probe([]))) {
+        phpExtension = await probe(["-d", "extension=tokenizer"]);
+        if (!phpExtension)
+          return result(
+            spec,
+            "unavailable",
+            "PHP tokenizer extension is not installed.",
+          );
+      }
+    }
     if (spec.java && tool === "java") {
       try {
         const { stdout } = await execute(
@@ -528,7 +598,7 @@ async function compareExternal(
       await fs.writeFile(input, source, "utf8");
       const { stdout } = await execute(
         executable,
-        spec.args({ input, output, empty, tool }),
+        spec.args({ input, output, empty, tool, sdk, phpExtension }),
         options,
       );
       if (!spec.stdout) return outputDigest(output);
@@ -545,6 +615,7 @@ async function compareExternal(
   } catch (error) {
     const message = (
       error.stderr?.toString().trim() ||
+      error.stdout?.toString().trim() ||
       error.message ||
       String(error)
     ).slice(0, 2000);

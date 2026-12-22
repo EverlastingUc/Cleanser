@@ -2742,17 +2742,19 @@
       "sourceEvidence": [
         "src/compiler-compare.js",
         "src/polyglot-compiler.js",
+        "src/dotnet-compiler.js",
         "src/verification.js",
         "src/cli.js"
       ],
       "testEvidence": [
         "tests/compiler-compare.test.js",
         "tests/polyglot-compiler.test.js",
+        "tests/dotnet-compiler.test.js",
         "tests/snapshots.test.js",
         "tests/cli.test.js"
       ],
       "evidenceGranularity": "feature-level project emit, 18-language adapter registration, missing-tool, no-execution, compiler and CLI tests",
-      "runtimeVerification": "JS/TS, Python, C, C++, Java, Lua, SQL, Shell, Svelte and Astro exercised locally; Rust, C#, Go, PHP, Ruby, Swift, Kotlin, Dart and PowerShell toolchains unavailable locally and require runtime verification"
+      "runtimeVerification": "Local JS/TS, Python, C, C++, Java, Lua, SQL, Shell, Svelte and Astro tests passed. GitHub Actions run 51164981997 passed Rust, Go, Ruby, Swift, Kotlin and PowerShell tests, with PHP passing on Windows but failing on Linux. PHP tokenizer loading and Windows canonical paths corrected; C# SDK fallback and required Dart/.NET CI job added. New CI evidence pending."
     },
     {
       "id": 160,

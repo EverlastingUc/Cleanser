@@ -187,7 +187,8 @@ export async function compareProjectCompilerOutput(
   root,
   replacements = new Map(),
 ) {
-  const absoluteRoot = await fs.realpath(path.resolve(root));
+  const inputRoot = path.resolve(root);
+  const absoluteRoot = await fs.realpath(inputRoot);
   const configPath = path.join(absoluteRoot, "tsconfig.json");
   try {
     const stat = await fs.lstat(configPath);
@@ -202,21 +203,43 @@ export async function compareProjectCompilerOutput(
       return { configured: false, equivalent: false, differences: [] };
     throw error;
   }
+  function inside(rootPath, filePath) {
+    const relative = path.relative(rootPath, filePath);
+    return (
+      relative !== ".." &&
+      !relative.startsWith(".." + path.sep) &&
+      !path.isAbsolute(relative)
+    );
+  }
+  const keyFor = (file) => {
+    const normalized = path.resolve(file);
+    return ts.sys.useCaseSensitiveFileNames
+      ? normalized
+      : normalized.toLowerCase();
+  };
   const overlays = new Map();
   for (const [file, source] of replacements) {
     if (typeof source !== "string")
       throw new TypeError("Replacement sources must be strings.");
     const resolved = path.resolve(file);
-    const relative = path.relative(absoluteRoot, resolved);
-    if (
-      relative === ".." ||
-      relative.startsWith(".." + path.sep) ||
-      path.isAbsolute(relative)
-    )
+    // The caller may use a short Windows path (or a root directory alias).
+    // Validate both the lexical path and the actual filesystem target.
+    if (!inside(inputRoot, resolved) && !inside(absoluteRoot, resolved))
       throw new Error(
         "Compiler comparison replacement is outside the project.",
       );
-    overlays.set(resolved, source);
+    const stat = await fs.lstat(resolved);
+    const actual = await fs.realpath(resolved);
+    if (!inside(absoluteRoot, actual))
+      throw new Error(
+        "Compiler comparison replacement is outside the project.",
+      );
+    if (!stat.isFile() || stat.isSymbolicLink())
+      throw new Error(
+        "Compiler comparison replacement must be a regular source file.",
+      );
+    overlays.set(keyFor(actual), source);
+    overlays.set(keyFor(resolved), source);
   }
   const projects = [];
   const visited = new Set();
@@ -317,9 +340,7 @@ export async function compareProjectCompilerOutput(
       onError,
       shouldCreateNewSourceFile,
     ) => {
-      const source = useOverlay
-        ? overlays.get(path.resolve(fileName))
-        : undefined;
+      const source = useOverlay ? overlays.get(keyFor(fileName)) : undefined;
       return source === undefined
         ? originalGetSourceFile(
             fileName,

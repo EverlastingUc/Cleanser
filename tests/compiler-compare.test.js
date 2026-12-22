@@ -168,3 +168,37 @@ test("emitted syntax comparison retains tagged template raw text and JSX content
     false,
   );
 });
+
+test("accepts a root directory alias while rejecting escaping replacement paths", async () => {
+  await withCompilerProject(async (parent) => {
+    const root = path.join(parent, "real");
+    await fs.mkdir(root);
+    await fs.writeFile(
+      path.join(root, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { types: [] },
+        files: ["a.ts"],
+      }),
+    );
+    await fs.writeFile(path.join(root, "a.ts"), "export const value = 1;");
+    const alias = path.join(parent, "alias");
+    await fs.symlink(root, alias, "junction");
+    const comparison = await compareProjectCompilerOutput(
+      alias,
+      new Map([[path.join(alias, "a.ts"), "export const value = 2;"]]),
+    );
+    assert.equal(comparison.equivalent, false);
+    assert.ok(comparison.differences.some((d) => d.includes("a.js")));
+    await fs.writeFile(
+      path.join(parent, "outside.ts"),
+      "export const value = 3;",
+    );
+    await assert.rejects(
+      compareProjectCompilerOutput(
+        alias,
+        new Map([[path.join(parent, "outside.ts"), "export const value = 4;"]]),
+      ),
+      /outside/,
+    );
+  });
+});

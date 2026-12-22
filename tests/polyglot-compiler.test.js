@@ -48,7 +48,7 @@ const fixtures = [
     "sample.php",
     "<?php function value(){return 1;}",
     "<?php function value(){return 2;}",
-    "<?php function value() { return 1; }",
+    "<?php\nfunction value() { return 1; }",
   ],
   ["Ruby", "sample.rb", "def value; 1; end\n", "def value; 2; end\n"],
   [
@@ -102,15 +102,41 @@ test("registers all 18 requested language families", () => {
     );
 });
 
+const requiredCompilers = new Set(
+  (process.env.CLEANSER_REQUIRED_COMPILERS ?? "").split(",").filter(Boolean),
+);
+const invalidSources = new Map([
+  ["Rust", "fn broken("],
+  ["C#", "public class {"],
+  ["Go", "package"],
+  ["PHP", "<?php function broken( {"],
+  ["Ruby", "def"],
+  ["Swift", "func broken("],
+  ["Kotlin", "fun broken("],
+  ["Dart", "void main( {"],
+  ["PowerShell", "function {"],
+]);
+
 for (const [name, file, source, changed, formatted = source] of fixtures) {
   test(`${name}: compares unchanged or formatted input and detects changed output`, async (t) => {
     const same = await compare(source, formatted, file);
     assert.equal(same.applicable, true);
-    if (same.status === "unavailable") return t.skip(same.difference);
+    if (same.status === "unavailable") {
+      assert.ok(
+        !requiredCompilers.has(name),
+        `${name} is required: ${same.difference}`,
+      );
+      return t.skip(same.difference);
+    }
     assert.equal(same.status, "equivalent", JSON.stringify(same));
     const different = await compare(source, changed, file);
     assert.equal(different.status, "mismatch", JSON.stringify(different));
     assert.equal(different.equivalent, false);
+    if (invalidSources.has(name)) {
+      const invalid = invalidSources.get(name);
+      const failed = await compare(invalid, invalid, file);
+      assert.equal(failed.status, "error", JSON.stringify(failed));
+    }
   });
 }
 
