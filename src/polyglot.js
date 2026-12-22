@@ -1,3 +1,4 @@
+import { inspectLanguageDocumentation } from "./language-documentation.js";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -135,6 +136,12 @@ function inspect(tree, cleanup, filePath, language) {
         break;
       }
       if (!root.hasError) {
+        const documentation = inspectLanguageDocumentation(
+          node,
+          language,
+          filePath,
+        );
+        if (documentation) findings.push(documentation);
         if (declarations.has(node.type)) {
           const name = declarationName(node);
           if (name)
@@ -317,7 +324,30 @@ function inspectLua(source, filePath, options) {
     });
   }
   try {
-    parse(source, true);
+    const tree = parse(source, true);
+    const sourceLines = source.split(/\r?\n/);
+    for (const node of tree.body) {
+      if (
+        node.type !== "FunctionDeclaration" ||
+        node.isLocal ||
+        node.identifier?.type !== "Identifier"
+      )
+        continue;
+      const name = node.identifier;
+      const previousLine = sourceLines[node.loc.start.line - 2] ?? "";
+      if (/^\s*---\s*\S/u.test(previousLine)) continue;
+      result.findings.push({
+        filePath,
+        ruleId: "missing-function-documentation",
+        severity: "info",
+        message:
+          "Public declaration has no documentation comment: " + name.name + ".",
+        start: name.range[0],
+        end: name.range[1],
+        line: name.loc.start.line,
+        column: name.loc.start.column + 1,
+      });
+    }
   } catch (error) {
     if (options.cleanup || !(error instanceof SyntaxError)) throw error;
     return {

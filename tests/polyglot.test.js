@@ -30,6 +30,24 @@ export const samples = {
   java: "class A {void a(){if(true){return;}}}",
   php: "<?php function a(){if(true){return;}}",
 };
+// These fixtures also contain public declarations without documentation.
+const documentedFixtureRules = new Set([
+  "python",
+  "c",
+  "cpp",
+  "kotlin",
+  "dart",
+  "lua",
+  "php",
+]);
+function expectedFixtureRules(language) {
+  return [
+    "constant-condition",
+    ...(documentedFixtureRules.has(language)
+      ? ["missing-function-documentation"]
+      : []),
+  ].sort();
+}
 test("concurrent cold grammar requests keep the right language for each source", async () => {
   const entries = Object.entries(samples);
   const results = await Promise.all(
@@ -41,8 +59,8 @@ test("concurrent cold grammar requests keep the right language for each source",
       assert.equal(result.language, name);
       assert.equal(result.formatted, source);
       assert.deepEqual(
-        result.findings.map((f) => f.ruleId),
-        ["constant-condition"],
+        result.findings.map((f) => f.ruleId).sort(),
+        expectedFixtureRules(name),
       );
       return result;
     }),
@@ -61,8 +79,8 @@ for (const [name, source] of Object.entries(samples)) {
       const file = "example" + ext;
       const result = await inspectLanguage(source, file);
       assert.deepEqual(
-        result.findings.map((f) => f.ruleId),
-        ["constant-condition"],
+        result.findings.map((f) => f.ruleId).sort(),
+        expectedFixtureRules(name),
       );
       assert.ok(
         result.symbols.some((s) => ["a", "M"].includes(s.name)),

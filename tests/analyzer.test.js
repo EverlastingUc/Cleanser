@@ -400,7 +400,7 @@ test("checks JSDoc coverage for exported interfaces, types, enums, and variables
       findings.filter(
         (finding) => finding.ruleId === "missing-public-documentation",
       ).length,
-      4,
+      6, // Four declarations, one interface property and one enum member.
     );
   } finally {
     await fs.rm(root, { recursive: true, force: true });

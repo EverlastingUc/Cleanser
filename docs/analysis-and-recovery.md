@@ -359,3 +359,19 @@ directories. Git-tracked files, symbolic links, protected paths and files
 larger than 16 MiB are excluded. Configured file approvals also apply.
 Nonempty build directories, apparently unused source files and assets
 remain review-only. Git must be available to check tracking status.
+
+## Missing public documentation
+
+The analyzer reports missing descriptions for exported JavaScript and
+TypeScript declarations and public class, interface and type members.
+Local export aliases and supported CommonJS assignments are checked at their
+declaration. Re-exports are checked at the defining file, avoiding duplicate
+findings. Private and protected members and local variables are excluded.
+
+Bundled language parsers also check statically visible top-level declarations
+using Python docstrings, Rust/Dart/Swift documentation comments, Go comments,
+Javadoc, C# XML comments, Doxygen-style comments, PHPDoc, Kotlin KDoc,
+Ruby comments and Lua triple-dash comments. Language visibility is determined
+conservatively. Non-JS/TS member visibility, generated declarations and
+dynamic exports are not inferred. Findings are informational by default and
+respect the configured rule severity and overrides.

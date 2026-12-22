@@ -1,3 +1,4 @@
+import { publicDocumentationTargets } from "./public-documentation.js";
 import {
   analysisCacheKey,
   readAnalysisCache,
@@ -2135,59 +2136,28 @@ function hasValueReturn(node) {
   return found;
 }
 
-function analyzeDocumentation(node, push) {
+function analyzeDocumentation(node, push, targets) {
+  const kind = targets.get(node);
+  if (!kind) return;
   const isFunctionDeclaration =
-    ts.isFunctionDeclaration(node) ||
-    ts.isMethodDeclaration(node) ||
-    ts.isConstructorDeclaration(node) ||
-    ts.isGetAccessorDeclaration(node) ||
-    ts.isSetAccessorDeclaration(node);
-  const isClassDeclaration = ts.isClassDeclaration(node);
-  const isOtherPublicDeclaration =
-    ts.isInterfaceDeclaration(node) ||
-    ts.isTypeAliasDeclaration(node) ||
-    ts.isEnumDeclaration(node) ||
-    ts.isVariableStatement(node);
-  if (
-    !isFunctionDeclaration &&
-    !isClassDeclaration &&
-    !isOtherPublicDeclaration
-  ) {
-    return;
-  }
-
-  const modifiers = modifierNames(node);
-  if (
-    modifiers.includes(ts.SyntaxKind.PrivateKeyword) ||
-    modifiers.includes(ts.SyntaxKind.ProtectedKeyword)
-  ) {
-    return;
-  }
-  let isPublicApi = modifiers.includes(ts.SyntaxKind.ExportKeyword);
-  for (
-    let parent = node.parent;
-    !isPublicApi && parent;
-    parent = parent.parent
-  ) {
-    if (
-      ts.isClassDeclaration(parent) &&
-      modifierNames(parent).includes(ts.SyntaxKind.ExportKeyword)
-    ) {
-      isPublicApi = true;
-      break;
-    }
-    if (ts.isSourceFile(parent)) break;
-  }
-  if (!isPublicApi) return;
-
+    kind === "function" && Array.isArray(node.parameters);
   const docs = node.jsDoc ?? [];
   const tags = docs.flatMap((doc) => [...(doc.tags ?? [])]);
   const descriptions = docs
-    .map((doc) => (typeof doc.comment === "string" ? doc.comment.trim() : ""))
+    .map((doc) =>
+      typeof doc.comment === "string"
+        ? doc.comment.trim()
+        : Array.isArray(doc.comment)
+          ? doc.comment
+              .map((part) => part.text ?? "")
+              .join("")
+              .trim()
+          : "",
+    )
     .filter(Boolean);
   if (descriptions.length === 0) {
     push(
-      isFunctionDeclaration || isClassDeclaration
+      kind === "function"
         ? "missing-function-documentation"
         : "missing-public-documentation",
       node.name ?? node,
@@ -3323,6 +3293,7 @@ function analyzeTree(
   const push = (ruleId, node, message) => {
     findings.push(createFinding(sourceFile, root, ruleId, node, message));
   };
+  const documentationTargets = publicDocumentationTargets(sourceFile, checker);
   const seenImports = new Map();
   const dependencies = new Set();
   const printer = ts.createPrinter({ removeComments: true });
@@ -4167,7 +4138,7 @@ function analyzeTree(
   }
 
   function visit(node) {
-    analyzeDocumentation(node, push);
+    analyzeDocumentation(node, push, documentationTargets);
 
     if (
       ts.isCallExpression(node) &&

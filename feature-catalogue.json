@@ -883,8 +883,8 @@
       "id": 126,
       "name": "Missing documentation detection",
       "category": "Documentation and Comment Analysis",
-      "status": "Partial",
-      "notes": "JSDoc coverage checks exported functions, classes, interfaces, type aliases, enums, and variables; other declaration forms and languages remain outside scope."
+      "status": "Implemented",
+      "notes": "Detects missing descriptions on exported JS/TS declarations and public members, including local export aliases and CommonJS assignments. Supported polyglot parsers check statically visible top-level declarations using language documentation conventions. Private, generated and unresolved declarations are excluded; non-JS member coverage is not inferred."
     },
     {
       "id": 127,

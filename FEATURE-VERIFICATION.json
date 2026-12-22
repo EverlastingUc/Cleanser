@@ -2184,16 +2184,23 @@
       "id": 126,
       "name": "Missing documentation detection",
       "category": "Documentation and Comment Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "JSDoc coverage checks exported functions, classes, interfaces, type aliases, enums, and variables; other declaration forms and languages remain outside scope.",
-      "sourceEvidence": ["src/documentation-audit.js", "src/project-audit.js"],
-      "testEvidence": [
-        "tests/documentation-audit.test.js",
-        "tests/project-audit.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "Detects missing descriptions on exported JS/TS declarations and public members, including local export aliases and CommonJS assignments. Supported polyglot parsers check statically visible top-level declarations using language documentation conventions. Private, generated and unresolved declarations are excluded; non-JS member coverage is not inferred.",
+      "sourceEvidence": [
+        "src/public-documentation.js",
+        "src/language-documentation.js",
+        "src/analyzer.js",
+        "src/polyglot.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/public-documentation.test.js",
+        "tests/language-documentation.test.js",
+        "tests/analyzer.test.js",
+        "tests/polyglot.test.js"
+      ],
+      "evidenceGranularity": "feature-level positive, negative, visibility, language and rule policy tests",
+      "runtimeVerification": "focused local tests passed"
     },
     {
       "id": 127,
