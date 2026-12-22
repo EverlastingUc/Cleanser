@@ -11,6 +11,7 @@ Cleanser is a Node.js tool for formatting supported project files and inspecting
 - **CLI workflows** for cleaning, checking, analyzing, auditing, reporting, security checks, dependency graphs, metrics, and cleanup scoring.
 - **Multi-language formatting** through Prettier and its language plugins; see the [formatter support matrix](docs/formatter-support.md).
 - **Static analysis** for JavaScript and TypeScript with configurable rules and presets, plus [offline language and data-format checks](docs/formatter-support.md).
+- **Framework and build inspection** for 16 ecosystems through the read-only project audit; see [supported checks](docs/analysis-and-recovery.md#framework-and-build-inspection).
 - **Safety controls** including read-only checks and previews, backups, path protections, syntax-error handling, and guarded writes.
 - **Git integration** for working-tree checks and dedicated formatting commits.
 - **GitHub Actions** through a reusable read-only formatting-check action; see [GitHub Actions](docs/github-action.md).

@@ -112,7 +112,7 @@ test("audit flags likely empty JavaScript and TypeScript test files", async () =
   });
 });
 
-test("project audit identifies framework and build metadata without claiming deep analysis", async () => {
+test("project audit identifies framework and build metadata and reports bounded analysis coverage", async () => {
   await withProject(async (root) => {
     await fs.writeFile(
       path.join(root, "package.json"),
@@ -157,6 +157,7 @@ test("project audit identifies framework and build metadata without claiming dee
       (item) => item.ruleId === "framework-detected",
     );
     assert.equal(result.summary.frameworkCount, 16);
+    assert.equal(result.summary.frameworkAnalysis.inspectedProjectCount, 16);
     assert.deepEqual(
       [
         ...new Set(
@@ -186,7 +187,7 @@ test("project audit identifies framework and build metadata without claiming dee
     );
     assert.ok(
       detections.every((item) =>
-        /does not validate framework-specific/.test(item.message),
+        /bounded framework inspection/.test(item.message),
       ),
     );
   });

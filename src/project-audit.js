@@ -9,6 +9,7 @@ import { isSafeProjectFile, matchesPattern } from "./cleaner.js";
 import { auditMarkdownDocuments } from "./documentation-audit.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { detectProjectFrameworks } from "./framework-detection.js";
+import { analyzeProjectFrameworks } from "./framework-analysis.js";
 
 const SKIPPED_DIRECTORIES = new Set([
   ".git",
@@ -1847,10 +1848,20 @@ export async function auditProject({ root = process.cwd(), checkLink } = {}) {
       finding(
         framework.filePath,
         "framework-detected",
-        `Detected likely ${framework.name} project metadata; this audit does not validate framework-specific source conventions.`,
+        `Detected likely ${framework.name} project metadata; see bounded framework inspection for supporting source and configuration evidence.`,
       ),
     );
   }
+
+  const frameworkAnalysis = await analyzeProjectFrameworks({
+    root: absoluteRoot,
+    files: projectFiles,
+    frameworks,
+  });
+  const { findings: frameworkFindings, ...frameworkSummary } =
+    frameworkAnalysis;
+  summary.frameworkAnalysis = frameworkSummary;
+  findings.push(...frameworkFindings);
 
   const manifest = await readJsonFile(path.join(absoluteRoot, "package.json"));
   const workspace = await workspaceEvidence(

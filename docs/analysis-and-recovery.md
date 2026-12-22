@@ -287,6 +287,65 @@ documents, including explicit HTML `id` attributes and legacy `<a name>` anchors
 
 To check one public link, run `cleanser audit --check-link=https://example.org/guide` with the exact canonical URL present in the Markdown. This sends a single HTTPS HEAD request to that destination. The checker rejects credentials, query strings, fragments, custom ports, IP literals and non-public IPv4 destinations. It pins the checked DNS address, sets a five-second deadline and follows zero redirects. HTTP 404 and 410 indicate missing documents. Other failures, redirects, IPv6-only hosts and unsupported HEAD requests remain unverified. No cookies, source text or response bodies are needed. Use the option only for links you intend to contact.
 
+## Framework and build inspection
+
+Run `cleanser audit` for review findings with file, line and column locations, or
+`cleanser audit --json` for machine-readable results. The audit identifies
+likely frameworks from dependency manifests and build markers, then inspects
+recognized source or configuration files within each detected project.
+
+| Feature         | Supported static inspection                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| #223 React      | Imported hook calls inside conditional branches or loops; raw JSX HTML                                   |
+| #224 Next.js    | App Router imports, client/server-only import conflicts, Pages Router data exports in App Router entries |
+| #225 Vue        | Template directive conflicts, unkeyed lists, raw HTML                                                    |
+| #226 Angular    | Component template conflicts, missing literal resource references, workspace directory references        |
+| #227 Svelte     | Unkeyed each blocks and raw HTML tags                                                                    |
+| #228 Node.js    | Bare CommonJS references in ES modules, missing literal JavaScript main/bin entries                      |
+| #229 Express    | Duplicate direct literal method/path registrations, missing handler arguments                            |
+| #230 NestJS     | Duplicate literal controller routes, repeated direct module entries                                      |
+| #231 Django     | Literal debug and wildcard host settings, duplicate imported URL patterns                                |
+| #232 Flask      | Explicit debug mode and duplicate literal route/method registrations                                     |
+| #233 Laravel    | Duplicate top-level literal Route facade registrations in routes files                                   |
+| #234 Spring     | Duplicate literal HTTP mappings inside annotated REST controllers                                        |
+| #235 .NET       | Minimal API duplicate routes, unconditional MSBuild project references, target framework declarations    |
+| #236 Cargo      | Literal manifest target/dependency paths, conventional crate-root external module paths                  |
+| #237 Go modules | Module directives, literal local replacements, mixed package declarations in ordinary source files       |
+| #238 CMake      | Top-level literal subdirectories and duplicate target declarations                                       |
+
+JSON includes `summary.frameworkAnalysis.projects`, with a project root,
+manifest paths, checked/skipped file counts, location-bearing evidence and
+finding counts. `metadata-only` indicates a marker without corroborating
+supported source/configuration evidence; `corroborated` indicates at least one
+recognized source/configuration construct. These labels are not a guarantee
+of framework installation or a working build. Each finding has its framework
+ID, project root, confidence (`high` for direct syntax patterns or `review`
+where context matters), and `reviewOnly: true`. Even high-confidence
+findings are not automatic fixes.
+
+Nested ecosystem manifests form separate boundaries, including nested packages
+that do not declare the parent framework. Multiple frameworks may coexist at
+one root. Detection is limited to recognized dependency/marker formats
+(including Python requirements, PEP 621 arrays, Poetry and Pipfile dependency
+tables). Source inspection uses bundled parsers; CMake and go.mod use narrowly
+scoped literal command/directive scanning. No project scripts, compilers,
+dependency installs, framework configurations as executable code, or
+network requests are run by these checks.
+
+Files are inspected only within the scanned project. Generated, vendored and
+common dependency directories are excluded. Unreadable, non-UTF-8,
+oversized, symlinked and unparseable inputs are skipped. Inspection is bounded
+to 512 KiB per file, 24 MiB of source, 1,500 cached reads and 256 detected
+projects; up to 100 findings and 100 evidence entries are retained per
+project/framework pair. The JSON reports budget exhaustion and truncation.
+A missing path means absent from the scanned file inventory, not necessarily
+missing at build time; generated files, ignored directories, empty directories
+and out-of-tree references may not be represented. Dynamic paths, conditional
+CMake/MSBuild declarations, custom aliases, indirect registrations, runtime
+routing, framework version differences and full type resolution are outside
+the supported scope. Review findings in context; a clean audit is not a
+substitute for framework linting, builds or integration tests.
+
 ## Crash recovery
 
 Every multi-file write (`clean`, applying safe fixes, and run `undo`/`redo`) records a transaction in `.cleanser-journal/` before the first project file is touched. The journal holds each file's original and new content with SHA-256 checksums, and its manifest is renamed into place only after every snapshot is on disk. A journal directory without a manifest therefore means no project file was ever written.

@@ -145,8 +145,19 @@
       "tests": ["tests/cleaner.test.js", "tests/language-adapters.test.js"]
     },
     "Framework and Ecosystem Support": {
-      "source": ["src/framework-detection.js", "src/project-audit.js"],
-      "tests": ["tests/project-audit.test.js"]
+      "source": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/framework-js.js",
+        "src/framework-native.js",
+        "src/framework-config.js",
+        "src/polyglot.js",
+        "src/project-audit.js"
+      ],
+      "tests": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ]
     },
     "Configuration System": {
       "source": [
@@ -4067,193 +4078,333 @@
       "id": 223,
       "name": "React analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Flags conditional calls to imported React hooks and raw HTML JSX attributes. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #223 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 224,
       "name": "Next.js project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks App Router imports, client/server-only module conflicts and Pages Router data exports in App Router entries. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #224 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 225,
       "name": "Vue project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Inspects Vue templates for simultaneous v-for/v-if, unkeyed lists and raw HTML. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #225 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 226,
       "name": "Angular project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Inspects Angular component decorator template conflicts and missing literal resources, plus workspace directory references. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js",
+        "src/framework-config.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #226 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 227,
       "name": "Svelte project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Inspects Svelte components for unkeyed each blocks and raw HTML tags. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #227 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 228,
       "name": "Node.js project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks bare CommonJS references in ES modules and missing literal JavaScript package entry paths. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js",
+        "src/framework-config.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #228 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 229,
       "name": "Express project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Identifies top-level duplicate literal routes and handlerless registrations on recognized Express applications or routers. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #229 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 230,
       "name": "NestJS project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks recognized NestJS controller route duplicates and repeated direct module metadata entries. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-js.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #230 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 231,
       "name": "Django project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Reviews literal Django DEBUG and ALLOWED_HOSTS settings and duplicate imported URL patterns. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #231 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 232,
       "name": "Flask project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Reviews explicit Flask debug mode and repeated literal route/method registrations on recognized applications or blueprints. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #232 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 233,
       "name": "Laravel project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks duplicate top-level literal Laravel Route facade registrations in routes files. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #233 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 234,
       "name": "Spring project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks repeated literal HTTP mapping annotations in recognized Spring REST controllers. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #234 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 235,
       "name": ".NET project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks ASP.NET minimal API route duplicates and unconditional MSBuild project references or conflicting target framework properties. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js",
+        "src/framework-config.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #235 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 236,
       "name": "Cargo project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks literal Cargo target and dependency paths and unattributed external modules at conventional Rust crate roots. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js",
+        "src/framework-config.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #236 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 237,
       "name": "Go module analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks Go module directives, literal local replacement paths and conflicting package declarations in ordinary source variants. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-native.js",
+        "src/polyglot.js",
+        "src/framework-config.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #237 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 238,
       "name": "CMake project analysis",
       "category": "Framework and Ecosystem Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.",
-      "sourceEvidence": ["src/framework-detection.js", "src/project-audit.js"],
-      "testEvidence": ["tests/project-audit.test.js"],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Checks direct top-level CMake literal subdirectory references and duplicate literal target names. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation.",
+      "sourceEvidence": [
+        "src/framework-detection.js",
+        "src/framework-analysis.js",
+        "src/project-audit.js",
+        "src/framework-config.js"
+      ],
+      "testEvidence": [
+        "tests/framework-analysis.test.js",
+        "tests/project-audit.test.js"
+      ],
+      "evidenceGranularity": "Individual positive and negative #238 fixture plus mixed workspace, bounded-input and read-only integration tests.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 239,

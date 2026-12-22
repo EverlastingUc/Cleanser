@@ -1562,113 +1562,113 @@
       "id": 223,
       "name": "React analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Flags conditional calls to imported React hooks and raw HTML JSX attributes. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 224,
       "name": "Next.js project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks App Router imports, client/server-only module conflicts and Pages Router data exports in App Router entries. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 225,
       "name": "Vue project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Inspects Vue templates for simultaneous v-for/v-if, unkeyed lists and raw HTML. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 226,
       "name": "Angular project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Inspects Angular component decorator template conflicts and missing literal resources, plus workspace directory references. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 227,
       "name": "Svelte project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Inspects Svelte components for unkeyed each blocks and raw HTML tags. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 228,
       "name": "Node.js project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks bare CommonJS references in ES modules and missing literal JavaScript package entry paths. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 229,
       "name": "Express project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Identifies top-level duplicate literal routes and handlerless registrations on recognized Express applications or routers. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 230,
       "name": "NestJS project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks recognized NestJS controller route duplicates and repeated direct module metadata entries. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 231,
       "name": "Django project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Reviews literal Django DEBUG and ALLOWED_HOSTS settings and duplicate imported URL patterns. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 232,
       "name": "Flask project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Reviews explicit Flask debug mode and repeated literal route/method registrations on recognized applications or blueprints. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 233,
       "name": "Laravel project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks duplicate top-level literal Laravel Route facade registrations in routes files. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 234,
       "name": "Spring project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks repeated literal HTTP mapping annotations in recognized Spring REST controllers. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 235,
       "name": ".NET project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks ASP.NET minimal API route duplicates and unconditional MSBuild project references or conflicting target framework properties. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 236,
       "name": "Cargo project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks literal Cargo target and dependency paths and unattributed external modules at conventional Rust crate roots. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 237,
       "name": "Go module analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks Go module directives, literal local replacement paths and conflicting package declarations in ordinary source variants. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 238,
       "name": "CMake project analysis",
       "category": "Framework and Ecosystem Support",
-      "status": "Partial",
-      "notes": "Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Checks direct top-level CMake literal subdirectory references and duplicate literal target names. Bounded read-only project audit with source/configuration evidence and review findings; no build, execution, dynamic resolution or exhaustive framework validation."
     },
     {
       "id": 239,

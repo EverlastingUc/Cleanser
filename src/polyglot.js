@@ -37,7 +37,7 @@ async function parserFor(name) {
   });
   const { Parser, Language } = await runtime;
   if (!languages.has(name)) {
-    const pkg = ["kotlin"].includes(name)
+    const pkg = ["kotlin", "toml"].includes(name)
       ? "tree-sitter-wasms"
       : "@repomix/tree-sitter-wasms";
     const location = require.resolve(
@@ -388,4 +388,30 @@ function inspectLua(source, filePath, options) {
     result.formatted = formatted;
   }
   return result;
+}
+
+// Inspect a parsed source tree synchronously without retaining WASM nodes.
+// The callback is skipped for invalid syntax, unsupported grammars or oversized input.
+export async function withLanguageSyntaxTree(source, filePath, inspectTree) {
+  const ext = path.extname(filePath).toLowerCase();
+  const language = ext === ".toml" ? "toml" : grammars[ext];
+  if (
+    !language ||
+    language === "lua" ||
+    Buffer.byteLength(source) > 2 * 1024 * 1024
+  )
+    return undefined;
+  const parser = await parserFor(language);
+  try {
+    const tree = parser.parse(source);
+    if (!tree) return undefined;
+    try {
+      if (tree.rootNode.hasError) return undefined;
+      return inspectTree(tree.rootNode);
+    } finally {
+      tree.delete();
+    }
+  } finally {
+    parser.delete();
+  }
 }

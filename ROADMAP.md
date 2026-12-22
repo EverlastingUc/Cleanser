@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 272 are labelled Implemented and 65 Partial. These labels do not establish independent runtime verification. All 65 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 288 are labelled Implemented and 49 Partial. These labels do not establish independent runtime verification. All 49 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -73,24 +73,7 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 
 ### F. Framework and build intelligence
 
-**Completion gate.** Implement framework-specific project inspection for each listed ecosystem using manifests and relevant source/configuration files. Test positive and negative projects, mixed workspaces and conflicting evidence. Report confidence and evidence without executing project code.
-
-- #223 **React analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #224 **Next.js project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #225 **Vue project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #226 **Angular project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #227 **Svelte project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #228 **Node.js project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #229 **Express project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #230 **NestJS project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #231 **Django project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #232 **Flask project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #233 **Laravel project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #234 **Spring project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #235 **.NET project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #236 **Cargo project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #237 **Go module analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
-- #238 **CMake project analysis**. Project audit detects framework or build metadata from manifests and marker files only; framework-specific source analysis is not implemented.
+The bounded project inspection scope for #223–238 is implemented. The audit combines manifests with framework-specific source and configuration checks, records confidence and evidence, separates nested manifests, and never executes project code. See [Framework and build inspection](docs/analysis-and-recovery.md#framework-and-build-inspection) for supported checks and limitations.
 
 ### G. Configuration and CLI
 

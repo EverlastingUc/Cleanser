@@ -1742,7 +1742,9 @@ async function run() {
         "Selected HTTPS link: " + result.summary.documentation.remoteLinkStatus,
       );
     for (const item of result.findings) {
-      console.log(`${item.filePath} ${item.ruleId} ${item.message}`);
+      console.log(
+        `${item.frameworkId ? `${item.filePath}:${item.line}:${item.column}` : item.filePath} ${item.ruleId} ${item.message}`,
+      );
     }
     console.log(
       `\nScanned ${result.summary.fileCount} file(s) in ${result.summary.directoryCount} directory(s); ${result.findings.length} finding(s).`,

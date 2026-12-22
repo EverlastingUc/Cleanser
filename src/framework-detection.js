@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isSafeProjectFile } from "./cleaner.js";
+import { withLanguageSyntaxTree } from "./polyglot.js";
 
 const PACKAGE_FRAMEWORKS = new Map([
   ["react", { id: 223, name: "React" }],
@@ -32,12 +33,23 @@ function packageDependencies(manifest) {
   return names;
 }
 
-async function readJson(root, filePath) {
-  if (!(await isSafeProjectFile(root, filePath))) return undefined;
+async function readBounded(root, filePath) {
   try {
-    const value = JSON.parse(
-      await fs.readFile(path.join(root, filePath), "utf8"),
-    );
+    if (!(await isSafeProjectFile(root, filePath))) return "";
+    const absolute = path.join(root, filePath);
+    const stats = await fs.stat(absolute);
+    if (stats.size > 512 * 1024) return "";
+    const contents = await fs.readFile(absolute);
+    if (contents.length > 512 * 1024) return "";
+    return new TextDecoder("utf-8", { fatal: true }).decode(contents);
+  } catch {
+    return "";
+  }
+}
+
+async function readJson(root, filePath) {
+  try {
+    const value = JSON.parse(await readBounded(root, filePath));
     return value && typeof value === "object" && !Array.isArray(value)
       ? value
       : undefined;
@@ -59,11 +71,17 @@ export async function detectProjectFrameworks({ root, files }) {
   }
   const absoluteRoot = path.resolve(root);
   const sortedFiles = [...files].sort(compareText);
-  const javascriptDirectories = new Set(
+  const packageDirs = new Set(
     sortedFiles
-      .filter((filePath) => /\.[cm]?js$/i.test(filePath))
-      .map((filePath) => path.posix.dirname(filePath)),
+      .filter((file) => path.posix.basename(file) === "package.json")
+      .map((file) => path.posix.dirname(file)),
   );
+  const javascriptDirectories = new Set();
+  for (const file of sortedFiles.filter((file) => /\.[cm]?js$/i.test(file))) {
+    let dir = path.posix.dirname(file);
+    while (dir !== "." && !packageDirs.has(dir)) dir = path.posix.dirname(dir);
+    if (packageDirs.has(dir)) javascriptDirectories.add(dir);
+  }
   const detections = new Map();
 
   for (const filePath of sortedFiles) {
@@ -81,6 +99,10 @@ export async function detectProjectFrameworks({ root, files }) {
     }
     if (
       typeof manifest.engines?.node === "string" ||
+      typeof manifest.bin === "string" ||
+      (manifest.bin && typeof manifest.bin === "object") ||
+      dependencies.has("express") ||
+      dependencies.has("@nestjs/core") ||
       (dependencies.size > 0 && javascriptDirectories.has(directory))
     ) {
       add(detections, 228, "Node.js", sourceFile);
@@ -90,10 +112,7 @@ export async function detectProjectFrameworks({ root, files }) {
   const textCache = new Map();
   async function readText(filePath) {
     if (textCache.has(filePath)) return textCache.get(filePath);
-    if (!(await isSafeProjectFile(absoluteRoot, filePath))) return "";
-    const value = await fs
-      .readFile(path.join(absoluteRoot, filePath), "utf8")
-      .catch(() => "");
+    const value = await readBounded(absoluteRoot, filePath);
     textCache.set(filePath, value);
     return value;
   }
@@ -105,12 +124,56 @@ export async function detectProjectFrameworks({ root, files }) {
   );
   for (const filePath of pythonFiles) {
     const source = await readText(filePath);
-    if (/^\s*["']?django(?:\[[^\]]*\])?\s*(?:[<>=!~;,"']|$)/im.test(source)) {
-      add(detections, 231, "Django", filePath);
+    const names = new Set();
+    const addName = (value) => {
+      const match =
+        /^["']?(django|flask)(?:\[[^\]]*\])?\s*(?:[<>=!~;,"']|$)/i.exec(
+          value.trim(),
+        );
+      if (match) names.add(match[1].toLowerCase());
+    };
+    if (/requirements[^/]*\.txt$/i.test(filePath)) {
+      source.split(/\r?\n/).forEach(addName);
+    } else {
+      try {
+        // Only dependency tables or PEP 621 dependency arrays count. Do not
+        // infer frameworks from comments, descriptions or arbitrary strings.
+        await withLanguageSyntaxTree(source, "project.toml", (root) => {
+          for (const table of root.namedChildren) {
+            if (table.type !== "table") continue;
+            const section = table.firstNamedChild?.text;
+            for (const pair of table.namedChildren.slice(1)) {
+              if (pair.type !== "pair") continue;
+              const key = pair.firstNamedChild?.text;
+              if (
+                [
+                  "packages",
+                  "dev-packages",
+                  "tool.poetry.dependencies",
+                  "tool.poetry.dev-dependencies",
+                ].includes(section)
+              )
+                addName(key);
+              if (
+                (section === "project" && key === "dependencies") ||
+                section === "project.optional-dependencies" ||
+                section === "dependency-groups"
+              ) {
+                const array = pair.namedChildren[1];
+                if (array?.type === "array")
+                  for (const item of array.namedChildren)
+                    if (item.type === "string") addName(item.text);
+              }
+            }
+          }
+          return true;
+        });
+      } catch {
+        /* Unsupported or unavailable parser: do not infer dependencies. */
+      }
     }
-    if (/^\s*["']?flask(?:\[[^\]]*\])?\s*(?:[<>=!~;,"']|$)/im.test(source)) {
-      add(detections, 232, "Flask", filePath);
-    }
+    if (names.has("django")) add(detections, 231, "Django", filePath);
+    if (names.has("flask")) add(detections, 232, "Flask", filePath);
   }
 
   for (const filePath of sortedFiles) {
@@ -126,12 +189,20 @@ export async function detectProjectFrameworks({ root, files }) {
       }
     } else if (basename === "pom.xml") {
       const source = await readText(filePath);
-      if (/org\.springframework|spring-boot-starter/i.test(source)) {
+      if (
+        /org\.springframework|spring-boot-starter/i.test(
+          source.replace(/<!--[\s\S]*?-->/g, ""),
+        )
+      ) {
         add(detections, 234, "Spring", filePath);
       }
     } else if (basename === "build.gradle" || basename === "build.gradle.kts") {
       const source = await readText(filePath);
-      if (/org\.springframework\.boot|spring-boot/i.test(source)) {
+      if (
+        /org\.springframework\.boot|spring-boot/i.test(
+          source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""),
+        )
+      ) {
         add(detections, 234, "Spring", filePath);
       }
     } else if (/\.csproj$/i.test(basename) || basename.endsWith(".sln")) {
