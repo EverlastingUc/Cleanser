@@ -1845,6 +1845,13 @@ async function run() {
               : "ERROR";
         console.log(`${label}  ${item.filePath}${detail}`);
       }
+      if (
+        result.summary.compilerProject &&
+        !result.summary.compilerProject.equivalent
+      ) {
+        for (const difference of result.summary.compilerProject.differences)
+          console.log(`Project compiler mismatch: ${difference}`);
+      }
       console.log(
         `\nVerified ${result.summary.filesScanned} file(s); ${result.summary.deterministic} deterministic; ${result.summary.nondeterministic} formatting mismatch(es); ${result.summary.errors} error(s)${parsed.compilerOutput ? `; compiler output checked for ${result.summary.compilerFilesScanned} file(s) with ${result.summary.compilerMismatches} mismatch(es)` : ""}.`,
       );

@@ -407,3 +407,21 @@ root. Missing, circular and outside-root references are reported, and traversal
 is limited to 256 projects. Source redirects allow referenced projects to be
 checked without prebuilt declarations. This command uses the bundled
 TypeScript compiler and does not run other language compilers or build scripts.
+
+## Compiler output comparison
+
+Run `cleanser verify --compiler` or add `--format=json` for a report.
+Cleanser compares TypeScript's emitted syntax trees for supported JS/TS files.
+When a root `tsconfig.json` exists, it also compiles the configured project
+and its references twice in memory, using the original sources and the
+proposed formatting together. Module resolution and compiler options apply.
+JavaScript and configured declaration output are compared. Source maps and
+build-info files are excluded. Project errors or differing output fail
+verification and appear in `summary.compilerProject`.
+
+No emitted programs, package scripts or compiler plugins are run. Compiler
+outputs are captured in memory and never written. Without a root config,
+the per-file comparison remains available. References must be regular
+configurations inside the project root, with a limit of 256 projects.
+Syntax comparison ignores comments and redundant parentheses where safe.
+It does not prove runtime equivalence or compare source maps.

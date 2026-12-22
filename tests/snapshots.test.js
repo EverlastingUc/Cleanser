@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadConfig } from "../src/config.js";
+import { DEFAULT_CONFIG, loadConfig } from "../src/config.js";
 import { runFormatSnapshot, SNAPSHOT_FILE } from "../src/snapshots.js";
 
 async function withProject(callback) {
@@ -118,4 +118,35 @@ test("verify and snapshot reject output refused by the source equivalence guard"
     await assert.rejects(fs.access(path.join(root, SNAPSHOT_FILE)));
     assert.equal(await fs.readFile(file, "utf8"), source);
   });
+});
+
+test("verification reports project compiler failures without writing output", async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "cleanser-verify-compiler-"),
+  );
+  try {
+    await fs.writeFile(
+      path.join(root, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { strict: true, types: [], outDir: "dist" },
+        files: ["a.ts"],
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "a.ts"),
+      'export const value: number = "bad";\n',
+    );
+    const { verifyDeterministicFormatting } =
+      await import("../src/verification.js");
+    const result = await verifyDeterministicFormatting({
+      root,
+      config: DEFAULT_CONFIG,
+      compilerOutput: true,
+    });
+    assert.equal(result.summary.compilerProject.equivalent, false);
+    assert.ok(result.summary.compilerMismatches > 0);
+    await assert.rejects(fs.access(path.join(root, "dist")));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

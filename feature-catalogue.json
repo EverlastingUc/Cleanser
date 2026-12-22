@@ -1114,8 +1114,8 @@
       "id": 159,
       "name": "Compiler output comparison",
       "category": "Testing and Verification",
-      "status": "Partial",
-      "notes": "Optional verify --compiler compares TypeScript-emitted JavaScript syntax trees for JS/TS files without running code; it does not resolve project dependencies or run a full compiler build."
+      "status": "Implemented",
+      "notes": "verify --compiler compares emitted JavaScript syntax per file and, with a root tsconfig.json, compares project JavaScript and configured declaration output in memory with module resolution and bounded project references. Compiler errors fail verification. Source maps and build-info are excluded; no code is executed."
     },
     {
       "id": 160,

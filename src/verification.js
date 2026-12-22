@@ -7,7 +7,10 @@ import {
   formatSource,
   resolveFileConfig,
 } from "./cleaner.js";
-import { compareCompilerOutput } from "./compiler-compare.js";
+import {
+  compareCompilerOutput,
+  compareProjectCompilerOutput,
+} from "./compiler-compare.js";
 
 function compareText(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -24,6 +27,7 @@ export async function verifyDeterministicFormatting({
   const absoluteRoot = path.resolve(root);
   const files = await collectProjectFiles(absoluteRoot, config);
   const results = [];
+  const replacements = new Map();
 
   for (const absolutePath of files) {
     const filePath = path
@@ -47,6 +51,7 @@ export async function verifyDeterministicFormatting({
             : "nondeterministic",
       };
       if (first !== source) {
+        if (compilerOutput) replacements.set(absolutePath, first);
         const comparison = await compareAstEquivalence(
           source,
           first,
@@ -98,5 +103,24 @@ export async function verifyDeterministicFormatting({
     ).length;
   }
 
+  if (compilerOutput) {
+    try {
+      const project = await compareProjectCompilerOutput(
+        absoluteRoot,
+        replacements,
+      );
+      if (project.configured) {
+        summary.compilerProject = project;
+        if (!project.equivalent) summary.compilerMismatches += 1;
+      }
+    } catch (error) {
+      summary.compilerProject = {
+        configured: true,
+        equivalent: false,
+        differences: [error.message],
+      };
+      summary.compilerMismatches += 1;
+    }
+  }
   return { files: results, summary };
 }

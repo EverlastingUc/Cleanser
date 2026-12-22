@@ -1,4 +1,5 @@
 import path from "node:path";
+import fs from "node:fs/promises";
 import ts from "typescript";
 
 const JAVASCRIPT_TYPESCRIPT_EXTENSIONS = new Set([
@@ -40,15 +41,25 @@ function canonicalLiteral(node) {
 }
 
 function serializeSyntax(node) {
-  if (ts.isParenthesizedExpression(node)) {
-    return serializeSyntax(node.expression);
+  if (
+    ts.isParenthesizedExpression(node) &&
+    !ts.isStringLiteralLike(node.expression)
+  ) {
+    // Optional-chain boundaries and directive prologues affect behavior.
+    if (!(node.expression.flags & ts.NodeFlags.OptionalChain))
+      return serializeSyntax(node.expression);
   }
   const literal = canonicalLiteral(node);
   const children = [];
   ts.forEachChild(node, (child) => {
     children.push(serializeSyntax(child));
   });
-  return JSON.stringify([ts.SyntaxKind[node.kind], literal, children]);
+  return JSON.stringify([
+    ts.SyntaxKind[node.kind],
+    node.flags & ts.NodeFlags.OptionalChain,
+    literal,
+    children,
+  ]);
 }
 
 function transpile(source, fileName) {
@@ -131,4 +142,231 @@ export function compareCompilerOutput(original, formatted, fileName) {
       method: "typescript-transpile-ast",
     };
   }
+}
+
+// Compile both versions using the same project options. Outputs stay in memory;
+// compiler plugins, build scripts and emitted programs are never executed.
+export async function compareProjectCompilerOutput(
+  root,
+  replacements = new Map(),
+) {
+  const absoluteRoot = await fs.realpath(path.resolve(root));
+  const configPath = path.join(absoluteRoot, "tsconfig.json");
+  try {
+    const stat = await fs.lstat(configPath);
+    if (!stat.isFile() || stat.isSymbolicLink())
+      return {
+        configured: true,
+        equivalent: false,
+        differences: ["tsconfig.json must be a regular file."],
+      };
+  } catch (error) {
+    if (error.code === "ENOENT")
+      return { configured: false, equivalent: false, differences: [] };
+    throw error;
+  }
+  const overlays = new Map();
+  for (const [file, source] of replacements) {
+    if (typeof source !== "string")
+      throw new TypeError("Replacement sources must be strings.");
+    const resolved = path.resolve(file);
+    const relative = path.relative(absoluteRoot, resolved);
+    if (
+      relative === ".." ||
+      relative.startsWith(".." + path.sep) ||
+      path.isAbsolute(relative)
+    )
+      throw new Error(
+        "Compiler comparison replacement is outside the project.",
+      );
+    overlays.set(resolved, source);
+  }
+  const projects = [];
+  const visited = new Set();
+  const active = new Set();
+  const differences = [];
+  async function load(file) {
+    const resolved = path.resolve(file);
+    const relative = path.relative(absoluteRoot, resolved);
+    if (
+      relative === ".." ||
+      relative.startsWith(".." + path.sep) ||
+      path.isAbsolute(relative)
+    ) {
+      differences.push("Project reference is outside the project root.");
+      return;
+    }
+    let real;
+    try {
+      real = await fs.realpath(resolved);
+      const stat = await fs.lstat(resolved);
+      const rel = path.relative(absoluteRoot, real);
+      if (
+        !stat.isFile() ||
+        stat.isSymbolicLink() ||
+        rel === ".." ||
+        rel.startsWith(".." + path.sep) ||
+        path.isAbsolute(rel)
+      )
+        throw new Error();
+    } catch {
+      differences.push("Cannot read project configuration: " + relative);
+      return;
+    }
+    if (active.has(real)) {
+      differences.push("Circular project reference: " + relative);
+      return;
+    }
+    if (visited.has(real)) return;
+    if (visited.size >= 256) {
+      differences.push("Project reference limit exceeded (256).");
+      return;
+    }
+    visited.add(real);
+    active.add(real);
+    const read = ts.readConfigFile(real, ts.sys.readFile);
+    if (read.error)
+      differences.push(
+        ts.flattenDiagnosticMessageText(read.error.messageText, " "),
+      );
+    else {
+      const parsed = ts.parseJsonConfigFileContent(
+        read.config,
+        ts.sys,
+        path.dirname(real),
+        undefined,
+        real,
+      );
+      for (const error of parsed.errors)
+        differences.push(
+          ts.flattenDiagnosticMessageText(error.messageText, " "),
+        );
+      projects.push({ file: real, parsed });
+      for (const reference of parsed.projectReferences ?? [])
+        await load(ts.resolveProjectReferencePath(reference));
+    }
+    active.delete(real);
+  }
+  await load(configPath);
+  if (differences.length)
+    return { configured: true, equivalent: false, differences };
+
+  function emitProject(project, useOverlay) {
+    const { parsed } = project;
+    const virtual = path.join(
+      path.dirname(project.file),
+      ".cleanser-virtual-emit",
+    );
+    const options = {
+      ...parsed.options,
+      noEmit: false,
+      noEmitOnError: true,
+      emitDeclarationOnly: false,
+      incremental: Boolean(parsed.options.composite),
+      tsBuildInfoFile: undefined,
+      outDir: virtual,
+      declarationDir:
+        parsed.options.declaration || parsed.options.composite
+          ? virtual
+          : undefined,
+      disableSourceOfProjectReferenceRedirect: false,
+    };
+    const host = ts.createCompilerHost(options);
+    host.useSourceOfProjectReferenceRedirect = () => true;
+    const originalGetSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (
+      fileName,
+      languageVersion,
+      onError,
+      shouldCreateNewSourceFile,
+    ) => {
+      const source = useOverlay
+        ? overlays.get(path.resolve(fileName))
+        : undefined;
+      return source === undefined
+        ? originalGetSourceFile(
+            fileName,
+            languageVersion,
+            onError,
+            shouldCreateNewSourceFile,
+          )
+        : ts.createSourceFile(fileName, source, languageVersion, true);
+    };
+    const outputs = new Map();
+    host.writeFile = (fileName, data) => {
+      if (/\.(?:map|tsbuildinfo)$/i.test(fileName)) return;
+      const key = path.relative(virtual, fileName).split(path.sep).join("/");
+      const kind = /\.[cm]?tsx?$/i.test(fileName)
+        ? ts.ScriptKind.TS
+        : /\.jsx$/i.test(fileName)
+          ? ts.ScriptKind.JSX
+          : /\.[cm]?js$/i.test(fileName)
+            ? ts.ScriptKind.JS
+            : undefined;
+      if (kind === undefined) outputs.set(key, data);
+      else {
+        const tree = ts.createSourceFile(
+          fileName,
+          data,
+          ts.ScriptTarget.Latest,
+          true,
+          kind,
+        );
+        if (tree.parseDiagnostics.length)
+          throw new Error("Invalid compiler output: " + key);
+        outputs.set(key, serializeSyntax(tree));
+      }
+    };
+    if (!parsed.fileNames.length) return outputs;
+    const program = ts.createProgram({
+      rootNames: parsed.fileNames,
+      options,
+      host,
+      projectReferences: parsed.projectReferences,
+    });
+    const errors = ts
+      .getPreEmitDiagnostics(program)
+      .filter((d) => d.category === ts.DiagnosticCategory.Error);
+    if (errors.length)
+      throw new Error(
+        ts.flattenDiagnosticMessageText(errors[0].messageText, " "),
+      );
+    const emitted = program.emit();
+    if (
+      emitted.emitSkipped ||
+      emitted.diagnostics.some(
+        (d) => d.category === ts.DiagnosticCategory.Error,
+      )
+    )
+      throw new Error("TypeScript could not emit project output.");
+    return outputs;
+  }
+  for (const project of projects) {
+    try {
+      const before = emitProject(project, false);
+      const after = emitProject(project, true);
+      for (const key of new Set([...before.keys(), ...after.keys()])) {
+        if (before.get(key) !== after.get(key))
+          differences.push(
+            path
+              .relative(absoluteRoot, project.file)
+              .split(path.sep)
+              .join("/") +
+              ": " +
+              key,
+          );
+      }
+    } catch (error) {
+      differences.push(
+        path.relative(absoluteRoot, project.file).split(path.sep).join("/") +
+          ": " +
+          error.message,
+      );
+    }
+  }
+  return {
+    configured: true,
+    equivalent: differences.length === 0,
+    differences,
+  };
 }

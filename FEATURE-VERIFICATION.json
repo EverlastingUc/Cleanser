@@ -2736,23 +2736,21 @@
       "id": 159,
       "name": "Compiler output comparison",
       "category": "Testing and Verification",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Optional verify --compiler compares TypeScript-emitted JavaScript syntax trees for JS/TS files without running code; it does not resolve project dependencies or run a full compiler build.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "verify --compiler compares emitted JavaScript syntax per file and, with a root tsconfig.json, compares project JavaScript and configured declaration output in memory with module resolution and bounded project references. Compiler errors fail verification. Source maps and build-info are excluded; no code is executed.",
       "sourceEvidence": [
-        "src/typecheck.js",
         "src/compiler-compare.js",
         "src/verification.js",
-        "src/watcher.js"
+        "src/cli.js"
       ],
       "testEvidence": [
-        "tests/typecheck.test.js",
         "tests/compiler-compare.test.js",
-        "tests/cleaner.test.js",
-        "tests/watcher.test.js"
+        "tests/snapshots.test.js",
+        "tests/cli.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "feature-level emit, resolution, reference, failure and no-write tests",
+      "runtimeVerification": "focused local tests passed"
     },
     {
       "id": 160,
