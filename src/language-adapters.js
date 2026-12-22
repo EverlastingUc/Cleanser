@@ -1,4 +1,5 @@
 import path from "node:path";
+import { validateExtensionVersion } from "./plugin-api.js";
 
 const ADAPTER_ID = /^[a-z][a-z0-9-]*$/u;
 const EXTENSION = /^\.[a-z0-9][a-z0-9.+-]*$/u;
@@ -18,6 +19,10 @@ export function defineLanguageAdapter({
   format,
   verify,
   description = "",
+  apiVersion,
+  version,
+  dependencies,
+  dependencyVersions,
 } = {}) {
   if (typeof id !== "string" || !ADAPTER_ID.test(id)) {
     throw new Error(
@@ -53,6 +58,12 @@ export function defineLanguageAdapter({
 
   const adapter = Object.freeze({
     id,
+    ...validateExtensionVersion({
+      apiVersion,
+      version,
+      dependencies,
+      dependencyVersions,
+    }),
     extensions: Object.freeze([...extensions]),
     description: description.trim(),
     format,
@@ -137,5 +148,9 @@ export async function formatWithLanguageAdapter(adapter, source, filePath) {
       `Language adapter "${adapter.id}" output was rejected because semantic equivalence was not confirmed.`,
     );
   }
+  if ((await adapter.format(formatted, context)) !== formatted)
+    throw new Error(
+      `Language adapter "${adapter.id}" produced non-idempotent output.`,
+    );
   return formatted;
 }

@@ -19,7 +19,7 @@ import {
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import {
   CONFIG_FILE,
   CONFIG_JSON_FILE,
@@ -64,7 +64,10 @@ import { createCiConfig } from "./ci.js";
 import { runEslint } from "./eslint.js";
 import { startLanguageServer } from "./lsp.js";
 import { startPlaygroundServer } from "./playground.js";
-import { migrateConfigFormat } from "./config-migration.js";
+import {
+  migrateConfigFormat,
+  migrateConfigVersion,
+} from "./config-migration.js";
 import { getConfigValue, setConfigValue } from "./config-edit.js";
 import { createPullRequestReport } from "./pull-request-report.js";
 
@@ -97,15 +100,45 @@ function printVerboseResult(result) {
   );
 }
 
-function printHelp(command) {
+export function printHelp(command, print = console.log) {
+  const shortHelp = {
+    baseline:
+      "cleanser baseline (record current findings to suppress known issues)",
+    packs:
+      "cleanser packs list | show/install/export NAME | publish NAME VERSION | inspect/import FILE",
+    adapter:
+      "cleanser adapter FILE --trust-adapter=MODULE | cleanser adapter project --trust-adapter=MODULE [--apply]",
+    extension:
+      "cleanser extension list | inspect/seal FILE | scaffold plugin|adapter NAME",
+    "api-docs": "cleanser api-docs (print public TypeScript API reference)",
+    symbols: "cleanser symbols (read-only JSON symbol and call information)",
+    trends: "cleanser trends [--record] (compare or record quality scores)",
+    recover: "cleanser recover [--rollback|--forward|--discard --yes]",
+    undo: "cleanser undo FILE --yes | cleanser undo --run=ID --yes",
+    redo: "cleanser redo --run=ID --yes",
+    hook: "cleanser hook install (alias for pre-commit hook installation)",
+    fix: "cleanser fix (alias for clean; see cleanser clean --help)",
+  };
+  if (Object.hasOwn(shortHelp, command)) {
+    print(shortHelp[command]);
+    return;
+  }
+  if (command === "editor" || command === "workspace") {
+    print(
+      command === "editor"
+        ? "cleanser editor setup <jetbrains|neovim|sublime> | cleanser editor install <neovim|sublime> --directory=ABSOLUTE_PATH"
+        : "cleanser workspace <list|analyze|audit>",
+    );
+    return;
+  }
   if (["approve", "decline", "status"].includes(command)) {
-    console.log(
+    print(
       "Usage: cleanser approve <file> [--format] | cleanser decline <file> | cleanser status",
     );
     return;
   }
   if (command === "init") {
-    console.log(`
+    print(`
 Cleanser ${VERSION} — initialize a project.
 
 Usage:
@@ -118,7 +151,7 @@ An existing configuration is never overwritten.
   }
 
   if (command === "clean" || command === "check" || command === "format") {
-    console.log(`
+    print(`
 Cleanser ${VERSION} — ${command === "clean" ? "format project files" : "check formatting"}.
 
 Usage:
@@ -143,7 +176,7 @@ Both commands require .cleanser.clns in the current directory.
   }
 
   if (command === "refactor") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — preview and safely apply analyzer refactorings across a project.`,
         "",
@@ -160,7 +193,7 @@ Both commands require .cleanser.clns in the current directory.
   }
 
   if (command === "preview") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — preview formatting changes without writing files.`,
         "",
@@ -172,7 +205,7 @@ Both commands require .cleanser.clns in the current directory.
   }
 
   if (command === "watch") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — watch project files for formatting changes.`,
         "",
@@ -186,10 +219,10 @@ Both commands require .cleanser.clns in the current directory.
   }
 
   if (command === "analyze") {
-    console.log(`\nCleanser ${VERSION} — deterministic source analysis.
+    print(`\nCleanser ${VERSION} — deterministic source analysis.
 
 Usage:
-  cleanser analyze [--format=json|ndjson] [--changed] [--cache] [--trust-plugin=MODULE]
+  cleanser analyze [--format=json|ndjson] [--changed] [--cache] [--trust-plugin=MODULE] [--bounded]
 
 Explicitly trusted modules execute with your permissions.
 
@@ -200,7 +233,7 @@ includes file, rule, severity, message, and source location.
   }
 
   if (command === "rules") {
-    console.log(`\nCleanser ${VERSION} — list built-in analysis rules.
+    print(`\nCleanser ${VERSION} — list built-in analysis rules.
 
 Usage:
   cleanser rules
@@ -211,7 +244,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "graph") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — inspect local module dependencies.`,
         "",
@@ -225,7 +258,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "explain") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — explain a built-in rule.`,
         "",
@@ -239,7 +272,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "report") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — report project findings.`,
         "",
@@ -253,7 +286,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "pr-report") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — summarize formatting and findings against a Git base.`,
         "",
@@ -267,7 +300,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "metrics") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — report deterministic JavaScript and TypeScript metrics.`,
         "",
@@ -281,7 +314,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "score") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — calculate a read-only cleanup score.`,
         "",
@@ -295,7 +328,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "verify") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — verify formatter output determinism.`,
         "",
@@ -309,13 +342,13 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "regression") {
-    console.log(
+    print(
       "Usage: cleanser regression [--baseline=NAME] [--create] [--format=json]\nCompare formatted output and diagnostics. --create records a new immutable baseline.",
     );
     return;
   }
   if (command === "snapshot") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — compare formatted output with a saved snapshot.`,
         "",
@@ -329,7 +362,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "hooks") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — manage optional Git formatting hooks.`,
         "",
@@ -345,7 +378,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "ci") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — create a CI starter configuration.`,
         "",
@@ -359,7 +392,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "eslint") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — run the project's installed ESLint.`,
         "",
@@ -373,7 +406,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "lsp") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — start the Language Server Protocol formatter.`,
         "",
@@ -387,7 +420,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "playground") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — start the local formatting playground.`,
         "",
@@ -401,7 +434,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "security") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — report security-focused code findings.`,
         "",
@@ -415,7 +448,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "doctor") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — inspect the current project setup.`,
         "",
@@ -429,7 +462,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "typecheck") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — run TypeScript project checks without emitting files.`,
         "",
@@ -443,7 +476,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "workspace-clean" || command === "workspace-restore") {
-    console.log(
+    print(
       command === "workspace-clean"
         ? "Usage: cleanser workspace-clean [--format=json]\n       cleanser workspace-clean --apply (--interactive | --approve=PATH ...)"
         : "Usage: cleanser workspace-restore --run=ID --apply",
@@ -451,7 +484,7 @@ Prints each rule ID, severity, and description.
     return;
   }
   if (command === "audit") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — inspect project files, npm dependencies, and cleanup candidates.`,
         "",
@@ -465,13 +498,13 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "config") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — show the effective project configuration.`,
         "",
         "Usage:",
         "  cleanser config",
-        "  cleanser config migrate --to=<clns|json>",
+        "  cleanser config migrate --to=<clns|json>\n  cleanser config migrate --to-version=1\n  cleanser config diagnose\n  cleanser config share",
         "  cleanser config get <key>",
         "  cleanser config set <key> <value>",
         "",
@@ -482,7 +515,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "ast") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — inspect a JavaScript or TypeScript AST.`,
         "",
@@ -496,7 +529,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "git") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — inspect Git data without changing the repository.`,
         "",
@@ -515,7 +548,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "history") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — list formatter backups.`,
         "",
@@ -533,7 +566,7 @@ Prints each rule ID, severity, and description.
   }
 
   if (command === "restore") {
-    console.log(
+    print(
       [
         `Cleanser ${VERSION} — restore an original formatter backup.`,
         "",
@@ -547,7 +580,7 @@ Prints each rule ID, severity, and description.
     return;
   }
 
-  console.log(`
+  print(`
 Cleanser ${VERSION} — offline formatting and static analysis.
 
 Usage:
@@ -558,6 +591,7 @@ Usage:
   cleanser check      Find files that need formatting (read-only)
   cleanser preview    Show formatting diffs without writing files
   cleanser watch      Format or check files when they change
+  cleanser baseline   Record current analysis findings
   cleanser approve    Enable automatic formatting for a file
   cleanser decline    Disable automatic formatting for a file
   cleanser status     List file approval decisions
@@ -565,6 +599,9 @@ Usage:
   cleanser refactor   Preview or explicitly apply safe analyzer refactorings
   cleanser packs      List, inspect or install local rule packs
   cleanser adapter    Preview FILE --trust-adapter=MODULE
+  cleanser extension List, inspect or scaffold trusted extensions
+  cleanser editor     Generate editor client setup
+  cleanser workspace  Inspect package-local workspace projects
   cleanser api-docs   Print the public TypeScript API reference in Markdown
   cleanser symbols    Export scopes, symbols, calls and class relationships as JSON
   cleanser metrics    Report complexity, duplication, and maintainability metrics
@@ -573,6 +610,7 @@ Usage:
   cleanser verify     Verify deterministic formatter output (read-only)
   cleanser regression Compare formatted output and diagnostics with a named baseline
   cleanser snapshot   Check or update formatted output snapshots
+  cleanser hook       Install pre-commit hook (alias)
   cleanser hooks      Install or remove Git formatting checks
   cleanser ci         Generate a GitLab or Bitbucket CI starter
   cleanser eslint     Run the locally installed ESLint (read-only)
@@ -611,6 +649,75 @@ function parseArguments(args) {
     args = ["preview", ...args.slice(1).filter((arg) => arg !== "--dry-run")];
   }
   const [inputCommand = "help", ...options] = args;
+  if (inputCommand === "extension") {
+    if (options.length === 1 && ["--help", "-h"].includes(options[0]))
+      return { command: "extension", help: true };
+    if (
+      (options.length === 1 && options[0] === "list") ||
+      (options.length === 2 && ["inspect", "seal"].includes(options[0])) ||
+      (options.length === 3 && options[0] === "scaffold")
+    )
+      return { command: "extension", args: options };
+    throw new Error(
+      "Expected extension list, inspect/seal FILE or scaffold plugin|adapter NAME.",
+    );
+  }
+  if (inputCommand === "editor" || inputCommand === "workspace") {
+    if (options.length === 1 && ["--help", "-h"].includes(options[0]))
+      return { command: inputCommand, help: true };
+    if (
+      inputCommand === "editor" &&
+      options.length === 3 &&
+      options[0] === "install" &&
+      ["neovim", "sublime"].includes(options[1]) &&
+      options[2].startsWith("--directory=")
+    )
+      return { command: inputCommand, args: options };
+    if (
+      inputCommand === "editor" &&
+      options.length === 2 &&
+      options[0] === "setup" &&
+      ["jetbrains", "neovim", "sublime"].includes(options[1])
+    )
+      return { command: inputCommand, args: options };
+    if (
+      inputCommand === "workspace" &&
+      options.length === 1 &&
+      ["list", "analyze", "audit"].includes(options[0])
+    )
+      return { command: inputCommand, args: options };
+    throw new Error(
+      "Expected editor setup <client> or workspace list|analyze|audit.",
+    );
+  }
+  if (inputCommand === "analyze" && options.includes("--bounded")) {
+    if (
+      options.some(
+        (o) =>
+          !["--bounded", "--changed", "--format=json", "--json"].includes(o),
+      ) ||
+      new Set(options).size !== options.length
+    )
+      throw new Error(
+        "Expected analyze --bounded [--changed] [--format=json].",
+      );
+    return {
+      command: "bounded-analysis",
+      changedOnly: options.includes("--changed"),
+    };
+  }
+  if (
+    inputCommand === "config" &&
+    options.length === 1 &&
+    options[0] === "share"
+  )
+    return { command: "config", configShare: true };
+  if (
+    inputCommand === "config" &&
+    options.length === 1 &&
+    options[0] === "diagnose"
+  )
+    return { command: "config", configDiagnose: true };
   if (inputCommand === "workspace-clean") {
     if (options.length === 1 && ["--help", "-h"].includes(options[0]))
       return { command: inputCommand, help: true };
@@ -669,7 +776,10 @@ function parseArguments(args) {
       return { command: inputCommand, help: true };
     if (
       inputCommand === "adapter" &&
-      (options.length !== 2 || !options[1].startsWith("--trust-adapter="))
+      (![2, 3].includes(options.length) ||
+        !options[1].startsWith("--trust-adapter=") ||
+        (options.length === 3 &&
+          (options[0] !== "project" || options[2] !== "--apply")))
     )
       throw new Error("Expected adapter FILE --trust-adapter=MODULE");
     return { command: inputCommand, args: options };
@@ -1082,7 +1192,7 @@ function parseArguments(args) {
     command === "config" &&
     options.length === 2 &&
     options[0] === "migrate" &&
-    ["--to=clns", "--to=json"].includes(options[1]);
+    ["--to=clns", "--to=json", "--to-version=1"].includes(options[1]);
   const commandOptionsValid =
     actionArgumentsValid &&
     (command === "analyze" || command === "report" || command === "security"
@@ -1161,6 +1271,8 @@ function parseArguments(args) {
     hookName: command === "hooks" ? options[1] : undefined,
     ciProvider: command === "ci" ? options[1] : undefined,
     configEdit: configEditValid ? options : undefined,
+    configSchemaMigration:
+      options[0] === "migrate" && options[1] === "--to-version=1",
     configMigrationTo:
       command === "config" && options[0] === "migrate"
         ? options[1]?.slice("--to=".length)
@@ -1580,6 +1692,31 @@ async function run() {
     return;
   }
   if (command === "config") {
+    if (parsed.configShare) {
+      const config = await loadConfig(process.cwd(), { allowDisabled: true });
+      console.log(
+        JSON.stringify(
+          {
+            cleanser: {
+              version: 1,
+              analysis: config.analysis,
+              formatting: config.formatting,
+              overrides: config.overrides,
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
+    if (parsed.configDiagnose) {
+      const { diagnoseConfig } = await import("./config-diagnostics.js");
+      const issues = await diagnoseConfig(process.cwd());
+      console.log(JSON.stringify(issues, null, 2));
+      if (issues.length) process.exitCode = 1;
+      return;
+    }
     if (parsed.configEdit) {
       const [action, key, value] = parsed.configEdit;
       if (action === "get")
@@ -1588,6 +1725,10 @@ async function run() {
         const result = await setConfigValue(process.cwd(), key, value);
         console.log(`Updated ${result.key} in ${result.file}.`);
       }
+      return;
+    }
+    if (parsed.configSchemaMigration) {
+      console.log(JSON.stringify(await migrateConfigVersion()));
       return;
     }
     if (parsed.configMigrationTo) {
@@ -1634,16 +1775,78 @@ async function run() {
     }
     return;
   }
+  if (command === "extension") {
+    const {
+      listExtensions,
+      inspectExtension,
+      scaffoldExtension,
+      sealExtension,
+    } = await import("./extension-sdk.js");
+    const [action, kind, name] = parsed.args;
+    const root = process.cwd();
+    const result =
+      action === "list"
+        ? await listExtensions(root)
+        : action === "inspect"
+          ? await inspectExtension(root, kind)
+          : action === "seal"
+            ? await sealExtension(root, kind)
+            : await scaffoldExtension(root, kind, name);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (command === "editor") {
+    const { editorSetup, installEditorSetup } =
+      await import("./editor-setup.js");
+    console.log(
+      parsed.args[0] === "install"
+        ? JSON.stringify(
+            await installEditorSetup(
+              parsed.args[1],
+              parsed.args[2].slice("--directory=".length),
+            ),
+            null,
+            2,
+          )
+        : editorSetup(parsed.args[1]).content,
+    );
+    return;
+  }
+  if (command === "workspace") {
+    const { inspectWorkspaces } = await import("./workspaces.js");
+    const result = await inspectWorkspaces(process.cwd(), parsed.args[0]);
+    console.log(JSON.stringify(result, null, 2));
+    if (result.some((item) => item.status === "error")) process.exitCode = 1;
+    return;
+  }
+  if (command === "bounded-analysis") {
+    const { analyzeBounded } = await import("./bounded-analysis.js");
+    const config = await loadConfig();
+    const changedFiles = parsed.changedOnly
+      ? await listChangedFiles()
+      : undefined;
+    console.log(
+      JSON.stringify(await analyzeBounded({ config, changedFiles }), null, 2),
+    );
+    return;
+  }
   if (command === "packs" || command === "adapter") {
-    const { managePacks, previewAdapter } = await import("./extensions.js");
+    const { managePacks, previewAdapter, runAdapterProject } =
+      await import("./extensions.js");
     const result =
       command === "packs"
         ? await managePacks(parsed.args)
-        : await previewAdapter(
-            process.cwd(),
-            parsed.args[0],
-            parsed.args[1].slice("--trust-adapter=".length),
-          );
+        : parsed.args[0] === "project"
+          ? await runAdapterProject(
+              process.cwd(),
+              parsed.args[1].slice("--trust-adapter=".length),
+              { apply: parsed.args.includes("--apply") },
+            )
+          : await previewAdapter(
+              process.cwd(),
+              parsed.args[0],
+              parsed.args[1].slice("--trust-adapter=".length),
+            );
     console.log(JSON.stringify(result, null, 2));
     return;
   }
@@ -2580,7 +2783,13 @@ async function run() {
   if (command === "check" && (changed > 0 || skipped > 0)) process.exitCode = 1;
 }
 
-run().catch((error) => {
-  console.error(`Cleanser: ${error.message}`);
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  (await fs.realpath(process.argv[1]).catch(() => null)) ===
+    (await fs.realpath(fileURLToPath(import.meta.url)))
+) {
+  run().catch((error) => {
+    console.error(`Cleanser: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

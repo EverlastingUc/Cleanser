@@ -9,7 +9,13 @@ import {
   compareAstEquivalence,
 } from "./cleaner.js";
 import { analyzeProject, createSafeFixPlan } from "./analyzer.js";
-import { loadConfig } from "./config.js";
+import {
+  loadConfig,
+  CONFIG_FILE,
+  CONFIG_JSON_FILE,
+  getConfigFile,
+} from "./config.js";
+import { diagnoseConfig } from "./config-diagnostics.js";
 import { allowsAutomaticFormatting } from "./approval-policy.js";
 import { explainRule } from "./rule-explanation.js";
 
@@ -284,17 +290,23 @@ export function startLanguageServer({
 
   async function addWorkspace(rootPath) {
     const root = path.resolve(rootPath);
-    workspaces.set(root, await loadConfig(root));
+    try {
+      workspaces.set(root, await loadConfig(root));
+    } catch (error) {
+      workspaces.set(root, null);
+      logError(error.message);
+    }
   }
 
   async function resolveTarget(uri, refresh = false) {
     const filePath = toFilePath(uri);
     const root = filePath && workspaceFor(filePath);
     if (!root) return undefined;
-    const config = refresh ? await loadConfig(root) : workspaces.get(root);
+    if (refresh) await addWorkspace(root);
+    const config = workspaces.get(root);
     const relative = path.relative(root, filePath).split(path.sep).join("/");
     if (
-      !config.enabled ||
+      !config?.enabled ||
       !isIncludedPath(relative, config) ||
       !(await isSafeProjectFile(root, filePath))
     ) {
@@ -303,12 +315,60 @@ export function startLanguageServer({
     return { root, config, filePath, relative };
   }
 
+  async function configTarget(uri) {
+    const filePath = toFilePath(uri),
+      root = filePath && workspaceFor(filePath);
+    if (
+      !root ||
+      path.dirname(filePath) !== root ||
+      ![CONFIG_FILE, CONFIG_JSON_FILE].includes(path.basename(filePath))
+    )
+      return undefined;
+    try {
+      if ((await getConfigFile(root)) !== path.basename(filePath))
+        return undefined;
+    } catch {
+      return undefined;
+    }
+    return root;
+  }
+
   async function analyzeOpenDocuments() {
     const snapshot = new Map(documents);
+    for (const root of workspaces.keys()) await addWorkspace(root);
     const roots = new Map();
     for (const [uri, document] of snapshot) {
+      const configRoot = await configTarget(uri);
+      if (configRoot) {
+        const issues = await diagnoseConfig(configRoot, document.text);
+        if (documents.get(uri) !== document) continue;
+        document.configIssues = issues;
+        publish(
+          uri,
+          document.version,
+          issues.map((issue) => ({
+            range: {
+              start: positionAt(document.text, issue.start),
+              end: positionAt(document.text, issue.end),
+            },
+            severity: 1,
+            code: issue.code,
+            source: "Cleanser",
+            message: issue.message,
+          })),
+        );
+        continue;
+      }
       const target = await resolveTarget(uri);
-      if (!target) continue;
+      if (!target) {
+        if (
+          workspaceFor(toFilePath(uri) ?? "/") &&
+          documents.get(uri) === document &&
+          document.findings
+        )
+          publish(uri, document.version, []);
+        continue;
+      }
       if (!roots.has(target.root)) roots.set(target.root, []);
       roots.get(target.root).push({ uri, document, ...target });
     }
@@ -358,6 +418,39 @@ export function startLanguageServer({
   async function codeActions(params) {
     const uri = params?.textDocument?.uri;
     const document = documents.get(uri);
+    const configRoot = document && (await configTarget(uri));
+    if (configRoot) {
+      if (!Number.isInteger(document.version)) return [];
+      const start = offsetAt(document.text, params.range?.start),
+        end = offsetAt(document.text, params.range?.end);
+      if (start === undefined || end === undefined) return [];
+      const issues = await diagnoseConfig(configRoot, document.text);
+      if (documents.get(uri) !== document) return [];
+      return issues
+        .filter(
+          (issue) => issue.fix && issue.start <= end && issue.end >= start,
+        )
+        .map(({ fix }) => ({
+          title: fix.title,
+          kind: "quickfix",
+          edit: {
+            documentChanges: [
+              {
+                textDocument: { uri, version: document.version },
+                edits: [
+                  {
+                    range: {
+                      start: positionAt(document.text, fix.start),
+                      end: positionAt(document.text, fix.end),
+                    },
+                    newText: fix.newText,
+                  },
+                ],
+              },
+            ],
+          },
+        }));
+    }
     const target = document && (await resolveTarget(uri, true));
     if (!target || !document.findings) return [];
     const start = offsetAt(document.text, params.range?.start);
@@ -504,7 +597,7 @@ export function startLanguageServer({
           id: message.id,
           result: {
             capabilities: {
-              textDocumentSync: { openClose: true, change: 2 },
+              textDocumentSync: { openClose: true, change: 2, save: true },
               codeActionProvider: { codeActionKinds: ["quickfix"] },
               executeCommandProvider: { commands: ["cleanser.explainRule"] },
               documentFormattingProvider: true,
@@ -563,6 +656,10 @@ export function startLanguageServer({
           return;
         }
         documents.set(uri, { text, version });
+        scheduleAnalysis();
+        return;
+      }
+      if (message.method === "textDocument/didSave") {
         scheduleAnalysis();
         return;
       }

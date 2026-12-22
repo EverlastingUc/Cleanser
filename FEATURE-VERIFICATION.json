@@ -4630,41 +4630,42 @@
       "id": 250,
       "name": "Configuration migration",
       "category": "Configuration System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "config migrate converts between .cleanser.clns YAML and .cleanser.json while preserving validated settings and rolling back on validation failure. Schema-version migration is not available.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Explicit schema migration upgrades legacy v0/unversioned nested configuration to v1 after complete validation, preserves YAML comments and file approvals, and atomically refuses invalid, future-version or stale configurations. YAML/JSON format conversion remains supported.",
       "sourceEvidence": [
-        "src/config.js",
         "src/config-migration.js",
-        "src/editorconfig.js"
+        "src/config.js",
+        "src/cli.js"
       ],
       "testEvidence": [
-        "tests/config.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/config-migration.test.js",
-        "tests/editorconfig.test.js"
+        "tests/config.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 251,
       "name": "Configuration diagnostics",
       "category": "Configuration System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Config loading gives actionable schema, inheritance, path and EditorConfig errors; doctor reports the selected config, override count, supported file count and discovered EditorConfig files. Editor integration and automatic repair suggestions remain.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Structured config diagnosis provides source offsets, schema diagnostics and a verified spelling repair when the corrected full configuration validates. CLI diagnosis and versioned LSP diagnostics/quick fixes are read-only until the user applies an edit.",
       "sourceEvidence": [
+        "src/config-diagnostics.js",
         "src/config.js",
-        "src/config-migration.js",
-        "src/editorconfig.js"
+        "src/lsp.js",
+        "src/cli.js"
       ],
       "testEvidence": [
-        "tests/config.test.js",
-        "tests/config-migration.test.js",
-        "tests/editorconfig.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/lsp-diagnostics.test.js",
+        "tests/config.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 252,
@@ -4731,21 +4732,17 @@
       "id": 255,
       "name": "Shared team configuration",
       "category": "Configuration System",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Projects can safely extend a relative configuration file within the project root and layer local overrides. Remote shared packages and team-wide distribution are not implemented.",
-      "sourceEvidence": [
-        "src/config.js",
-        "src/config-migration.js",
-        "src/editorconfig.js"
-      ],
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Ordered multiple local team configuration layers validate precedence, cycles, depth and safe paths. Config share exports a portable reviewed data layer without project-specific approvals/safety policy. Distribution uses explicitly shared files; network resolution is disabled.",
+      "sourceEvidence": ["src/config.js", "src/config-edit.js", "src/cli.js"],
       "testEvidence": [
+        "tests/config-ide-performance-sdk.test.js",
         "tests/config.test.js",
-        "tests/config-migration.test.js",
-        "tests/editorconfig.test.js"
+        "tests/config-edit.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 256,
@@ -5283,11 +5280,15 @@
       "category": "IDE Integrations",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer.",
-      "sourceEvidence": ["docs/lsp-clients.md", "src/lsp.js"],
-      "testEvidence": ["tests/lsp-client-guides.test.js", "tests/lsp.test.js"],
-      "evidenceGranularity": "editor setup examples are checked by a focused documentation regression test; the Sublime JSON configuration is parsed, but installed editor processes are not launched in repository CI",
-      "runtimeVerification": "setup documentation and static configuration checks are covered by repository CI; real editor installations are not exercised in CI"
+      "catalogueScopeNotes": "Generates JetBrains LSP Connection Manager launch fields using actual Node/CLI paths and supported file patterns. Protocol and output are exercised by local fixtures; native plugin/installer and live JetBrains client verification remain open.",
+      "sourceEvidence": ["src/editor-setup.js", "src/lsp.js", "src/cli.js"],
+      "testEvidence": [
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/lsp.test.js",
+        "tests/lsp-client-guides.test.js"
+      ],
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 291,
@@ -5295,11 +5296,15 @@
       "category": "IDE Integrations",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin.",
-      "sourceEvidence": ["docs/lsp-clients.md", "src/lsp.js"],
-      "testEvidence": ["tests/lsp-client-guides.test.js", "tests/lsp.test.js"],
-      "evidenceGranularity": "editor setup examples are checked by a focused documentation regression test; the Sublime JSON configuration is parsed, but installed editor processes are not launched in repository CI",
-      "runtimeVerification": "setup documentation and static configuration checks are covered by repository CI; real editor installations are not exercised in CI"
+      "catalogueScopeNotes": "Generates executable Neovim 0.11+ Lua LSP configuration and can exclusively install the snippet into an explicitly chosen directory. Lua parsing and shared server behavior are tested; live Neovim client verification/native plugin distribution remain open.",
+      "sourceEvidence": ["src/editor-setup.js", "src/lsp.js", "src/cli.js"],
+      "testEvidence": [
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/lsp.test.js",
+        "tests/lsp-client-guides.test.js"
+      ],
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 292,
@@ -5307,11 +5312,15 @@
       "category": "IDE Integrations",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package.",
-      "sourceEvidence": ["docs/lsp-clients.md", "src/lsp.js"],
-      "testEvidence": ["tests/lsp-client-guides.test.js", "tests/lsp.test.js"],
-      "evidenceGranularity": "editor setup examples are checked by a focused documentation regression test; the Sublime JSON configuration is parsed, but installed editor processes are not launched in repository CI",
-      "runtimeVerification": "setup documentation and static configuration checks are covered by repository CI; real editor installations are not exercised in CI"
+      "catalogueScopeNotes": "Generates Sublime LSP JSON settings and supports exclusive installation into the chosen User settings directory without overwriting other settings. Settings and protocol fixtures pass; live Sublime verification/native package distribution remain open.",
+      "sourceEvidence": ["src/editor-setup.js", "src/lsp.js", "src/cli.js"],
+      "testEvidence": [
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/lsp.test.js",
+        "tests/lsp-client-guides.test.js"
+      ],
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 293,
@@ -5572,45 +5581,43 @@
       "id": 307,
       "name": "Incremental scanning",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Partial: analyze, check, clean, report, security, and preview accept --changed; analyzer dependency mapping still scans the project.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Changed-file analysis reuses a bounded persisted per-file dependency-reference index keyed by content and parser version; unchanged graph syntax is not reparsed, current file inventory is used for edge resolution, and changed source/configuration invalidates relevant results. Hash validation still reads inputs.",
       "sourceEvidence": [
-        "src/file-cache.js",
-        "src/cleaner.js",
         "src/analyzer.js",
-        "src/watcher.js"
+        "src/dependency-graph.js",
+        "src/persistent-analysis-cache.js",
+        "src/file-cache.js"
       ],
       "testEvidence": [
-        "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/persistent-analysis-cache.test.js",
+        "tests/dependency-graph.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 308,
       "name": "File caching",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "A bounded in-process text cache validates file metadata before serving content and is used by formatting and analysis reads; it is not persisted between runs.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Bounded metadata-validated in-process text caching plus opt-in persistent complete-analysis and per-file dependency reference caches with version/content checks, corruption recovery and bounded disk storage. Raw source text is not persisted.",
       "sourceEvidence": [
         "src/file-cache.js",
-        "src/cleaner.js",
-        "src/analyzer.js",
-        "src/watcher.js"
+        "src/persistent-analysis-cache.js",
+        "src/dependency-graph.js",
+        "src/analyzer.js"
       ],
       "testEvidence": [
+        "tests/config-ide-performance-sdk.test.js",
         "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js"
+        "tests/persistent-analysis-cache.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 309,
@@ -5641,45 +5648,46 @@
       "id": 310,
       "name": "Large-project optimization",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Formatting work runs with a bounded four-file concurrency pool and supports file/byte batch caps; analyzer-wide large-project scheduling is not yet implemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Single discovery pass, deterministic changed-file processing, iterative dependency cycle traversal, bounded analysis scheduling/checkpoints, read-only bounded worker and reproducible scale benchmark. Compiler type analysis still requires a compiler program.",
       "sourceEvidence": [
-        "src/file-cache.js",
-        "src/cleaner.js",
         "src/analyzer.js",
-        "src/watcher.js"
+        "src/dependency-graph.js",
+        "src/scan-budget.js",
+        "src/bounded-analysis.js",
+        "bench/scale.js"
       ],
       "testEvidence": [
-        "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/analysis-runtime.test.js",
+        "tests/dependency-graph.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 311,
       "name": "Memory usage optimization",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Formatting concurrency and the bounded diff matrix avoid unbounded per-file diff memory growth; complete streaming and analysis memory profiling are not included.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Streaming diagnostics with backpressure, bounded caches and scan budgets, optional heap-limited worker, iterative graph traversal, release of unchanged formatting snapshots and reproducible RSS sampling. Native allocations and compiler-program memory remain workload-dependent.",
       "sourceEvidence": [
-        "src/file-cache.js",
+        "src/analysis-stream.js",
         "src/cleaner.js",
         "src/analyzer.js",
-        "src/watcher.js"
+        "src/scan-budget.js",
+        "src/bounded-analysis.js",
+        "bench/scale.js"
       ],
       "testEvidence": [
-        "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/analysis-stream.test.js",
+        "tests/cleaner.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 312,
@@ -5706,23 +5714,22 @@
       "id": 313,
       "name": "Monorepo support",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Root scans recurse into nested packages and path-based overrides apply per package. Workspace-local configuration and independent package dependency analysis are not resolved.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Explicit npm workspace discovery with per-package local configuration, nested declared-package exclusion, independent read-only analyze and dependency audit, deterministic results and skipped/error status. Cross-package compiler alias resolution and non-npm workspace formats are not covered.",
       "sourceEvidence": [
-        "src/file-cache.js",
+        "src/workspaces.js",
+        "src/project-audit.js",
         "src/cleaner.js",
-        "src/analyzer.js",
-        "src/watcher.js"
+        "src/cli.js"
       ],
       "testEvidence": [
-        "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/project-audit.test.js",
+        "tests/config.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 314,
@@ -5776,23 +5783,24 @@
       "id": 316,
       "name": "Resource limits",
       "category": "Performance and Scalability",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Clean operations support configurable maximum changed-file and changed-byte limits, with CLI overrides. CPU, memory, and time budgets are not enforced.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Configurable source/file/finding/elapsed/CPU/heap/RSS guardrails, cooperative cancellation, and optional bounded read-only analysis worker with hard wall deadline and V8 old-generation limit. CPU/RSS checks are cooperative rather than OS-level quotas; formatting write caps remain enforced.",
       "sourceEvidence": [
-        "src/file-cache.js",
-        "src/cleaner.js",
+        "src/scan-budget.js",
         "src/analyzer.js",
-        "src/watcher.js"
+        "src/config.js",
+        "src/bounded-analysis.js",
+        "src/bounded-analysis-worker.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
-        "tests/file-cache.test.js",
-        "tests/cleaner.test.js",
-        "tests/analyzer.test.js",
-        "tests/watcher.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/analysis-runtime.test.js",
+        "tests/cleaner.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 317,
@@ -6125,94 +6133,62 @@
       "id": 329,
       "name": "Custom rule API",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Validated immutable versioned custom rule definitions, unique plugin registry, bounded validated finding ranges and deterministic trusted source checks with CLI manifest registration. Rule callbacks are explicitly trusted, not sandboxed.",
       "sourceEvidence": [
-        "src/metrics.js",
         "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
-        "src/extensions.js",
-        "src/cli.js"
+        "src/plugin-api.d.ts",
+        "src/extensions.js"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
         "tests/extension-cli.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 330,
       "name": "Plugin API",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Typed versioned plugin contract and explicit trusted manifest loader with integrity preflight, registry identity checks, dependency validation and deterministic findings. Discovery is data-only; execution requires trust; not a sandbox.",
       "sourceEvidence": [
-        "src/metrics.js",
         "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
+        "src/plugin-api.d.ts",
         "src/extensions.js",
-        "src/cli.js"
+        "src/extension-sdk.js"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
         "tests/extension-cli.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 331,
       "name": "Plugin dependency management",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Declares plugin and adapter dependency names and optional exact installed-version pins, checks manifest declarations/resolution and preflights versioned manifests before import. Does not automatically install or negotiate arbitrary version ranges.",
       "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
         "src/extensions.js",
-        "src/cli.js"
+        "src/plugin-api.js",
+        "src/language-adapters.js"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
         "tests/extension-cli.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 332,
@@ -6220,119 +6196,73 @@
       "category": "Reporting, Extensibility and Community",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.",
-      "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
-        "src/extensions.js",
-        "src/cli.js"
-      ],
+      "catalogueScopeNotes": "Bundled pack catalogue supports list/show/install/export, third-party local publish/inspect/import as checksummed declarative versioned bundles, explicit config activation and exclusive installation. Hosted discovery, remote distribution and automated updates remain open.",
+      "sourceEvidence": ["src/extensions.js", "src/config.js", "src/cli.js"],
       "testEvidence": [
-        "tests/metrics.test.js",
-        "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/extension-cli.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 333,
       "name": "Custom language adapters",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Explicitly trusted custom language modules can preview verified single-file diffs. Project-wide custom writes, automatic registration and dependency discovery remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Versioned trusted adapter registration, dependency checks, preview and explicitly approved project-wide custom writes for new extensions with mandatory equivalence, idempotence, transaction, stale-source protection and recovery. Built-in formatters cannot be replaced in project mode.",
       "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
         "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
-        "src/extensions.js"
+        "src/language-adapters.d.ts",
+        "src/extensions.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
-        "tests/plugin-api.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
+        "tests/language-adapter-example.test.js",
         "tests/extension-cli.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 335,
       "name": "Shared rule packs",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.",
-      "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
-        "src/extensions.js",
-        "src/cli.js"
-      ],
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Version-pinned declarative rule packs can be published/exported, reviewed, inspected, imported and activated through ordered local config layers; schema, rule IDs, checksums and exclusive installation enforced. No remote code execution or automatic network updates.",
+      "sourceEvidence": ["src/extensions.js", "src/config.js", "src/cli.js"],
       "testEvidence": [
-        "tests/metrics.test.js",
-        "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/extension-cli.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 336,
       "name": "Public documentation",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Public repository docs include generated standalone offline command site covering every advertised CLI command, API declarations/site, configuration, editor, performance and extension workflows. Reproducible generation check detects stale documentation.",
       "sourceEvidence": [
-        "src/metrics.js",
-        "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js"
+        "src/command-reference.js",
+        "src/cli.js",
+        "src/api-reference.js",
+        "scripts/build-api-site.js",
+        "docs/site/index.html"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
-        "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js"
+        "tests/config-ide-performance-sdk.test.js",
+        "tests/api-reference.test.js",
+        "tests/lsp-client-guides.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 337,
@@ -6412,32 +6342,25 @@
       "id": 340,
       "name": "Extension developer SDK",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Typed SDK with versioned plugin/adapter contracts, project-local exclusive scaffolding, data-only extension listing/inspection/sealing, manifest entry integrity, explicit trusted execution and dependency pin checks; callbacks are not sandboxed.",
       "sourceEvidence": [
-        "src/metrics.js",
+        "src/extension-sdk.js",
         "src/plugin-api.js",
-        "src/language-adapters.js",
-        "src/playground.js",
-        "src/score.js",
-        "src/snapshots.js",
-        "src/pull-request-report.js",
+        "src/plugin-api.d.ts",
+        "src/language-adapters.d.ts",
         "src/extensions.js",
         "src/cli.js"
       ],
       "testEvidence": [
-        "tests/metrics.test.js",
+        "tests/config-ide-performance-sdk.test.js",
         "tests/plugin-api.test.js",
-        "tests/language-adapters.test.js",
-        "tests/playground.test.js",
-        "tests/score.test.js",
-        "tests/snapshots.test.js",
-        "tests/git-tools.test.js",
-        "tests/extension-cli.test.js"
+        "tests/extension-cli.test.js",
+        "tests/api-reference.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
+      "runtimeVerification": "focused local regression tests passed"
     },
     {
       "id": 341,

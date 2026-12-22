@@ -54,10 +54,10 @@ async function cacheDirectory(root, create = false) {
   return directory;
 }
 
-export async function readAnalysisCache(root, key) {
+async function readCache(root, key, name) {
   try {
     const directory = await cacheDirectory(root);
-    const file = path.join(directory, "analysis.json");
+    const file = path.join(directory, name);
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_BYTES)
       return undefined;
@@ -75,7 +75,7 @@ export async function readAnalysisCache(root, key) {
   }
 }
 
-export async function writeAnalysisCache(root, key, findings) {
+async function writeCache(root, key, findings, name) {
   let temporary;
   try {
     const data = JSON.stringify({
@@ -88,10 +88,29 @@ export async function writeAnalysisCache(root, key, findings) {
     const directory = await cacheDirectory(root, true);
     temporary = path.join(directory, randomUUID() + ".tmp");
     await fs.writeFile(temporary, data, { flag: "wx", mode: 0o600 });
-    await fs.rename(temporary, path.join(directory, "analysis.json"));
+    await fs.rename(temporary, path.join(directory, name));
   } catch {
     // Cache failures must never prevent analysis.
   } finally {
     if (temporary) await fs.rm(temporary, { force: true }).catch(() => {});
   }
 }
+
+export const readAnalysisCache = (root, key) =>
+  readCache(root, key, "analysis.json");
+export const writeAnalysisCache = (root, key, findings) =>
+  writeCache(root, key, findings, "analysis.json");
+const referenceVersion = async () =>
+  hash(
+    "graph-reference-v1:" +
+      ts.version +
+      ":" +
+      (await fs.readFile(
+        new URL("./dependency-graph.js", import.meta.url),
+        "utf8",
+      )),
+  );
+export const readReferenceCache = async (root) =>
+  readCache(root, await referenceVersion(), "references.json");
+export const writeReferenceCache = async (root, entries) =>
+  writeCache(root, await referenceVersion(), entries, "references.json");

@@ -4,6 +4,19 @@ Generated from the public TypeScript declarations.
 
 ## Plugin API
 
+### ExtensionVersion
+
+Version and exact dependency pin metadata for a trusted extension.
+
+```ts
+export interface ExtensionVersion {
+  apiVersion?: 1;
+  version?: string;
+  dependencies?: readonly string[];
+  dependencyVersions?: Readonly<Record<string, string>>;
+}
+```
+
 ### RuleSeverity
 
 Severity assigned to findings returned by a custom rule.
@@ -68,7 +81,7 @@ export interface CustomRule extends Required<CustomRuleDefinition> {}
 Input definition for a named collection of custom rules.
 
 ```ts
-export interface CustomPluginDefinition {
+export interface CustomPluginDefinition extends ExtensionVersion {
   /** Stable lowercase plugin identifier. */
   name: string;
   /** npm packages required by this plugin; Cleanser never installs them. */
@@ -85,6 +98,9 @@ Validated immutable form of a custom plugin definition.
 ```ts
 export interface CustomPlugin {
   readonly name: string;
+  readonly apiVersion: 1;
+  readonly version: string;
+  readonly dependencyVersions: Readonly<Record<string, string>>;
   readonly dependencies: readonly string[];
   readonly rules: readonly CustomRule[];
 }
@@ -145,6 +161,27 @@ export function runPlugin(
 ): CustomFinding[];
 ```
 
+### validateExtensionVersion
+
+Validate an extension version and dependency declarations without executing it.
+
+```ts
+export function validateExtensionVersion(
+  options?: ExtensionVersion,
+): Readonly<Required<ExtensionVersion>>;
+```
+
+### createPluginRegistry
+
+Register unique validated plugin identities for explicit trusted use.
+
+```ts
+export function createPluginRegistry(plugins?: readonly CustomPlugin[]): {
+  readonly plugins: readonly CustomPlugin[];
+  resolve(name: string): CustomPlugin | undefined;
+};
+```
+
 ## Language adapters
 
 ### LanguageAdapterContext
@@ -163,7 +200,7 @@ export interface LanguageAdapterContext {
 A custom formatter and mandatory semantic verification function.
 
 ```ts
-export interface LanguageAdapterDefinition {
+export interface LanguageAdapterDefinition extends ExtensionVersion {
   /** Stable lowercase adapter identifier. */
   id: string;
   /** Unique lowercase file extensions, including the leading dot. */

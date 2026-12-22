@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cleanser documentation</title>
+    <style>
+      body {
+        font: 16px system-ui;
+        max-width: 72rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        color: #222;
+      }
+      pre {
+        overflow: auto;
+        background: #eee;
+        padding: 1rem;
+        white-space: pre-wrap;
+      }
+      nav ul {
+        columns: 3;
+      }
+      a {
+        color: #24579a;
+      }
+      section {
+        margin: 2rem 0;
+      }
+      @media (max-width: 550px) {
+        nav ul {
+          columns: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Cleanser documentation</h1>
+    <p>
+      Offline command reference generated from the installed CLI. Run Cleanser
+      in a configured project.
+    </p>
+    <p>
+      <a href="../api/index.html">API reference</a> ·
+      <a href="../cli-reference.md">Usage examples</a> ·
+      <a href="../analysis-and-recovery.md">Analysis and safety</a> ·
+      <a href="../lsp-clients.md">Editors</a>
+    </p>
+    <nav aria-label="Command index">
+      <ul>
+        <li><a href="#init">init</a> — Create a starter .cleanser.clns file</li>
+        <li>
+          <a href="#clean">clean</a> — Format supported files in this project
+        </li>
+        <li><a href="#format">format</a> — Alias for clean</li>
+        <li><a href="#fix">fix</a> — Alias for clean</li>
+        <li>
+          <a href="#check">check</a> — Find files that need formatting
+          (read-only)
+        </li>
+        <li>
+          <a href="#preview">preview</a> — Show formatting diffs without writing
+          files
+        </li>
+        <li>
+          <a href="#watch">watch</a> — Format or check files when they change
+        </li>
+        <li>
+          <a href="#baseline">baseline</a> — Record current analysis findings
+        </li>
+        <li>
+          <a href="#approve">approve</a> — Enable automatic formatting for a
+          file
+        </li>
+        <li>
+          <a href="#decline">decline</a> — Disable automatic formatting for a
+          file
+        </li>
+        <li><a href="#status">status</a> — List file approval decisions</li>
+        <li>
+          <a href="#analyze">analyze</a> — Report deterministic code findings
+        </li>
+        <li>
+          <a href="#refactor">refactor</a> — Preview or explicitly apply safe
+          analyzer refactorings
+        </li>
+        <li>
+          <a href="#packs">packs</a> — List, inspect or install local rule packs
+        </li>
+        <li>
+          <a href="#adapter">adapter</a> — Preview FILE --trust-adapter=MODULE
+        </li>
+        <li>
+          <a href="#extension">extension</a> — List, inspect or scaffold trusted
+          extensions
+        </li>
+        <li><a href="#editor">editor</a> — Generate editor client setup</li>
+        <li>
+          <a href="#workspace">workspace</a> — Inspect package-local workspace
+          projects
+        </li>
+        <li>
+          <a href="#api-docs">api-docs</a> — Print the public TypeScript API
+          reference in Markdown
+        </li>
+        <li>
+          <a href="#symbols">symbols</a> — Export scopes, symbols, calls and
+          class relationships as JSON
+        </li>
+        <li>
+          <a href="#metrics">metrics</a> — Report complexity, duplication, and
+          maintainability metrics
+        </li>
+        <li>
+          <a href="#trends">trends</a> — Compare latest scores or save a sample
+          with --record
+        </li>
+        <li>
+          <a href="#score">score</a> — Report a read-only formatting and
+          analysis score
+        </li>
+        <li>
+          <a href="#verify">verify</a> — Verify deterministic formatter output
+          (read-only)
+        </li>
+        <li>
+          <a href="#regression">regression</a> — Compare formatted output and
+          diagnostics with a named baseline
+        </li>
+        <li>
+          <a href="#snapshot">snapshot</a> — Check or update formatted output
+          snapshots
+        </li>
+        <li><a href="#hook">hook</a> — Install pre-commit hook (alias)</li>
+        <li>
+          <a href="#hooks">hooks</a> — Install or remove Git formatting checks
+        </li>
+        <li>
+          <a href="#ci">ci</a> — Generate a GitLab or Bitbucket CI starter
+        </li>
+        <li>
+          <a href="#eslint">eslint</a> — Run the locally installed ESLint
+          (read-only)
+        </li>
+        <li>
+          <a href="#lsp">lsp</a> — Start the Language Server Protocol formatter
+        </li>
+        <li>
+          <a href="#playground">playground</a> — Open a local interactive
+          formatting playground
+        </li>
+        <li>
+          <a href="#typecheck">typecheck</a> — Run TypeScript project checks
+          without emitting files
+        </li>
+        <li><a href="#graph">graph</a> — Show local module dependencies</li>
+        <li><a href="#explain">explain</a> — Explain one built-in rule</li>
+        <li>
+          <a href="#report">report</a> — Report project findings as Markdown,
+          JSON, CSV, HTML, or SARIF
+        </li>
+        <li>
+          <a href="#pr-report">pr-report</a> — Summarize formatting and findings
+          against a Git base
+        </li>
+        <li>
+          <a href="#security">security</a> — Report security-focused static
+          findings
+        </li>
+        <li>
+          <a href="#ast">ast</a> — Inspect a JavaScript or TypeScript syntax
+          tree
+        </li>
+        <li>
+          <a href="#doctor">doctor</a> — Validate project configuration and
+          setup
+        </li>
+        <li>
+          <a href="#config">config</a> — Show the effective project
+          configuration
+        </li>
+        <li>
+          <a href="#workspace-clean">workspace-clean</a> — Preview or approve
+          workspace cleanup
+        </li>
+        <li>
+          <a href="#workspace-restore">workspace-restore</a> — Restore a
+          workspace cleanup run
+        </li>
+        <li>
+          <a href="#audit">audit</a> — Inspect project files and dependencies
+          (read-only)
+        </li>
+        <li>
+          <a href="#git">git</a> — Inspect status, changes, diffs, history, and
+          blame
+        </li>
+        <li>
+          <a href="#history">history</a> — List and verify formatter backups and
+          snapshots
+        </li>
+        <li>
+          <a href="#recover">recover</a> — Inspect or resolve an interrupted
+          write transaction
+        </li>
+        <li>
+          <a href="#restore">restore</a> — Restore a backed-up file with
+          explicit confirmation
+        </li>
+        <li>
+          <a href="#undo">undo</a> — Undo a cleanup run (--run=ID --yes) or
+          restore one backup
+        </li>
+        <li>
+          <a href="#redo">redo</a> — Reapply a verified cleanup run (--run=ID
+          --yes)
+        </li>
+        <li><a href="#rules">rules</a> — List the built-in analysis rules</li>
+      </ul>
+    </nav>
+    <main>
+      <h2>General usage</h2>
+      <pre>
+Cleanser 0.1.0 — offline formatting and static analysis.
+
+Usage:
+  cleanser init       Create a starter .cleanser.clns file
+  cleanser clean      Format supported files in this project
+  cleanser format     Alias for clean
+  cleanser fix        Alias for clean
+  cleanser check      Find files that need formatting (read-only)
+  cleanser preview    Show formatting diffs without writing files
+  cleanser watch      Format or check files when they change
+  cleanser baseline   Record current analysis findings
+  cleanser approve    Enable automatic formatting for a file
+  cleanser decline    Disable automatic formatting for a file
+  cleanser status     List file approval decisions
+  cleanser analyze    Report deterministic code findings
+  cleanser refactor   Preview or explicitly apply safe analyzer refactorings
+  cleanser packs      List, inspect or install local rule packs
+  cleanser adapter    Preview FILE --trust-adapter=MODULE
+  cleanser extension List, inspect or scaffold trusted extensions
+  cleanser editor     Generate editor client setup
+  cleanser workspace  Inspect package-local workspace projects
+  cleanser api-docs   Print the public TypeScript API reference in Markdown
+  cleanser symbols    Export scopes, symbols, calls and class relationships as JSON
+  cleanser metrics    Report complexity, duplication, and maintainability metrics
+  cleanser trends     Compare latest scores or save a sample with --record
+  cleanser score      Report a read-only formatting and analysis score
+  cleanser verify     Verify deterministic formatter output (read-only)
+  cleanser regression Compare formatted output and diagnostics with a named baseline
+  cleanser snapshot   Check or update formatted output snapshots
+  cleanser hook       Install pre-commit hook (alias)
+  cleanser hooks      Install or remove Git formatting checks
+  cleanser ci         Generate a GitLab or Bitbucket CI starter
+  cleanser eslint     Run the locally installed ESLint (read-only)
+  cleanser lsp        Start the Language Server Protocol formatter
+  cleanser playground Open a local interactive formatting playground
+  cleanser typecheck  Run TypeScript project checks without emitting files
+  cleanser graph      Show local module dependencies
+  cleanser explain    Explain one built-in rule
+  cleanser report     Report project findings as Markdown, JSON, CSV, HTML, or SARIF
+  cleanser pr-report  Summarize formatting and findings against a Git base
+  cleanser security   Report security-focused static findings
+  cleanser ast        Inspect a JavaScript or TypeScript syntax tree
+  cleanser doctor     Validate project configuration and setup
+  cleanser config     Show the effective project configuration
+  cleanser workspace-clean    Preview or approve workspace cleanup
+  cleanser workspace-restore  Restore a workspace cleanup run
+  cleanser audit      Inspect project files and dependencies (read-only)
+  cleanser git        Inspect status, changes, diffs, history, and blame
+  cleanser history    List and verify formatter backups and snapshots
+  cleanser recover    Inspect or resolve an interrupted write transaction
+  cleanser restore    Restore a backed-up file with explicit confirmation
+  cleanser undo       Undo a cleanup run (--run=ID --yes) or restore one backup
+  cleanser redo       Reapply a verified cleanup run (--run=ID --yes)
+  cleanser rules      List the built-in analysis rules
+  cleanser --version  Print the installed version
+  cleanser --help     Show help
+
+Run &quot;cleanser &lt;command&gt; --help&quot; for command details.</pre>
+      <section id="init">
+        <h2>cleanser init</h2>
+        <pre>
+Cleanser 0.1.0 — initialize a project.
+
+Usage:
+  cleanser init
+
+Creates .cleanser.clns in the current directory.
+An existing configuration is never overwritten.</pre>
+      </section>
+      <section id="clean">
+        <h2>cleanser clean</h2>
+        <pre>
+Cleanser 0.1.0 — format project files.
+
+Usage:
+  cleanser clean [--changed] [--quiet] [--verbose] [--interactive|--tui] [--allow-dirty] [--commit] [--message=TEXT] [--max-files=N] [--max-bytes=N]
+
+Formats configured source and web/configuration files in the current project.
+Use --changed to limit work to Git changed files.
+Use --interactive for prompts or --tui for full-screen diff review before writing.
+Use --quiet to hide successful file and summary output.
+Use --verbose to include risk, confidence, and source-verification details.
+Use --allow-dirty to override configured Git working-tree protection for this run.
+Use --commit to create a dedicated commit for cleaned tracked files; it requires a clean Git tree before formatting. Set --message=TEXT to choose the one-line commit message.
+Use --max-files=N and --max-bytes=N to cap a formatting batch.
+
+Both commands require .cleanser.clns in the current directory.</pre>
+      </section>
+      <section id="format">
+        <h2>cleanser format</h2>
+        <pre>
+Cleanser 0.1.0 — check formatting.
+
+Usage:
+  cleanser format [--changed] [--quiet] [--verbose] [--max-files=N] [--max-bytes=N]
+
+Formats configured source and web/configuration files in the current project.
+Use --changed to limit work to Git changed files.
+
+Use --quiet to hide successful file and summary output.
+Use --verbose to include risk, confidence, and source-verification details.
+Use --allow-dirty to override configured Git working-tree protection for this run.
+
+Use --max-files=N and --max-bytes=N to cap a formatting batch.
+
+Both commands require .cleanser.clns in the current directory.</pre>
+      </section>
+      <section id="fix">
+        <h2>cleanser fix</h2>
+        <pre>cleanser fix (alias for clean; see cleanser clean --help)</pre>
+      </section>
+      <section id="check">
+        <h2>cleanser check</h2>
+        <pre>
+Cleanser 0.1.0 — check formatting.
+
+Usage:
+  cleanser check [--changed] [--quiet] [--verbose] [--max-files=N] [--max-bytes=N]
+
+Checks configured files without modifying them.
+Use --changed to limit work to Git changed files.
+
+Use --quiet to hide successful file and summary output.
+Use --verbose to include risk, confidence, and source-verification details.
+Use --allow-dirty to override configured Git working-tree protection for this run.
+
+Use --max-files=N and --max-bytes=N to cap a formatting batch.
+
+Both commands require .cleanser.clns in the current directory.</pre>
+      </section>
+      <section id="preview">
+        <h2>cleanser preview</h2>
+        <pre>
+Cleanser 0.1.0 — preview formatting changes without writing files.
+
+Usage:
+  cleanser preview [--changed] [--verbose]</pre>
+      </section>
+      <section id="watch">
+        <h2>cleanser watch</h2>
+        <pre>
+Cleanser 0.1.0 — watch project files for formatting changes.
+
+Usage:
+  cleanser watch [--check] [--quiet] [--verbose]
+
+Formatting uses the configured backup and atomic-write protections. Press Ctrl+C to stop.</pre>
+      </section>
+      <section id="baseline">
+        <h2>cleanser baseline</h2>
+        <pre>
+cleanser baseline (record current findings to suppress known issues)</pre>
+      </section>
+      <section id="approve">
+        <h2>cleanser approve</h2>
+        <pre>
+Usage: cleanser approve &lt;file&gt; [--format] | cleanser decline &lt;file&gt; | cleanser status</pre>
+      </section>
+      <section id="decline">
+        <h2>cleanser decline</h2>
+        <pre>
+Usage: cleanser approve &lt;file&gt; [--format] | cleanser decline &lt;file&gt; | cleanser status</pre>
+      </section>
+      <section id="status">
+        <h2>cleanser status</h2>
+        <pre>
+Usage: cleanser approve &lt;file&gt; [--format] | cleanser decline &lt;file&gt; | cleanser status</pre>
+      </section>
+      <section id="analyze">
+        <h2>cleanser analyze</h2>
+        <pre>
+Cleanser 0.1.0 — deterministic source analysis.
+
+Usage:
+  cleanser analyze [--format=json|ndjson] [--changed] [--cache] [--trust-plugin=MODULE] [--bounded]
+
+Explicitly trusted modules execute with your permissions.
+
+Reports rule findings without modifying source files. JSON output is stable and
+includes file, rule, severity, message, and source location.</pre>
+      </section>
+      <section id="refactor">
+        <h2>cleanser refactor</h2>
+        <pre>
+Cleanser 0.1.0 — preview and safely apply analyzer refactorings across a project.
+
+Usage:
+  cleanser refactor [--changed] [--apply]
+
+By default this command is read-only and prints unified diffs for eligible fixes.
+Use --apply to request an interactive, all-files transaction. You must type APPLY
+after reviewing the complete preview. Original files are backed up first.
+Overlapping or uncertain changes remain for manual review.</pre>
+      </section>
+      <section id="packs">
+        <h2>cleanser packs</h2>
+        <pre>
+cleanser packs list | show/install/export NAME | publish NAME VERSION | inspect/import FILE</pre>
+      </section>
+      <section id="adapter">
+        <h2>cleanser adapter</h2>
+        <pre>
+cleanser adapter FILE --trust-adapter=MODULE | cleanser adapter project --trust-adapter=MODULE [--apply]</pre>
+      </section>
+      <section id="extension">
+        <h2>cleanser extension</h2>
+        <pre>
+cleanser extension list | inspect/seal FILE | scaffold plugin|adapter NAME</pre>
+      </section>
+      <section id="editor">
+        <h2>cleanser editor</h2>
+        <pre>
+cleanser editor setup &lt;jetbrains|neovim|sublime&gt; | cleanser editor install &lt;neovim|sublime&gt; --directory=ABSOLUTE_PATH</pre>
+      </section>
+      <section id="workspace">
+        <h2>cleanser workspace</h2>
+        <pre>cleanser workspace &lt;list|analyze|audit&gt;</pre>
+      </section>
+      <section id="api-docs">
+        <h2>cleanser api-docs</h2>
+        <pre>cleanser api-docs (print public TypeScript API reference)</pre>
+      </section>
+      <section id="symbols">
+        <h2>cleanser symbols</h2>
+        <pre>cleanser symbols (read-only JSON symbol and call information)</pre>
+      </section>
+      <section id="metrics">
+        <h2>cleanser metrics</h2>
+        <pre>
+Cleanser 0.1.0 — report deterministic JavaScript and TypeScript metrics.
+
+Usage:
+  cleanser metrics [--format=json] [--changed]
+
+Reports per-file and per-function complexity, exact same-file duplication, dependencies, and a documented maintainability-index approximation.</pre>
+      </section>
+      <section id="trends">
+        <h2>cleanser trends</h2>
+        <pre>cleanser trends [--record] (compare or record quality scores)</pre>
+      </section>
+      <section id="score">
+        <h2>cleanser score</h2>
+        <pre>
+Cleanser 0.1.0 — calculate a read-only cleanup score.
+
+Usage:
+  cleanser score [--format=json] [--changed]
+
+Combines formatting debt with built-in JS/TS findings; it never edits files.</pre>
+      </section>
+      <section id="verify">
+        <h2>cleanser verify</h2>
+        <pre>
+Cleanser 0.1.0 — verify formatter output determinism.
+
+Usage:
+  cleanser verify [--format=json] [--compiler]
+
+Checks repeatability, idempotence and source equivalence. --compiler compares compiler/parser output using bundled and installed local tools, with temporary outputs only.</pre>
+      </section>
+      <section id="regression">
+        <h2>cleanser regression</h2>
+        <pre>
+Usage: cleanser regression [--baseline=NAME] [--create] [--format=json]
+Compare formatted output and diagnostics. --create records a new immutable baseline.</pre>
+      </section>
+      <section id="snapshot">
+        <h2>cleanser snapshot</h2>
+        <pre>
+Cleanser 0.1.0 — compare formatted output with a saved snapshot.
+
+Usage:
+  cleanser snapshot [--update] [--format=json]
+
+Use --update to create or refresh .cleanser-snapshot.json. The default command checks the snapshot without changing source files.</pre>
+      </section>
+      <section id="hook">
+        <h2>cleanser hook</h2>
+        <pre>
+cleanser hook install (alias for pre-commit hook installation)</pre>
+      </section>
+      <section id="hooks">
+        <h2>cleanser hooks</h2>
+        <pre>
+Cleanser 0.1.0 — manage optional Git formatting hooks.
+
+Usage:
+  cleanser hooks install &lt;pre-commit|pre-push&gt;
+  cleanser hooks uninstall &lt;pre-commit|pre-push&gt;
+  cleanser hooks status &lt;pre-commit|pre-push&gt;
+
+Hooks run read-only formatting checks and never stage or rewrite files.</pre>
+      </section>
+      <section id="ci">
+        <h2>cleanser ci</h2>
+        <pre>
+Cleanser 0.1.0 — create a CI starter configuration.
+
+Usage:
+  cleanser ci init &lt;gitlab|bitbucket&gt;
+
+Generated files run the repository tests and Cleanser check command. Existing CI files are never overwritten.</pre>
+      </section>
+      <section id="eslint">
+        <h2>cleanser eslint</h2>
+        <pre>
+Cleanser 0.1.0 — run the project's installed ESLint.
+
+Usage:
+  cleanser eslint [--format=json]
+
+Runs ESLint locally without installing dependencies, changing files, or sending results to a service.</pre>
+      </section>
+      <section id="lsp">
+        <h2>cleanser lsp</h2>
+        <pre>
+Cleanser 0.1.0 — start the Language Server Protocol formatter.
+
+Usage:
+  cleanser lsp
+
+Connect an editor to this command with the project root as the LSP workspace. Formatting changes are checked for source equivalence before they are returned.</pre>
+      </section>
+      <section id="playground">
+        <h2>cleanser playground</h2>
+        <pre>
+Cleanser 0.1.0 — start the local formatting playground.
+
+Usage:
+  cleanser playground [--port=N]
+
+Serves a loopback-only editor for JavaScript, TypeScript, JSON, CSS, HTML, YAML, and Markdown. Input is formatted in memory and project files are not changed.</pre>
+      </section>
+      <section id="typecheck">
+        <h2>cleanser typecheck</h2>
+        <pre>
+Cleanser 0.1.0 — run TypeScript project checks without emitting files.
+
+Usage:
+  cleanser typecheck [--format=json]
+
+Reads tsconfig.json, reports TypeScript compiler diagnostics, and never emits project output.</pre>
+      </section>
+      <section id="graph">
+        <h2>cleanser graph</h2>
+        <pre>
+Cleanser 0.1.0 — inspect local module dependencies.
+
+Usage:
+  cleanser graph [--format=tree|mermaid|json|callgraph|cfg]
+
+Reads configured JavaScript and TypeScript files without changing them.</pre>
+      </section>
+      <section id="explain">
+        <h2>cleanser explain</h2>
+        <pre>
+Cleanser 0.1.0 — explain a built-in rule.
+
+Usage:
+  cleanser explain &lt;rule-id&gt;
+
+Run &quot;cleanser rules&quot; to list available rule IDs.</pre>
+      </section>
+      <section id="report">
+        <h2>cleanser report</h2>
+        <pre>
+Cleanser 0.1.0 — report project findings.
+
+Usage:
+  cleanser report [--format=markdown|json|csv|html|sarif]
+
+Reports deterministic JS/TS findings without changing source files.</pre>
+      </section>
+      <section id="pr-report">
+        <h2>cleanser pr-report</h2>
+        <pre>
+Cleanser 0.1.0 — summarize formatting and findings against a Git base.
+
+Usage:
+  cleanser pr-report --base=&lt;branch-or-revision&gt; [--format=markdown|json]
+
+Reads committed paths between the base and HEAD; it does not edit files or post to a hosting service.</pre>
+      </section>
+      <section id="security">
+        <h2>cleanser security</h2>
+        <pre>
+Cleanser 0.1.0 — report security-focused code findings.
+
+Usage:
+  cleanser security [--format=markdown|json|csv|html|sarif] [--changed]
+
+Runs local static checks and emits only security rule findings.</pre>
+      </section>
+      <section id="ast">
+        <h2>cleanser ast</h2>
+        <pre>
+Cleanser 0.1.0 — inspect a JavaScript or TypeScript AST.
+
+Usage:
+  cleanser ast &lt;file&gt;
+
+Prints a bounded, deterministic syntax-tree view as JSON. Project code is not executed or changed.</pre>
+      </section>
+      <section id="doctor">
+        <h2>cleanser doctor</h2>
+        <pre>
+Cleanser 0.1.0 — inspect the current project setup.
+
+Usage:
+  cleanser doctor
+
+Validates the project configuration and reports the supported file count.</pre>
+      </section>
+      <section id="config">
+        <h2>cleanser config</h2>
+        <pre>
+Cleanser 0.1.0 — show the effective project configuration.
+
+Usage:
+  cleanser config
+  cleanser config migrate --to=&lt;clns|json&gt;
+  cleanser config migrate --to-version=1
+  cleanser config diagnose
+  cleanser config share
+  cleanser config get &lt;key&gt;
+  cleanser config set &lt;key&gt; &lt;value&gt;
+
+Prints the validated configuration and safe defaults as JSON. Migration converts between .cleanser.clns and .cleanser.json without discarding settings.</pre>
+      </section>
+      <section id="workspace-clean">
+        <h2>cleanser workspace-clean</h2>
+        <pre>
+Usage: cleanser workspace-clean [--format=json]
+       cleanser workspace-clean --apply (--interactive | --approve=PATH ...)</pre>
+      </section>
+      <section id="workspace-restore">
+        <h2>cleanser workspace-restore</h2>
+        <pre>Usage: cleanser workspace-restore --run=ID --apply</pre>
+      </section>
+      <section id="audit">
+        <h2>cleanser audit</h2>
+        <pre>
+Cleanser 0.1.0 — inspect project files, npm dependencies, and cleanup candidates.
+
+Usage:
+  cleanser audit [--format=json] [--check-link=HTTPS_URL]
+
+Read-only scan for empty, temporary, backup, log, build, and duplicate configuration files.</pre>
+      </section>
+      <section id="git">
+        <h2>cleanser git</h2>
+        <pre>
+Cleanser 0.1.0 — inspect Git data without changing the repository.
+
+Usage:
+  cleanser git status
+  cleanser git changed [--staged]
+  cleanser git diff
+  cleanser git lines [--staged]
+  cleanser git conflicts
+  cleanser git compare &lt;branch-or-revision&gt;
+  cleanser git history &lt;file&gt;
+  cleanser git blame &lt;file&gt;</pre>
+      </section>
+      <section id="history">
+        <h2>cleanser history</h2>
+        <pre>
+Cleanser 0.1.0 — list formatter backups.
+
+Usage:
+  cleanser history
+  cleanser history --runs
+  cleanser history --verify
+  cleanser undo --run=ID --yes
+  cleanser redo --run=ID --yes
+
+Lists first-original backups, or timestamped per-run cleanup snapshots.</pre>
+      </section>
+      <section id="recover">
+        <h2>cleanser recover</h2>
+        <pre>cleanser recover [--rollback|--forward|--discard --yes]</pre>
+      </section>
+      <section id="restore">
+        <h2>cleanser restore</h2>
+        <pre>
+Cleanser 0.1.0 — restore an original formatter backup.
+
+Usage:
+  cleanser restore &lt;file&gt; --yes
+  cleanser restore &lt;file&gt; --run=&lt;id&gt; [--version=original|formatted] --yes
+
+Restores the first-original backup or a verified snapshot from one cleanup run.</pre>
+      </section>
+      <section id="undo">
+        <h2>cleanser undo</h2>
+        <pre>cleanser undo FILE --yes | cleanser undo --run=ID --yes</pre>
+      </section>
+      <section id="redo">
+        <h2>cleanser redo</h2>
+        <pre>cleanser redo --run=ID --yes</pre>
+      </section>
+      <section id="rules">
+        <h2>cleanser rules</h2>
+        <pre>
+Cleanser 0.1.0 — list built-in analysis rules.
+
+Usage:
+  cleanser rules
+
+Prints each rule ID, severity, and description.</pre>
+      </section>
+    </main>
+  </body>
+</html>

@@ -536,3 +536,51 @@ an installed Rust toolchain; Rustup downloads are not requested).
 Raw artifact comparison can report differences from source locations,
 embedded source text or compiler nondeterminism. Equal output is not a proof
 of runtime equivalence. Source maps and build metadata are not compared.
+
+## Performance budgets
+
+The analyzer and dependency graph enforce bounded discovery, source sizes,
+diagnostic counts and cooperative resource checkpoints. Override individual
+limits in `cleanser.analysis.limits`; all values must be positive safe integers.
+
+| Setting               |    Default |
+| --------------------- | ---------: |
+| max_files             |      10000 |
+| max_file_bytes        |    4194304 |
+| max_source_bytes      |  100663296 |
+| max_findings          |     200000 |
+| max_time_ms           |     120000 |
+| max_cpu_ms            |     120000 |
+| max_heap_growth_bytes |  805306368 |
+| max_rss_growth_bytes  | 1073741824 |
+
+Discovery counts supported files, even on changed-only runs; reference
+resolution still requires the configured file inventory. Per-file and total
+source sizes are checked before and after reads. CPU, elapsed time and memory
+growth are checked between operations; CPU and RSS refer to the process, so
+concurrent activity may count toward the limits. A limit failure is an error,
+not a misleading successful partial scan. A streaming consumer may already
+have received records before the failure and must check the exit status.
+
+`cleanser analyze --bounded` runs a read-only built-in analysis in a separate
+worker with an enforced wall-time deadline and a V8 old-generation memory
+limit (16–4096 MiB, derived from the heap-growth setting). These are not an
+operating-system CPU quota or an absolute native-memory sandbox. Custom
+plugins are not accepted in this mode. Cancellation terminates the worker.
+The normal clean transaction retains changed source snapshots for rollback
+but releases unchanged file snapshots. Dependency-cycle traversal uses an
+iterative strongly connected component algorithm, avoiding recursion limits.
+Full TypeScript semantics still require a project compiler program.
+
+The opt-in `--cache` keeps one bounded complete-analysis record and a separate
+bounded per-file reference index, each at most 8 MiB on disk under
+`.cleanser-cache`. Unchanged source digests reuse extracted references; adding
+or removing files still re-resolves every reference against current paths.
+Cache entries are checked for version and integrity and corruption is treated
+as a miss. The in-process text cache remains metadata-validated and bounded.
+The persistent records contain findings and import references, not complete
+source files; treat them as private project data. Editor unsaved overrides
+are not written to the persistent cache by project analysis.
+
+Run `node bench/scale.js` for reproducible small, larger and multi-workspace
+timing and RSS samples; see [extended benchmarks](extended-benchmarks.md).

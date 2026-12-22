@@ -23,6 +23,7 @@ import {
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { buildControlFlowGraph } from "./control-flow.js";
 import { readCachedText } from "./file-cache.js";
+import { createScanBudget } from "./scan-budget.js";
 
 const BUILTIN_MODULES = new Set(
   builtinModules.flatMap((name) => [name, name.replace(/^node:/, "")]),
@@ -5390,6 +5391,7 @@ export async function analyzeProject({
   sourceOverrides,
   onFinding,
   cache = false,
+  signal,
 } = {}) {
   if (onFinding !== undefined && typeof onFinding !== "function")
     throw new TypeError("Expected a finding callback.");
@@ -5426,7 +5428,12 @@ export async function analyzeProject({
     changedFiles === undefined
       ? undefined
       : new Set(changedFiles.map((filePath) => filePath.replace(/\\/g, "/")));
-  const selected = (await collectProjectFiles(absoluteRoot, config)).filter(
+  const budget = createScanBudget(config, signal);
+  const discoveredFiles = await collectProjectFiles(absoluteRoot, config, {
+    signal,
+    onDiscover: (n) => budget.discover(n),
+  });
+  const selected = discoveredFiles.filter(
     (filePath) =>
       !changedPathSet ||
       changedPathSet.has(
@@ -5441,18 +5448,17 @@ export async function analyzeProject({
     if (ANALYZABLE_EXTENSIONS.has(ext)) files.push(filePath);
     else if (![".toml", ".xml", ".svg"].includes(ext) && !grammars[ext])
       continue;
+    await budget.beforeRead(filePath, sourceOverrides?.get(filePath));
     inputs.push(filePath);
   }
   const sourceByPath = new Map();
   for (const filePath of files) {
     const absolutePath = path.normalize(path.resolve(filePath));
     const suppliedSource = sourceOverrides?.get(absolutePath);
-    sourceByPath.set(
-      path.normalize(filePath),
-      suppliedSource === undefined
-        ? await readCachedText(filePath)
-        : suppliedSource,
-    );
+    await budget.beforeRead(filePath, suppliedSource);
+    const source = suppliedSource ?? (await readCachedText(filePath));
+    budget.afterRead(filePath, source);
+    sourceByPath.set(path.normalize(filePath), source);
   }
 
   // Editor overrides, streaming and filtered scans remain uncached.
@@ -5466,7 +5472,10 @@ export async function analyzeProject({
     ).catch(() => undefined);
     if (cacheKey) {
       const cached = await readAnalysisCache(absoluteRoot, cacheKey);
-      if (cached) return cached;
+      if (cached) {
+        for (const item of cached) budget.finding();
+        return cached;
+      }
     }
   }
 
@@ -5542,6 +5551,9 @@ export async function analyzeProject({
     root: absoluteRoot,
     sourceOverrides: sourceByPath,
     config,
+    discoveredFiles,
+    budget,
+    cache: cache && !sourceOverrides,
   });
   const broken = new Map();
   for (const edge of graph.brokenImports) {
@@ -5565,6 +5577,7 @@ export async function analyzeProject({
     );
   const probeBudget = { remaining: 32 };
   for (const filePath of inputs) {
+    budget.checkpoint();
     const relative = path
       .relative(absoluteRoot, filePath)
       .split(path.sep)
@@ -5575,8 +5588,10 @@ export async function analyzeProject({
       const ext = path.extname(filePath).toLowerCase();
       if (!(await isSafeProjectFile(absoluteRoot, filePath)))
         throw new Error("Analysis input changed during discovery.");
-      const source =
-        sourceOverrides?.get(filePath) ?? (await readCachedText(filePath));
+      const override = sourceOverrides?.get(filePath);
+      await budget.beforeRead(filePath, override);
+      const source = override ?? (await readCachedText(filePath));
+      budget.afterRead(filePath, source);
       const issues = grammars[ext]
         ? (await inspectLanguage(source, relative)).findings
         : await inspectData(source, relative);
@@ -5678,10 +5693,12 @@ export async function analyzeProject({
       );
 
     for (const item of ordered) {
+      budget.finding();
       if (onFinding) await onFinding(item);
       else output.push(item);
     }
   }
+  budget.checkpoint();
   if (cacheKey) {
     // Recheck inputs before publishing a result from this snapshot.
     const currentFiles = await collectProjectFiles(absoluteRoot, config).catch(

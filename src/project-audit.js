@@ -15,6 +15,8 @@ const SKIPPED_DIRECTORIES = new Set([
   ".git",
   "node_modules",
   ".cleanser-history",
+  ".cleanser-cache",
+  ".cleanser-extensions",
   ".cleanser-workspace-backups",
   ".cleanser-journal",
 ]);
@@ -1324,6 +1326,7 @@ async function addUnusedModuleCandidates({
   testFiles,
   uncertain,
   moduleUrls,
+  excludeDirectories = [],
 }) {
   if (findings.some((item) => item.ruleId === "package-source-incomplete"))
     return;
@@ -1343,7 +1346,16 @@ async function addUnusedModuleCandidates({
   if (!roots.size) return;
   const graph = await buildDependencyGraph({
     root,
-    config: AUDIT_GRAPH_CONFIG,
+    config: {
+      ...AUDIT_GRAPH_CONFIG,
+      files: {
+        ...AUDIT_GRAPH_CONFIG.files,
+        exclude: [
+          ...AUDIT_GRAPH_CONFIG.files.exclude,
+          ...excludeDirectories.map((dir) => dir + "/**"),
+        ],
+      },
+    },
   });
   const nodes = new Set(graph.nodes),
     pending = [],
@@ -1680,7 +1692,24 @@ async function existsAsDirectory(root, name) {
   }
 }
 
-export async function auditProject({ root = process.cwd(), checkLink } = {}) {
+export async function auditProject({
+  root = process.cwd(),
+  checkLink,
+  excludeDirectories = [],
+} = {}) {
+  if (
+    !Array.isArray(excludeDirectories) ||
+    excludeDirectories.some(
+      (dir) =>
+        typeof dir !== "string" ||
+        !dir ||
+        !/^[A-Za-z0-9_@./ -]+$/.test(dir) ||
+        path.posix.isAbsolute(dir) ||
+        dir.split("/").includes(".."),
+    )
+  )
+    throw new Error("Expected literal project-relative excluded directories.");
+  const excluded = new Set(excludeDirectories);
   const absoluteRoot = path.resolve(root);
   const rootStats = await fs.stat(absoluteRoot).catch((error) => {
     throw new Error(
@@ -1734,7 +1763,7 @@ export async function auditProject({ root = process.cwd(), checkLink } = {}) {
     for (const entry of entries) {
       const absolutePath = path.join(directory, entry.name);
       const fileRelative = relativePath(absoluteRoot, absolutePath);
-      if (entry.isSymbolicLink()) continue;
+      if (entry.isSymbolicLink() || excluded.has(fileRelative)) continue;
       if (entry.isDirectory()) {
         if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
         summary.directoryCount++;
@@ -1913,6 +1942,7 @@ export async function auditProject({ root = process.cwd(), checkLink } = {}) {
     workspace,
     uncertain,
     moduleUrls,
+    excludeDirectories,
     testFiles,
     findings,
   });

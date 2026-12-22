@@ -77,3 +77,105 @@ Run `cleanser playground` from a configured project and open the printed loopbac
 The playground accepts JSON requests up to 1 MB and formatted text up to 2 MB. It checks syntax for JS/TS, TOML and XML and uses formatter errors for other supported languages. It does not evaluate submitted programs, change configuration or write the sample to disk. Requests from other browser origins are rejected. Stop it with Ctrl+C.
 
 For a public demonstration, distribute the local launcher and sample project. Hosting would require a separately reviewed service with authentication, TLS, request quotas, isolated workers, time and memory limits, and disabled request-body logging. Keep this server bound to loopback. No deployment is included.
+
+## Configuration migration and diagnostics
+
+`cleanser config migrate --to-version=1` explicitly upgrades the supported legacy
+v0/unversioned nested schema to v1. It validates the complete proposed effective
+configuration before atomically replacing the original, preserves YAML comments
+and approval decisions, and refuses unknown versions, invalid settings or stale
+source. Normal loading does not accept explicit v0 documents. Format migration
+between YAML and JSON remains available via `--to=clns` or `--to=json`.
+
+Run `cleanser config diagnose` for machine-readable syntax and validation
+diagnostics, including source offsets and a proposed repair when a misspelled
+key can be corrected and the resulting full configuration validates.
+Open the root configuration in an LSP client for versioned diagnostics and
+quick fixes; unsaved configuration is checked virtually rather than applied.
+
+## Sharing configuration and rule packs
+
+`cleanser config share` prints a portable v1 layer containing effective
+analysis, formatting and file overrides. Save it in a project-controlled
+file such as `team.clns` and reference it from the root configuration.
+Project-specific approvals, enabled state and safety policies are not
+exported. Local inheritance supports a single path or an ordered list:
+
+```yaml
+cleanser:
+  version: 1
+  extends: [team.clns, .cleanser-imports-1.0.0.clns]
+  formatting:
+    indentation: 4
+```
+
+Later layers override earlier layers; the project root overrides all parents.
+Rule maps merge, and file overrides remain ordered. Up to eight unique parents
+per file, 16 levels and 32 total layers are supported. All inherited files
+must be local regular files within the project root. Remote URLs,
+traversal and symlinks are not resolved. Share reviewed layers through your
+team's repository or packaging process.
+
+```sh
+cleanser packs list
+cleanser packs export imports > imports-pack.json
+cleanser packs publish team 2.0.0 > team-pack.json
+cleanser packs inspect team-pack.json
+cleanser packs import team-pack.json
+```
+
+The output of publish/export is a versioned, checksummed declarative rule
+bundle. Import validates the schema, rule IDs, severities and digest and
+creates a version-pinned configuration layer without replacing existing files.
+Add the printed layer to `extends` explicitly. The digest detects corruption,
+not publisher authenticity. A hosted catalogue, remote distribution and
+automatic updates are not included. No plugin code is executed by pack commands.
+
+## Package workspaces and bounded analysis
+
+```sh
+cleanser workspace list
+cleanser workspace analyze
+cleanser workspace audit
+cleanser analyze --changed --cache
+cleanser analyze --bounded --format=json
+```
+
+Workspace commands read the npm root manifest's workspace glob list and
+independently inspect declared packages with package-local Cleanser config.
+Nested declared package directories are excluded from their parents.
+Missing, disabled or invalid package config is reported, not silently replaced.
+The workspace commands are read-only; results are relative to each package.
+Cross-package alias resolution and non-npm workspace formats are not supplied.
+
+The opt-in persistent analysis cache reuses complete unchanged findings and
+per-file dependency references keyed by source content. Changed scans still
+read file metadata and content for safe hashing and rebuild edge resolution
+from the current file inventory, but unchanged graph syntax is not reparsed.
+See [Performance budgets](analysis-and-recovery.md#performance-budgets) for
+limits, cache invalidation and worker isolation details.
+
+## Editor and extension commands
+
+Generate JetBrains, Neovim or Sublime Text settings using
+`cleanser editor setup jetbrains`, `cleanser editor setup neovim` or
+`cleanser editor setup sublime`. Install a new Neovim/Sublime snippet
+exclusively into an existing chosen directory via
+`cleanser editor install neovim --directory=/absolute/path` (or `sublime`).
+No existing settings file is overwritten.
+
+```sh
+cleanser extension scaffold plugin team
+cleanser extension list
+cleanser extension inspect .cleanser-extensions/team.cleanser-extension.json
+cleanser extension seal .cleanser-extensions/team.cleanser-extension.json
+cleanser analyze --trust-plugin=.cleanser-extensions/team.cleanser-extension.json
+cleanser adapter project --trust-adapter=sample.mjs
+cleanser adapter project --trust-adapter=sample.mjs --apply
+```
+
+Extension manifests are explicitly trusted by path. Discovery and sealing
+do not execute any module. Project adapter writes require explicit per-file
+APPROVE decisions and verified idempotent output. See the
+[plugin API](plugin-api.md), [language adapter guide](language-adapters.md)
+and [editor client guide](lsp-clients.md).

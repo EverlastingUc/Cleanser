@@ -11,6 +11,7 @@ import { resolveEditorConfigs } from "./editorconfig.js";
 import { classifyChange, classifyConfidence } from "./risk.js";
 import { assertCleanWorkingTree } from "./git-tools.js";
 import { readCachedText } from "./file-cache.js";
+import { formatWithLanguageAdapter } from "./language-adapters.js";
 import { JOURNAL_DIRECTORY, beginTransaction } from "./transaction-journal.js";
 import {
   allowsAutomaticFormatting,
@@ -881,7 +882,11 @@ export function isIncludedPath(relativePath, config) {
   return true;
 }
 
-export async function collectProjectFiles(root, config, { signal } = {}) {
+export async function collectProjectFiles(
+  root,
+  config,
+  { signal, onDiscover, extensions = SUPPORTED_EXTENSIONS } = {},
+) {
   const ignorePatterns = await readIgnorePatterns(root);
   const found = [];
   const pending = [root];
@@ -909,6 +914,7 @@ export async function collectProjectFiles(root, config, { signal } = {}) {
         entry.name === ".cleanser-backups" ||
         entry.name === ".cleanser-history" ||
         entry.name === ".cleanser-cache" ||
+        entry.name === ".cleanser-extensions" ||
         entry.name === JOURNAL_DIRECTORY
       ) {
         continue;
@@ -927,10 +933,11 @@ export async function collectProjectFiles(root, config, { signal } = {}) {
         if (!isExcludedDirectory(relative, config)) pending.push(absolute);
       } else if (
         entry.isFile() &&
-        SUPPORTED_EXTENSIONS.has(path.extname(entry.name).toLowerCase()) &&
+        extensions.has(path.extname(entry.name).toLowerCase()) &&
         isIncludedPath(relative, config)
       ) {
         found.push(absolute);
+        onDiscover?.(found.length);
       }
     }
   }
@@ -1036,10 +1043,25 @@ export function createUnifiedDiff(filePath, before, after) {
   ].join("\n");
 }
 
+function customExtensions(registry) {
+  if (!registry) return SUPPORTED_EXTENSIONS;
+  const extensions = new Set(
+    registry.adapters.flatMap((adapter) => adapter.extensions),
+  );
+  for (const extension of extensions)
+    if (SUPPORTED_EXTENSIONS.has(extension))
+      throw new Error(
+        "Custom project adapters must not replace built-in formatters: " +
+          extension,
+      );
+  return extensions;
+}
+
 export async function previewProject({
   root = process.cwd(),
   config,
   changedFiles,
+  adapterRegistry,
 } = {}) {
   assertConfig(config);
   if (
@@ -1055,7 +1077,9 @@ export async function previewProject({
   }
   const absoluteRoot = path.resolve(root);
   const candidates = selectChangedFiles(
-    await collectProjectFiles(absoluteRoot, config),
+    await collectProjectFiles(absoluteRoot, config, {
+      extensions: customExtensions(adapterRegistry),
+    }),
     absoluteRoot,
     changedFiles,
   );
@@ -1079,16 +1103,25 @@ export async function previewProject({
       .join("/");
     const fileConfig = resolveFileConfig(config, relativeFile);
     try {
-      const formatted = await formatSource(original, filePath, fileConfig);
+      const adapter = adapterRegistry?.resolve(filePath);
+      const formatted = adapter
+        ? await formatWithLanguageAdapter(adapter, original, relativeFile)
+        : await formatSource(original, filePath, fileConfig);
       const comparison =
         formatted === original
           ? { equivalent: true, difference: null, method: "unchanged" }
-          : await compareAstEquivalence(
-              original,
-              formatted,
-              filePath,
-              fileConfig,
-            );
+          : adapter
+            ? {
+                equivalent: true,
+                difference: null,
+                method: "trusted-custom-adapter",
+              }
+            : await compareAstEquivalence(
+                original,
+                formatted,
+                filePath,
+                fileConfig,
+              );
       const risk = classifyChange({
         kind: "format",
         astEquivalent: comparison.equivalent,
@@ -1497,6 +1530,7 @@ async function cleanProjectOperation({
   allowDirty = false,
   automatic = false,
   refreshConfig,
+  adapterRegistry,
 } = {}) {
   assertConfig(config);
   if (typeof write !== "boolean")
@@ -1564,7 +1598,10 @@ async function cleanProjectOperation({
   }
 
   const files = selectChangedFiles(
-    await collectProjectFiles(absoluteRoot, config, { signal }),
+    await collectProjectFiles(absoluteRoot, config, {
+      signal,
+      extensions: customExtensions(adapterRegistry),
+    }),
     absoluteRoot,
     changedFiles,
     automatic,
@@ -1633,10 +1670,13 @@ async function cleanProjectOperation({
             .join("/");
           const fileConfig = resolveFileConfig(config, relativeFile);
           let formatted;
+          const adapter = adapterRegistry?.resolve(filePath);
           try {
-            formatted = await formatSource(original, filePath, fileConfig);
+            formatted = adapter
+              ? await formatWithLanguageAdapter(adapter, original, relativeFile)
+              : await formatSource(original, filePath, fileConfig);
           } catch (error) {
-            if (fileConfig.safety.skip_on_syntax_error) {
+            if (!adapter && fileConfig.safety.skip_on_syntax_error) {
               outcome = {
                 result: { filePath, status: "skipped", reason: error.message },
                 progressStatus: "skipped",
@@ -1649,18 +1689,30 @@ async function cleanProjectOperation({
             }
           }
 
+          if (!outcome && formatted === original) {
+            outcome = {
+              result: { filePath, status: "unchanged" },
+              progressStatus: "unchanged",
+            };
+          }
           if (!outcome) {
             let astEquivalent = true;
             let verificationMethod = "unchanged";
             if (formatted !== original) {
               let comparison;
               try {
-                comparison = await compareAstEquivalence(
-                  original,
-                  formatted,
-                  filePath,
-                  fileConfig,
-                );
+                comparison = adapter
+                  ? {
+                      equivalent: true,
+                      difference: null,
+                      method: "trusted-custom-adapter",
+                    }
+                  : await compareAstEquivalence(
+                      original,
+                      formatted,
+                      filePath,
+                      fileConfig,
+                    );
               } catch (error) {
                 throw new Error(
                   `Could not verify AST equivalence for ${relativeFile}: ${error.message}. No files were changed.`,

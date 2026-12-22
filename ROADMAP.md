@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 288 are labelled Implemented and 49 Partial. These labels do not establish independent runtime verification. All 49 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 304 are labelled Implemented and 33 Partial. These labels do not establish independent runtime verification. All 33 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -79,41 +79,23 @@ The bounded project inspection scope for #223–238 is implemented. The audit co
 
 **Completion gate.** Test versioned configuration migration and rollback, actionable diagnostics, supported EditorConfig behavior and shared configuration resolution. Add explicit config editing with validation. Verify interactive terminal behavior with non-TTY input and cancellation. Document distribution and terminal UI boundaries.
 
-- #250 **Configuration migration**. config migrate converts between .cleanser.clns YAML and .cleanser.json while preserving validated settings and rolling back on validation failure. Schema-version migration is not available.
-- #251 **Configuration diagnostics**. Config loading gives actionable schema, inheritance, path and EditorConfig errors; doctor reports the selected config, override count, supported file count and discovered EditorConfig files. Editor integration and automatic repair suggestions remain.
-- #255 **Shared team configuration**. Projects can safely extend a relative configuration file within the project root and layer local overrides. Remote shared packages and team-wide distribution are not implemented.
-
 ### H. Editor and CI integrations
 
 **Completion gate.** Test versioned code actions, explanations, file cleanup and approval enforcement in supported editor clients. Verify CI starter and reporting behavior with permission failures and redaction. Test live publishing only in an authorized test repository. Record client setup and supported integration boundaries.
 
-- #290 **JetBrains integration**. JetBrains setup is documented for the built-in or installed LSP Connection Manager using stdio, the Node.js executable, and the Cleanser CLI entry point. There is no vendor-specific Cleanser plugin or automatic installer.
-- #291 **Neovim integration**. Neovim 0.11+ setup is documented with vim.lsp.config and vim.lsp.enable, stdio launch, supported filetypes, and Cleanser configuration root markers. There is no Cleanser-specific Neovim plugin.
-- #292 **Sublime Text integration**. Sublime Text setup is documented for the LSP package with a JSON LanguageServers.sublime-settings entry and configurable syntax selector. There is no Cleanser-specific Sublime package.
+- #290 **JetBrains integration**. Generates JetBrains LSP Connection Manager launch fields using actual Node/CLI paths and supported file patterns. Protocol and output are exercised by local fixtures; native plugin/installer and live JetBrains client verification remain open.
+- #291 **Neovim integration**. Generates executable Neovim 0.11+ Lua LSP configuration and can exclusively install the snippet into an explicitly chosen directory. Lua parsing and shared server behavior are tested; live Neovim client verification/native plugin distribution remain open.
+- #292 **Sublime Text integration**. Generates Sublime LSP JSON settings and supports exclusive installation into the chosen User settings directory without overwriting other settings. Settings and protocol fixtures pass; live Sublime verification/native package distribution remain open.
 
 ### I. Performance and workspaces
 
-**Completion gate.** Benchmark small, large and multi-package fixtures with reproducible time and memory measurements. Test changed-file invalidation, cache consistency, bounded scheduling and cancellation. Stream results with backpressure, resolve package-local configuration, and enforce documented resource limits.
-
-- #307 **Incremental scanning**. Partial: analyze, check, clean, report, security, and preview accept --changed; analyzer dependency mapping still scans the project.
-- #308 **File caching**. A bounded in-process text cache validates file metadata before serving content and is used by formatting and analysis reads; it is not persisted between runs.
-- #310 **Large-project optimization**. Formatting work runs with a bounded four-file concurrency pool and supports file/byte batch caps; analyzer-wide large-project scheduling is not yet implemented.
-- #311 **Memory usage optimization**. Formatting concurrency and the bounded diff matrix avoid unbounded per-file diff memory growth; complete streaming and analysis memory profiling are not included.
-- #313 **Monorepo support**. Root scans recurse into nested packages and path-based overrides apply per package. Workspace-local configuration and independent package dependency analysis are not resolved.
-- #316 **Resource limits**. Clean operations support configurable maximum changed-file and changed-byte limits, with CLI overrides. CPU, memory, and time budgets are not enforced.
+The bounded scanning, caching, workspace and resource-control scope is implemented. See [performance budgets](docs/analysis-and-recovery.md#performance-budgets) and the reproducible scale benchmark. Cross-platform release verification remains required.
 
 ### J. Extensibility and delivery
 
 **Completion gate.** Define and test plugin registration, version compatibility, dependency resolution and isolation boundaries. Verify adapter writes and semantic checks. Specify trusted pack distribution and updates. Complete command documentation, examples, API reference and playground deployment requirements with reproducible release checks.
 
-- #329 **Custom rule API**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
-- #330 **Plugin API**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
-- #331 **Plugin dependency management**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
-- #332 **Rule marketplace**. A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.
-- #333 **Custom language adapters**. Explicitly trusted custom language modules can preview verified single-file diffs. Project-wide custom writes, automatic registration and dependency discovery remain open.
-- #335 **Shared rule packs**. A local versioned catalogue supports listing, inspecting and installing bundled declarative rule packs. Activation uses configuration inheritance. Third-party publishing, remote distribution and automatic updates remain open.
-- #336 **Public documentation**. The README links documentation for GitHub Actions, GitLab CI, Bitbucket Pipelines, editor LSP clients, custom plugins, and custom language adapters. Comprehensive documentation for every command and a standalone documentation site remain incomplete.
-- #340 **Extension developer SDK**. Explicitly trusted CLI rule modules run through the plugin API with descriptor, dependency declaration and resolution checks. Automatic discovery, version negotiation and sandboxing remain out of scope for this implementation.
+- #332 **Rule marketplace**. Bundled pack catalogue supports list/show/install/export, third-party local publish/inspect/import as checksummed declarative versioned bundles, explicit config activation and exclusive installation. Hosted discovery, remote distribution and automated updates remain open.
 
 ## Verification commands
 

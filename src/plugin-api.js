@@ -1,3 +1,5 @@
+export const EXTENSION_API_VERSION = 1;
+const VALID_PLUGINS = new WeakSet();
 const SEVERITIES = new Set(["error", "warning", "info"]);
 const RULE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
@@ -35,7 +37,57 @@ export function defineRule({
   });
 }
 
-export function definePlugin({ name, rules, dependencies = [] } = {}) {
+export function validateExtensionVersion({
+  apiVersion = EXTENSION_API_VERSION,
+  version = "1.0.0",
+  dependencies = [],
+  dependencyVersions = {},
+} = {}) {
+  if (apiVersion !== EXTENSION_API_VERSION)
+    throw new Error(
+      "Unsupported Cleanser extension API version: " + apiVersion,
+    );
+  if (
+    typeof version !== "string" ||
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)
+  )
+    throw new Error("Extension version must be an exact semantic version.");
+  if (
+    !Array.isArray(dependencies) ||
+    dependencies.some((d) => typeof d !== "string" || !PACKAGE_NAME.test(d)) ||
+    new Set(dependencies).size !== dependencies.length
+  )
+    throw new Error("Extension dependencies must be unique npm package names.");
+  if (
+    !dependencyVersions ||
+    typeof dependencyVersions !== "object" ||
+    Array.isArray(dependencyVersions)
+  )
+    throw new Error("Dependency versions must be an object.");
+  for (const [name, pin] of Object.entries(dependencyVersions))
+    if (
+      !dependencies.includes(name) ||
+      typeof pin !== "string" ||
+      !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pin)
+    )
+      throw new Error(
+        "Dependency version pins must name declared dependencies and exact versions.",
+      );
+  return {
+    apiVersion,
+    version,
+    dependencies: Object.freeze([...dependencies]),
+    dependencyVersions: Object.freeze({ ...dependencyVersions }),
+  };
+}
+export function definePlugin({
+  name,
+  rules,
+  dependencies = [],
+  apiVersion,
+  version,
+  dependencyVersions,
+} = {}) {
   if (typeof name !== "string" || !PLUGIN_NAME.test(name)) {
     throw new Error(
       "Plugin names must use lowercase letters, digits, and hyphens.",
@@ -44,18 +96,12 @@ export function definePlugin({ name, rules, dependencies = [] } = {}) {
   if (!Array.isArray(rules) || rules.length === 0) {
     throw new Error(`Plugin "${name}" must define at least one rule.`);
   }
-  if (
-    !Array.isArray(dependencies) ||
-    dependencies.some(
-      (dependency) =>
-        typeof dependency !== "string" || !PACKAGE_NAME.test(dependency),
-    ) ||
-    new Set(dependencies).size !== dependencies.length
-  ) {
-    throw new Error(
-      `Plugin "${name}" dependencies must be unique npm package names.`,
-    );
-  }
+  const metadata = validateExtensionVersion({
+    apiVersion,
+    version,
+    dependencies,
+    dependencyVersions,
+  });
   const ruleIds = new Set();
   const validatedRules = rules.map((rule) => {
     const validated = defineRule(rule);
@@ -65,11 +111,13 @@ export function definePlugin({ name, rules, dependencies = [] } = {}) {
     ruleIds.add(validated.id);
     return validated;
   });
-  return Object.freeze({
+  const plugin = Object.freeze({
     name,
-    dependencies: Object.freeze([...dependencies]),
+    ...metadata,
     rules: Object.freeze(validatedRules),
   });
+  VALID_PLUGINS.add(plugin);
+  return plugin;
 }
 
 export function getMissingPluginDependencies(plugin, packageJson) {
@@ -107,11 +155,7 @@ export function getMissingPluginDependencies(plugin, packageJson) {
 }
 
 export function runPlugin(plugin, { source, filePath } = {}) {
-  if (
-    !plugin ||
-    typeof plugin.name !== "string" ||
-    !Array.isArray(plugin.rules)
-  ) {
+  if (!plugin || !VALID_PLUGINS.has(plugin)) {
     throw new TypeError(
       "A Cleanser plugin created by definePlugin is required.",
     );
@@ -139,6 +183,8 @@ export function runPlugin(plugin, { source, filePath } = {}) {
         `Custom rule ${ruleId} must return an array of findings.`,
       );
     }
+    if (candidates.length > 50000 - findings.length)
+      throw new Error("Custom plugin finding limit exceeded.");
     for (const candidate of candidates) {
       const start = candidate?.start ?? 0;
       const end = candidate?.end ?? start;
@@ -173,4 +219,21 @@ export function runPlugin(plugin, { source, filePath } = {}) {
       compareText(left.message, right.message),
   );
   return findings;
+}
+
+export function createPluginRegistry(plugins = []) {
+  if (!Array.isArray(plugins))
+    throw new TypeError("Expected a list of plugins.");
+  const byName = new Map();
+  for (const plugin of plugins) {
+    if (!VALID_PLUGINS.has(plugin))
+      throw new TypeError("Expected a validated Cleanser plugin.");
+    if (byName.has(plugin.name))
+      throw new Error("Duplicate plugin name: " + plugin.name);
+    byName.set(plugin.name, plugin);
+  }
+  return Object.freeze({
+    plugins: Object.freeze([...plugins]),
+    resolve: (name) => byName.get(name),
+  });
 }

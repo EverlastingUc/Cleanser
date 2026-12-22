@@ -110,4 +110,32 @@ Run `cleanser api-docs` to generate a Markdown reference from the exported decla
 
 The offline [HTML API reference](api/index.html) covers both public declaration modules. Run `npm run docs:api` to regenerate the HTML and Markdown references, and `npm run docs:api:check` to detect stale output.
 
-Plugin authors should declare their own Cleanser compatibility range in their package metadata and test against the versions they support. The current API does not perform runtime API-version negotiation.
+Plugin authors should declare their own Cleanser compatibility range in their package metadata and test against the versions they support. Use the explicit API major version and exact dependency pins described below; unsupported major versions are rejected.
+
+## Versioned extension SDK and dependency pins
+
+Explicitly trusted modules can declare `apiVersion: 1`, an exact extension
+`version` and `dependencyVersions` mapping declared npm package names to exact
+installed versions. The API rejects incompatible major versions, invalid pins
+and duplicate registry identities. Dependency checks verify project
+declarations and installed resolution without installing packages.
+
+```sh
+cleanser extension scaffold plugin example
+cleanser extension list
+cleanser extension inspect .cleanser-extensions/example.cleanser-extension.json
+cleanser extension seal .cleanser-extensions/example.cleanser-extension.json
+cleanser analyze --trust-plugin=.cleanser-extensions/example.cleanser-extension.json
+```
+
+The manifest includes kind, API version, entry, version, dependencies, exact
+pins and a SHA-256 entry digest. Listing/inspection/sealing read data only.
+Manifest mode checks the digest and dependencies before importing code, then
+checks the module metadata agrees with the manifest. Re-seal after reviewing
+edits. A digest is not a signature. Raw explicitly trusted JavaScript modules
+remain supported; their dependency metadata is available only after import.
+
+Only invoke trusted code. Manifest validation and registry identity checks
+are not sandboxing, and trusted modules can use normal process permissions.
+Restart the CLI after editing an extension. Automatic execution of discovered
+extensions and dependency installation are deliberately disabled.

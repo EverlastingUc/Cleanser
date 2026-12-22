@@ -1,3 +1,14 @@
+/** Supported Cleanser extension contract major version. */
+export const EXTENSION_API_VERSION: 1;
+
+/** Version and exact dependency pin metadata for a trusted extension. */
+export interface ExtensionVersion {
+  apiVersion?: 1;
+  version?: string;
+  dependencies?: readonly string[];
+  dependencyVersions?: Readonly<Record<string, string>>;
+}
+
 /** Severity assigned to findings returned by a custom rule. */
 export type RuleSeverity = "error" | "warning" | "info";
 
@@ -33,7 +44,7 @@ export interface CustomRuleDefinition {
 export interface CustomRule extends Required<CustomRuleDefinition> {}
 
 /** Input definition for a named collection of custom rules. */
-export interface CustomPluginDefinition {
+export interface CustomPluginDefinition extends ExtensionVersion {
   /** Stable lowercase plugin identifier. */
   name: string;
   /** npm packages required by this plugin; Cleanser never installs them. */
@@ -45,6 +56,9 @@ export interface CustomPluginDefinition {
 /** Validated immutable form of a custom plugin definition. */
 export interface CustomPlugin {
   readonly name: string;
+  readonly apiVersion: 1;
+  readonly version: string;
+  readonly dependencyVersions: Readonly<Record<string, string>>;
   readonly dependencies: readonly string[];
   readonly rules: readonly CustomRule[];
 }
@@ -75,3 +89,14 @@ export function runPlugin(
   plugin: CustomPlugin,
   input: { source: string; filePath: string },
 ): CustomFinding[];
+
+/** Validate an extension version and dependency declarations without executing it. */
+export function validateExtensionVersion(
+  options?: ExtensionVersion,
+): Readonly<Required<ExtensionVersion>>;
+
+/** Register unique validated plugin identities for explicit trusted use. */
+export function createPluginRegistry(plugins?: readonly CustomPlugin[]): {
+  readonly plugins: readonly CustomPlugin[];
+  resolve(name: string): CustomPlugin | undefined;
+};

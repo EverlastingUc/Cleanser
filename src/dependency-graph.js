@@ -1,5 +1,11 @@
 import { parseSyntax } from "./ast-cache.js";
-import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readCachedText } from "./file-cache.js";
+import {
+  readReferenceCache,
+  writeReferenceCache,
+} from "./persistent-analysis-cache.js";
+import { createScanBudget } from "./scan-budget.js";
 import path from "node:path";
 import ts from "typescript";
 import { collectProjectFiles, isSafeProjectFile } from "./cleaner.js";
@@ -127,41 +133,52 @@ function findCycles(nodes, edges) {
   const onStack = new Set();
   const components = [];
 
-  function connect(node) {
-    indexes.set(node, nextIndex);
-    lowLinks.set(node, nextIndex);
-    nextIndex++;
-    stack.push(node);
-    onStack.add(node);
-
-    for (const target of adjacency.get(node)) {
-      if (!indexes.has(target)) {
-        connect(target);
-        lowLinks.set(node, Math.min(lowLinks.get(node), lowLinks.get(target)));
-      } else if (onStack.has(target)) {
-        lowLinks.set(node, Math.min(lowLinks.get(node), indexes.get(target)));
-      }
-    }
-
-    if (lowLinks.get(node) === indexes.get(node)) {
-      const component = [];
-      let current;
-      do {
-        current = stack.pop();
-        onStack.delete(current);
-        component.push(current);
-      } while (current !== node);
-      if (
-        component.length > 1 ||
-        adjacency.get(component[0]).includes(component[0])
-      ) {
-        components.push(component.sort(compareText));
-      }
-    }
-  }
-
+  // Iterative Tarjan traversal avoids stack overflow on long import chains.
   for (const node of nodes) {
-    if (!indexes.has(node)) connect(node);
+    if (indexes.has(node)) continue;
+    const frames = [];
+    function enter(value) {
+      indexes.set(value, nextIndex);
+      lowLinks.set(value, nextIndex++);
+      stack.push(value);
+      onStack.add(value);
+      frames.push({ node: value, index: 0 });
+    }
+    enter(node);
+    while (frames.length) {
+      const frame = frames.at(-1),
+        current = frame.node,
+        targets = adjacency.get(current);
+      if (frame.index < targets.length) {
+        const target = targets[frame.index++];
+        if (!indexes.has(target)) enter(target);
+        else if (onStack.has(target))
+          lowLinks.set(
+            current,
+            Math.min(lowLinks.get(current), indexes.get(target)),
+          );
+        continue;
+      }
+      frames.pop();
+      if (frames.length) {
+        const parent = frames.at(-1).node;
+        lowLinks.set(
+          parent,
+          Math.min(lowLinks.get(parent), lowLinks.get(current)),
+        );
+      }
+      if (lowLinks.get(current) === indexes.get(current)) {
+        const component = [];
+        let item;
+        do {
+          item = stack.pop();
+          onStack.delete(item);
+          component.push(item);
+        } while (item !== current);
+        if (component.length > 1 || adjacency.get(current).includes(current))
+          components.push(component.sort(compareText));
+      }
+    }
   }
   return components.sort((left, right) => compareText(left[0], right[0]));
 }
@@ -170,13 +187,22 @@ export async function buildDependencyGraph({
   root = process.cwd(),
   config,
   sourceOverrides,
+  discoveredFiles,
+  cache = false,
+  budget,
 } = {}) {
   if (!config || typeof config !== "object") {
     throw new TypeError("A Cleanser configuration object is required.");
   }
 
+  budget ??= createScanBudget(config);
   const absoluteRoot = path.resolve(root);
-  const candidates = (await collectProjectFiles(absoluteRoot, config))
+  const candidates = (
+    discoveredFiles ??
+    (await collectProjectFiles(absoluteRoot, config, {
+      onDiscover: (n) => budget.discover(n),
+    }))
+  )
     .filter((filePath) =>
       CODE_EXTENSIONS.has(path.extname(filePath).toLowerCase()),
     )
@@ -192,16 +218,50 @@ export async function buildDependencyGraph({
   const edges = [];
   const brokenImports = [];
 
+  const cached = cache ? await readReferenceCache(absoluteRoot) : undefined;
+  const previous = new Map(
+    (cached ?? [])
+      .filter((e) => e && typeof e.path === "string")
+      .map((e) => [e.path, e]),
+  );
+  const next = [];
+  let rebuilt = false;
   for (const filePath of files) {
-    const source =
-      sourceOverrides?.get(filePath) ?? (await fs.readFile(filePath, "utf8"));
-    const sourceFile = parseSyntax(filePath, source, scriptKind(filePath));
+    const override = sourceOverrides?.get(filePath);
+    await budget.beforeRead(filePath, override);
+    const source = override ?? (await readCachedText(filePath));
+    budget.afterRead(filePath, source);
     const sourcePath = path
       .relative(absoluteRoot, filePath)
       .split(path.sep)
       .join("/");
 
-    for (const reference of collectReferences(sourceFile)) {
+    const digest = cache
+      ? createHash("sha256").update(source).digest("hex")
+      : undefined;
+    const entry = previous.get(sourcePath);
+    const valid =
+      entry &&
+      entry.digest === digest &&
+      Array.isArray(entry.references) &&
+      entry.references.every(
+        (ref) =>
+          ref &&
+          typeof ref.specifier === "string" &&
+          Number.isSafeInteger(ref.start) &&
+          Number.isSafeInteger(ref.end) &&
+          ref.start >= 0 &&
+          ref.end >= ref.start &&
+          ref.end <= source.length &&
+          Number.isSafeInteger(ref.line) &&
+          Number.isSafeInteger(ref.column),
+      );
+    if (!valid) rebuilt = true;
+    const references = valid
+      ? entry.references
+      : collectReferences(parseSyntax(filePath, source, scriptKind(filePath)));
+    if (cache) next.push({ path: sourcePath, digest, references });
+    for (const reference of references) {
       if (!reference.specifier.startsWith(".")) continue;
       const targetFile = resolveLocalImport(
         absoluteRoot,
@@ -218,6 +278,9 @@ export async function buildDependencyGraph({
     }
   }
 
+  if (cache && (rebuilt || next.length !== previous.size))
+    await writeReferenceCache(absoluteRoot, next);
+  budget.checkpoint();
   edges.sort(
     (left, right) =>
       compareText(left.sourcePath, right.sourcePath) ||

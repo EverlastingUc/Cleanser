@@ -28,35 +28,48 @@
     <h1>Cleanser API reference</h1>
     <nav aria-label="API index">
       <ul>
-        <li><a href="#api-1">RuleSeverity</a></li>
-        <li><a href="#api-2">CustomFindingInput</a></li>
-        <li><a href="#api-3">RuleContext</a></li>
-        <li><a href="#api-4">CustomRuleDefinition</a></li>
-        <li><a href="#api-5">CustomRule</a></li>
-        <li><a href="#api-6">CustomPluginDefinition</a></li>
-        <li><a href="#api-7">CustomPlugin</a></li>
-        <li><a href="#api-8">CustomFinding</a></li>
-        <li><a href="#api-9">defineRule</a></li>
-        <li><a href="#api-10">definePlugin</a></li>
-        <li><a href="#api-11">getMissingPluginDependencies</a></li>
-        <li><a href="#api-12">runPlugin</a></li>
-        <li><a href="#api-13">LanguageAdapterContext</a></li>
-        <li><a href="#api-14">LanguageAdapterDefinition</a></li>
-        <li><a href="#api-15">LanguageAdapter</a></li>
-        <li><a href="#api-16">createLanguageAdapterRegistry</a></li>
-        <li><a href="#api-17">defineLanguageAdapter</a></li>
-        <li><a href="#api-18">formatWithLanguageAdapter</a></li>
+        <li><a href="#api-1">ExtensionVersion</a></li>
+        <li><a href="#api-2">RuleSeverity</a></li>
+        <li><a href="#api-3">CustomFindingInput</a></li>
+        <li><a href="#api-4">RuleContext</a></li>
+        <li><a href="#api-5">CustomRuleDefinition</a></li>
+        <li><a href="#api-6">CustomRule</a></li>
+        <li><a href="#api-7">CustomPluginDefinition</a></li>
+        <li><a href="#api-8">CustomPlugin</a></li>
+        <li><a href="#api-9">CustomFinding</a></li>
+        <li><a href="#api-10">defineRule</a></li>
+        <li><a href="#api-11">definePlugin</a></li>
+        <li><a href="#api-12">getMissingPluginDependencies</a></li>
+        <li><a href="#api-13">runPlugin</a></li>
+        <li><a href="#api-14">validateExtensionVersion</a></li>
+        <li><a href="#api-15">createPluginRegistry</a></li>
+        <li><a href="#api-16">LanguageAdapterContext</a></li>
+        <li><a href="#api-17">LanguageAdapterDefinition</a></li>
+        <li><a href="#api-18">LanguageAdapter</a></li>
+        <li><a href="#api-19">createLanguageAdapterRegistry</a></li>
+        <li><a href="#api-20">defineLanguageAdapter</a></li>
+        <li><a href="#api-21">formatWithLanguageAdapter</a></li>
       </ul>
     </nav>
     <main>
       <p>Generated from the public TypeScript declarations.</p>
       <h2>Plugin API</h2>
-      <h3 id="api-1">RuleSeverity</h3>
+      <h3 id="api-1">ExtensionVersion</h3>
+      <p>Version and exact dependency pin metadata for a trusted extension.</p>
+      <pre><code>
+export interface ExtensionVersion {
+  apiVersion?: 1;
+  version?: string;
+  dependencies?: readonly string[];
+  dependencyVersions?: Readonly&lt;Record&lt;string, string&gt;&gt;;
+}
+</code></pre>
+      <h3 id="api-2">RuleSeverity</h3>
       <p>Severity assigned to findings returned by a custom rule.</p>
       <pre><code>
 export type RuleSeverity = &quot;error&quot; | &quot;warning&quot; | &quot;info&quot;;
 </code></pre>
-      <h3 id="api-2">CustomFindingInput</h3>
+      <h3 id="api-3">CustomFindingInput</h3>
       <p>
         A rule finding before Cleanser attaches its file and location details.
       </p>
@@ -70,7 +83,7 @@ export interface CustomFindingInput {
   end?: number;
 }
 </code></pre>
-      <h3 id="api-3">RuleContext</h3>
+      <h3 id="api-4">RuleContext</h3>
       <p>Read-only project information passed to a custom rule.</p>
       <pre><code>
 export interface RuleContext {
@@ -78,7 +91,7 @@ export interface RuleContext {
   readonly filePath: string;
 }
 </code></pre>
-      <h3 id="api-4">CustomRuleDefinition</h3>
+      <h3 id="api-5">CustomRuleDefinition</h3>
       <p>Input definition for one deterministic, read-only source rule.</p>
       <pre><code>
 export interface CustomRuleDefinition {
@@ -92,15 +105,15 @@ export interface CustomRuleDefinition {
   check(source: string, context: RuleContext): readonly CustomFindingInput[];
 }
 </code></pre>
-      <h3 id="api-5">CustomRule</h3>
+      <h3 id="api-6">CustomRule</h3>
       <p>Validated immutable form of a custom rule definition.</p>
       <pre><code>
 export interface CustomRule extends Required&lt;CustomRuleDefinition&gt; {}
 </code></pre>
-      <h3 id="api-6">CustomPluginDefinition</h3>
+      <h3 id="api-7">CustomPluginDefinition</h3>
       <p>Input definition for a named collection of custom rules.</p>
       <pre><code>
-export interface CustomPluginDefinition {
+export interface CustomPluginDefinition extends ExtensionVersion {
   /** Stable lowercase plugin identifier. */
   name: string;
   /** npm packages required by this plugin; Cleanser never installs them. */
@@ -109,16 +122,19 @@ export interface CustomPluginDefinition {
   rules: readonly CustomRuleDefinition[];
 }
 </code></pre>
-      <h3 id="api-7">CustomPlugin</h3>
+      <h3 id="api-8">CustomPlugin</h3>
       <p>Validated immutable form of a custom plugin definition.</p>
       <pre><code>
 export interface CustomPlugin {
   readonly name: string;
+  readonly apiVersion: 1;
+  readonly version: string;
+  readonly dependencyVersions: Readonly&lt;Record&lt;string, string&gt;&gt;;
   readonly dependencies: readonly string[];
   readonly rules: readonly CustomRule[];
 }
 </code></pre>
-      <h3 id="api-8">CustomFinding</h3>
+      <h3 id="api-9">CustomFinding</h3>
       <p>A validated finding with a project-relative location.</p>
       <pre><code>
 export interface CustomFinding {
@@ -132,17 +148,17 @@ export interface CustomFinding {
   readonly column: number;
 }
 </code></pre>
-      <h3 id="api-9">defineRule</h3>
+      <h3 id="api-10">defineRule</h3>
       <p>Validate and freeze a custom rule definition.</p>
       <pre><code>
 export function defineRule(rule: CustomRuleDefinition): CustomRule;
 </code></pre>
-      <h3 id="api-10">definePlugin</h3>
+      <h3 id="api-11">definePlugin</h3>
       <p>Validate and freeze a named collection of unique custom rules.</p>
       <pre><code>
 export function definePlugin(plugin: CustomPluginDefinition): CustomPlugin;
 </code></pre>
-      <h3 id="api-11">getMissingPluginDependencies</h3>
+      <h3 id="api-12">getMissingPluginDependencies</h3>
       <p>
         Return dependencies missing from all dependency sections of a package
         manifest.
@@ -153,7 +169,7 @@ export function getMissingPluginDependencies(
   packageJson: Record&lt;string, unknown&gt;,
 ): string[];
 </code></pre>
-      <h3 id="api-12">runPlugin</h3>
+      <h3 id="api-13">runPlugin</h3>
       <p>
         Run a plugin against source text and return deterministic read-only
         findings.
@@ -164,8 +180,28 @@ export function runPlugin(
   input: { source: string; filePath: string },
 ): CustomFinding[];
 </code></pre>
+      <h3 id="api-14">validateExtensionVersion</h3>
+      <p>
+        Validate an extension version and dependency declarations without
+        executing it.
+      </p>
+      <pre><code>
+export function validateExtensionVersion(
+  options?: ExtensionVersion,
+): Readonly&lt;Required&lt;ExtensionVersion&gt;&gt;;
+</code></pre>
+      <h3 id="api-15">createPluginRegistry</h3>
+      <p>
+        Register unique validated plugin identities for explicit trusted use.
+      </p>
+      <pre><code>
+export function createPluginRegistry(plugins?: readonly CustomPlugin[]): {
+  readonly plugins: readonly CustomPlugin[];
+  resolve(name: string): CustomPlugin | undefined;
+};
+</code></pre>
       <h2>Language adapters</h2>
-      <h3 id="api-13">LanguageAdapterContext</h3>
+      <h3 id="api-16">LanguageAdapterContext</h3>
       <p>Immutable context provided to a custom language adapter.</p>
       <pre><code>
 export interface LanguageAdapterContext {
@@ -173,10 +209,10 @@ export interface LanguageAdapterContext {
   readonly filePath: string;
 }
 </code></pre>
-      <h3 id="api-14">LanguageAdapterDefinition</h3>
+      <h3 id="api-17">LanguageAdapterDefinition</h3>
       <p>A custom formatter and mandatory semantic verification function.</p>
       <pre><code>
-export interface LanguageAdapterDefinition {
+export interface LanguageAdapterDefinition extends ExtensionVersion {
   /** Stable lowercase adapter identifier. */
   id: string;
   /** Unique lowercase file extensions, including the leading dot. */
@@ -196,14 +232,14 @@ export interface LanguageAdapterDefinition {
   ): boolean | Promise&lt;boolean&gt;;
 }
 </code></pre>
-      <h3 id="api-15">LanguageAdapter</h3>
+      <h3 id="api-18">LanguageAdapter</h3>
       <p>Validated immutable language adapter.</p>
       <pre><code>
 export interface LanguageAdapter extends Required&lt;LanguageAdapterDefinition&gt; {
   readonly extensions: readonly string[];
 }
 </code></pre>
-      <h3 id="api-16">createLanguageAdapterRegistry</h3>
+      <h3 id="api-19">createLanguageAdapterRegistry</h3>
       <p>Create a registry that rejects duplicate IDs and file extensions.</p>
       <pre><code>
 export function createLanguageAdapterRegistry(
@@ -213,14 +249,14 @@ export function createLanguageAdapterRegistry(
   resolve(filePath: string): LanguageAdapter | undefined;
 };
 </code></pre>
-      <h3 id="api-17">defineLanguageAdapter</h3>
+      <h3 id="api-20">defineLanguageAdapter</h3>
       <p>Validate and freeze a custom language adapter.</p>
       <pre><code>
 export function defineLanguageAdapter(
   adapter: LanguageAdapterDefinition,
 ): LanguageAdapter;
 </code></pre>
-      <h3 id="api-18">formatWithLanguageAdapter</h3>
+      <h3 id="api-21">formatWithLanguageAdapter</h3>
       <p>
         Format source and refuse output unless the adapter confirms equivalence.
       </p>

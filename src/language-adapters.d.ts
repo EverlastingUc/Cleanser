@@ -1,3 +1,5 @@
+import type { ExtensionVersion } from "./plugin-api.js";
+
 /** Immutable context provided to a custom language adapter. */
 export interface LanguageAdapterContext {
   /** Project-relative file path. */
@@ -5,7 +7,7 @@ export interface LanguageAdapterContext {
 }
 
 /** A custom formatter and mandatory semantic verification function. */
-export interface LanguageAdapterDefinition {
+export interface LanguageAdapterDefinition extends ExtensionVersion {
   /** Stable lowercase adapter identifier. */
   id: string;
   /** Unique lowercase file extensions, including the leading dot. */

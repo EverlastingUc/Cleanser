@@ -43,3 +43,23 @@ The included `.kv` example compares parsed ordered key/value entries, rejects ma
 Adapters are ordinary JavaScript callbacks running in the host process; they are not sandboxed. Only load adapter code and dependencies that you trust. Keep formatting and verification deterministic and free of side effects.
 
 For an explicitly trusted, default-export adapter, use `cleanser adapter example.kv --trust-adapter=tools/kv.mjs`. Include the target glob in your configuration. This command returns a verified diff and does not write the file. It does not automatically discover adapters or install dependencies. The module executes in the CLI process with the user's permissions.
+
+## Project preview and approved application
+
+```sh
+cleanser extension scaffold adapter example
+cleanser adapter project --trust-adapter=.cleanser-extensions/example.cleanser-extension.json
+cleanser adapter project --trust-adapter=.cleanser-extensions/example.cleanser-extension.json --apply
+```
+
+The scaffold supplies an identity formatter and verifier as a safe starting
+point; implement language-aware formatting and verification. Project mode
+discovers matching included, non-ignored regular files. Built-in extensions
+cannot be replaced in project mode. The adapter must confirm semantic
+equivalence and produce idempotent output. Application requires an explicit
+APPROVE for every target, preserves declined and undecided files, and goes
+through the normal transaction, backup, stale-source and history safeguards.
+No custom project writes occur on preparation/verification failure.
+Dependency pins and versioned manifest validation use the same trusted
+extension contract as plugins. No custom adapter is discovered and executed
+automatically.

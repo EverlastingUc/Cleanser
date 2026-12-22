@@ -87,7 +87,33 @@ The selector covers common JavaScript, TypeScript, JSON, CSS, HTML, YAML, and Ma
 - The server provides diagnostics for open JavaScript and TypeScript documents, TOML, XML, SVG and other supported analysis formats, including unsaved editor text. It returns versioned safe quick-fix edits where a rule supports them.
 - Formatting is available for files included by the project's Cleanser configuration and supported formatter adapters. The exact file set is controlled by `.cleanser.clns` or `.cleanser.json`.
 - See the [formatter and analysis matrix](formatter-support.md) for exact coverage.
-- Analysis waits 250 ms after document changes but scans the workspace. An analysis already in progress cannot be interrupted, and files that do not yet exist on disk are not analyzed.
+- Analysis waits 250 ms after document changes but scans the workspace. An in-process analysis already in progress is cooperatively bounded; the LSP does not use the separate bounded-analysis worker, and files that do not yet exist on disk are not analyzed.
 - The server does not write source files. The editor applies formatting edits and quick fixes returned by the server.
 
 See [editor and Git integration](editor-and-git.md) for the LSP behavior and Git-hook safety details.
+
+## Generate and install setup
+
+```sh
+cleanser editor setup jetbrains
+cleanser editor setup neovim
+cleanser editor setup sublime
+cleanser editor install neovim --directory=/absolute/path/to/neovim/lua
+cleanser editor install sublime --directory=/absolute/path/to/Packages/User
+```
+
+The generator uses the actual Node.js and Cleanser executable paths.
+For JetBrains, copy the generated executable, arguments and file patterns into
+the Connection Manager; its configuration format is managed by JetBrains.
+For Neovim, load the installed `cleanser.lua` from your configuration using
+`require("cleanser")`. For Sublime, if a settings file already exists, merge
+the generated entry manually. Installation uses exclusive writes and refuses
+to replace existing settings. These are standard LSP client integrations,
+not vendor-native marketplace plugins. Automated fixtures validate generated
+settings and exercise the shared LSP server; live IDE installation on each
+vendor client remains a manual verification step.
+
+Configuration diagnostics include validated key spelling quick fixes for
+open root configuration files. They are versioned editor edits; the server
+does not directly write the configuration or apply unsaved settings to the
+project.

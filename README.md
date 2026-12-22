@@ -20,7 +20,7 @@ Cleanser is a Node.js tool for formatting supported project files and inspecting
 - **Extensibility** through a [custom plugin API](docs/plugin-api.md) and [custom language adapters](docs/language-adapters.md).
 - **Reports and diagnostics** in formats including JSON, Markdown, CSV, HTML, and SARIF where supported by the relevant command.
 
-See the [CLI quick reference](docs/cli-reference.md) for commands and configuration examples.
+See the [CLI quick reference](docs/cli-reference.md) for commands and configuration examples and the [standalone command documentation](docs/site/index.html) for the generated reference.
 
 ## Requirements
 

@@ -4,6 +4,7 @@ import YAML from "yaml";
 import { normalizeApprovals } from "./approval-policy.js";
 import { listRules } from "./analyzer.js";
 import { loadEditorConfigs } from "./editorconfig.js";
+import { validateScanLimits } from "./scan-budget.js";
 
 export const CONFIG_FILE = ".cleanser.clns";
 export const CONFIG_JSON_FILE = ".cleanser.json";
@@ -145,7 +146,7 @@ const KEYS = {
     "rule_approvals",
   ],
   files: ["include", "exclude"],
-  analysis: ["preset", "rules", "duplicate_min_statements"],
+  analysis: ["preset", "rules", "duplicate_min_statements", "limits"],
   formatting: [
     "indentation",
     "normalize_line_endings",
@@ -223,6 +224,7 @@ export function validateConfig(config) {
       '"cleanser.analysis.preset" must be "recommended", "beginner", "strict", or "security".',
     );
   }
+  validateScanLimits(config.analysis.limits);
   const threshold = config.analysis.duplicate_min_statements;
   if (
     threshold !== undefined &&
@@ -490,6 +492,9 @@ function mergeConfigLayers(parent, child) {
     ...parent.analysis,
     ...child.analysis,
     rules: { ...parent.analysis?.rules, ...child.analysis?.rules },
+    ...(parent.analysis?.limits || child.analysis?.limits
+      ? { limits: { ...parent.analysis?.limits, ...child.analysis?.limits } }
+      : {}),
   };
   if (
     parent.rule_approvals !== undefined ||
@@ -508,7 +513,14 @@ function mergeConfigLayers(parent, child) {
   return merged;
 }
 
-async function readConfigLayer(configPath, projectRoot, ancestry = []) {
+async function readConfigLayer(
+  configPath,
+  projectRoot,
+  ancestry = [],
+  state = { remaining: 32 },
+) {
+  if (--state.remaining < 0)
+    throw new Error("Config inheritance exceeds 32 total layers.");
   const absolutePath = path.resolve(configPath);
   const relative = path.relative(projectRoot, absolutePath);
   if (
@@ -557,7 +569,14 @@ async function readConfigLayer(configPath, projectRoot, ancestry = []) {
 
   let source;
   try {
-    source = await fs.readFile(absolutePath, "utf8");
+    if ((await fs.stat(absolutePath)).size > 1024 * 1024)
+      throw new Error("Configuration exceeds 1 MiB.");
+    source =
+      ancestry.length === 0 && state.source !== undefined
+        ? state.source
+        : await fs.readFile(absolutePath, "utf8");
+    if (Buffer.byteLength(source) > 1024 * 1024)
+      throw new Error("Configuration exceeds 1 MiB.");
   } catch (error) {
     throw new Error(
       `Could not read inherited config "${path.relative(projectRoot, absolutePath)}": ${error.message}`,
@@ -604,27 +623,51 @@ async function readConfigLayer(configPath, projectRoot, ancestry = []) {
   if (supplied.approvals !== undefined) {
     supplied.approvals = normalizeApprovals(supplied.approvals);
   }
+  if (supplied.analysis?.limits !== undefined)
+    validateScanLimits(supplied.analysis.limits);
   if (supplied.analysis?.rules !== undefined) {
     assertObject(supplied.analysis.rules, "cleanser.analysis.rules");
   }
 
   if (supplied.extends === undefined) return { ...supplied };
+  const parents = Array.isArray(supplied.extends)
+    ? supplied.extends
+    : [supplied.extends];
   if (
-    typeof supplied.extends !== "string" ||
-    supplied.extends.trim() === "" ||
-    path.isAbsolute(supplied.extends) ||
-    supplied.extends.split(/[\\/]/).includes("..")
-  ) {
+    !parents.length ||
+    parents.length > 8 ||
+    new Set(parents).size !== parents.length
+  )
     throw new Error(
-      '"cleanser.extends" must be a relative config path that stays inside the project root.',
+      '"cleanser.extends" must contain one to eight unique local configuration paths.',
     );
+  let inherited = {};
+  for (const parent of parents) {
+    if (
+      typeof parent !== "string" ||
+      parent.trim() === "" ||
+      path.isAbsolute(parent) ||
+      path.win32.isAbsolute(parent) ||
+      parent.includes(":") ||
+      parent.split(/[\\/]/).includes("..")
+    ) {
+      throw new Error(
+        '"cleanser.extends" must be a relative config path that stays inside the project root.',
+      );
+    }
+    const parentPath = path.resolve(
+      path.dirname(absolutePath),
+      parent.replaceAll("\\", "/"),
+    );
+    const layer = await readConfigLayer(
+      parentPath,
+      projectRoot,
+      [...ancestry, cycleKey],
+      state,
+    );
+    inherited = mergeConfigLayers(inherited, layer);
   }
-  const parentPath = path.resolve(path.dirname(absolutePath), supplied.extends);
-  const parent = await readConfigLayer(parentPath, projectRoot, [
-    ...ancestry,
-    cycleKey,
-  ]);
-  return mergeConfigLayers(parent, supplied);
+  return mergeConfigLayers(inherited, supplied);
 }
 
 async function resolveConfigFile(cwd) {
@@ -662,13 +705,15 @@ export async function getConfigFile(cwd = process.cwd()) {
 
 export async function loadConfig(
   cwd = process.cwd(),
-  { allowDisabled = false } = {},
+  { allowDisabled = false, source } = {},
 ) {
   const absoluteRoot = path.resolve(cwd);
   const configFile = await resolveConfigFile(absoluteRoot);
   const supplied = await readConfigLayer(
     path.join(absoluteRoot, configFile),
     absoluteRoot,
+    [],
+    { remaining: 32, source },
   );
   const { extends: _extends, ...resolved } = supplied;
 
