@@ -1,6 +1,7 @@
 import path from "node:path";
 import fs from "node:fs/promises";
 import ts from "typescript";
+import { comparePolyglotCompilerOutput } from "./polyglot-compiler.js";
 
 const JAVASCRIPT_TYPESCRIPT_EXTENSIONS = new Set([
   ".js",
@@ -14,7 +15,10 @@ const JAVASCRIPT_TYPESCRIPT_EXTENSIONS = new Set([
 ]);
 
 function canonicalLiteral(node) {
-  if (ts.isStringLiteralLike(node)) return JSON.stringify(node.text);
+  if (ts.isNoSubstitutionTemplateLiteral(node))
+    return JSON.stringify(node.rawText ?? node.text);
+  if (ts.isStringLiteralLike(node) || ts.isJsxText(node))
+    return JSON.stringify(node.text);
   if (ts.isNumericLiteral(node)) {
     const numericValue = Number(node.text.replaceAll("_", ""));
     return Number.isNaN(numericValue) ? node.text : String(numericValue);
@@ -36,30 +40,63 @@ function canonicalLiteral(node) {
     return JSON.stringify(node.rawText ?? node.text);
   }
   if (ts.isRegularExpressionLiteral(node)) return node.text;
-  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) return node.text;
   return undefined;
 }
 
-function serializeSyntax(node) {
+function syntaxStructure(node) {
   if (
     ts.isParenthesizedExpression(node) &&
     !ts.isStringLiteralLike(node.expression)
   ) {
     // Optional-chain boundaries and directive prologues affect behavior.
     if (!(node.expression.flags & ts.NodeFlags.OptionalChain))
-      return serializeSyntax(node.expression);
+      return syntaxStructure(node.expression);
   }
   const literal = canonicalLiteral(node);
   const children = [];
   ts.forEachChild(node, (child) => {
-    children.push(serializeSyntax(child));
+    children.push(syntaxStructure(child));
   });
-  return JSON.stringify([
+  return [
     ts.SyntaxKind[node.kind],
     node.flags & ts.NodeFlags.OptionalChain,
     literal,
     children,
-  ]);
+  ];
+}
+
+function serializeSyntax(node) {
+  return JSON.stringify(syntaxStructure(node));
+}
+
+function serializeGeneratedOutput(source, fileName) {
+  const tree = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  if (tree.parseDiagnostics.length)
+    throw new Error("Generated compiler output could not be parsed.");
+  return serializeSyntax(tree);
+}
+
+export async function compareLanguageCompilerOutput(
+  original,
+  formatted,
+  fileName,
+  options,
+) {
+  const comparison = compareCompilerOutput(original, formatted, fileName);
+  if (comparison.applicable) return comparison;
+  return comparePolyglotCompilerOutput(
+    original,
+    formatted,
+    fileName,
+    serializeGeneratedOutput,
+    options,
+  );
 }
 
 function transpile(source, fileName) {

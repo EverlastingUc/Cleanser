@@ -8,7 +8,7 @@ import {
   resolveFileConfig,
 } from "./cleaner.js";
 import {
-  compareCompilerOutput,
+  compareLanguageCompilerOutput,
   compareProjectCompilerOutput,
 } from "./compiler-compare.js";
 
@@ -65,12 +65,23 @@ export async function verifyDeterministicFormatting({
         }
       }
       if (compilerOutput) {
-        const comparison = compareCompilerOutput(source, first, absolutePath);
+        const comparison = await compareLanguageCompilerOutput(
+          source,
+          first,
+          absolutePath,
+          { projectRoot: absoluteRoot },
+        );
         if (comparison.applicable) {
           result.compilerOutputEquivalent = comparison.equivalent;
+          result.compilerOutputMethod = comparison.method;
+          if (comparison.status)
+            result.compilerOutputStatus = comparison.status;
           if (!comparison.equivalent) {
             result.compilerOutputDifference = comparison.difference;
-            result.status = "compiler-output-mismatch";
+            result.status =
+              comparison.status === "unavailable"
+                ? "compiler-unavailable"
+                : "compiler-output-mismatch";
           }
         }
       }
@@ -95,8 +106,13 @@ export async function verifyDeterministicFormatting({
     errors: results.filter((item) => item.status === "error").length,
   };
   if (compilerOutput) {
-    summary.compilerFilesScanned = results.filter((item) =>
-      Object.hasOwn(item, "compilerOutputEquivalent"),
+    summary.compilerFilesScanned = results.filter(
+      (item) =>
+        Object.hasOwn(item, "compilerOutputEquivalent") &&
+        item.compilerOutputStatus !== "unavailable",
+    ).length;
+    summary.compilerUnavailable = results.filter(
+      (item) => item.status === "compiler-unavailable",
     ).length;
     summary.compilerMismatches = results.filter(
       (item) => item.status === "compiler-output-mismatch",

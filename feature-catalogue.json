@@ -1115,7 +1115,7 @@
       "name": "Compiler output comparison",
       "category": "Testing and Verification",
       "status": "Implemented",
-      "notes": "verify --compiler compares emitted JavaScript syntax per file and, with a root tsconfig.json, compares project JavaScript and configured declaration output in memory with module resolution and bounded project references. Compiler errors fail verification. Source maps and build-info are excluded; no code is executed."
+      "notes": "verify --compiler compares emitted JavaScript and configured declaration output for JS/TS projects, and provides standalone compiler or parser output adapters for 18 additional languages. Missing tools and compiler errors fail verification. Project build orchestration beyond TypeScript, source maps and runtime equivalence are outside scope."
     },
     {
       "id": 160,

@@ -302,7 +302,7 @@ Prints each rule ID, severity, and description.
         "Usage:",
         "  cleanser verify [--format=json] [--compiler]",
         "",
-        "Checks repeatability, idempotence and source equivalence in memory. --compiler also compares TypeScript-emitted JavaScript syntax trees for JS/TS files. No files are written.",
+        "Checks repeatability, idempotence and source equivalence. --compiler compares compiler/parser output using bundled and installed local tools, with temporary outputs only.",
       ].join("\n"),
     );
     return;
@@ -1835,14 +1835,17 @@ async function run() {
       console.log(JSON.stringify(result, null, 2));
     } else {
       for (const item of result.files) {
-        const detail = item.error ? `: ${item.error}` : "";
+        const difference = item.error ?? item.compilerOutputDifference;
+        const detail = difference ? `: ${difference}` : "";
         const label =
           item.status === "deterministic"
             ? "OK"
             : item.status === "nondeterministic" ||
                 item.status === "compiler-output-mismatch"
               ? "MISMATCH"
-              : "ERROR";
+              : item.status === "compiler-unavailable"
+                ? "UNAVAILABLE"
+                : "ERROR";
         console.log(`${label}  ${item.filePath}${detail}`);
       }
       if (
@@ -1853,13 +1856,14 @@ async function run() {
           console.log(`Project compiler mismatch: ${difference}`);
       }
       console.log(
-        `\nVerified ${result.summary.filesScanned} file(s); ${result.summary.deterministic} deterministic; ${result.summary.nondeterministic} formatting mismatch(es); ${result.summary.errors} error(s)${parsed.compilerOutput ? `; compiler output checked for ${result.summary.compilerFilesScanned} file(s) with ${result.summary.compilerMismatches} mismatch(es)` : ""}.`,
+        `\nVerified ${result.summary.filesScanned} file(s); ${result.summary.deterministic} deterministic; ${result.summary.nondeterministic} formatting mismatch(es); ${result.summary.errors} error(s)${parsed.compilerOutput ? `; compiler output checked for ${result.summary.compilerFilesScanned} file(s) with ${result.summary.compilerMismatches} mismatch(es), ${result.summary.compilerUnavailable} unavailable` : ""}.`,
       );
     }
     if (
       result.summary.nondeterministic > 0 ||
       result.summary.errors > 0 ||
-      (result.summary.compilerMismatches ?? 0) > 0
+      (result.summary.compilerMismatches ?? 0) > 0 ||
+      (result.summary.compilerUnavailable ?? 0) > 0
     ) {
       process.exitCode = 1;
     }

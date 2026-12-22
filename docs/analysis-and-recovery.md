@@ -411,17 +411,62 @@ TypeScript compiler and does not run other language compilers or build scripts.
 ## Compiler output comparison
 
 Run `cleanser verify --compiler` or add `--format=json` for a report.
-Cleanser compares TypeScript's emitted syntax trees for supported JS/TS files.
-When a root `tsconfig.json` exists, it also compiles the configured project
-and its references twice in memory, using the original sources and the
-proposed formatting together. Module resolution and compiler options apply.
+JavaScript and TypeScript files use the bundled compiler. When a root
+`tsconfig.json` exists, Cleanser also compiles the configured project and
+its references twice in memory, using the original sources and proposed
+formatting together. Module resolution and compiler options apply.
 JavaScript and configured declaration output are compared. Source maps and
 build-info files are excluded. Project errors or differing output fail
 verification and appear in `summary.compilerProject`.
 
-No emitted programs, package scripts or compiler plugins are run. Compiler
-outputs are captured in memory and never written. Without a root config,
-the per-file comparison remains available. References must be regular
-configurations inside the project root, with a limit of 256 projects.
-Syntax comparison ignores comments and redundant parentheses where safe.
-It does not prove runtime equivalence or compare source maps.
+Additional language comparisons use the following standalone adapters.
+
+| Language   | Required tool           | Comparison                                                |
+| ---------- | ----------------------- | --------------------------------------------------------- |
+| Python     | Python 3.8+             | Code objects, bytecode, constants and exception tables    |
+| C          | GCC or Clang            | Assembly                                                  |
+| C++        | G++ or Clang++          | Assembly                                                  |
+| Rust       | rustc                   | LLVM IR for a Rust 2021 library                           |
+| Java       | javac                   | Class files with annotation processing disabled           |
+| C#         | Roslyn csc              | Deterministic library assembly                            |
+| Go         | Go toolchain            | Object file with no project imports                       |
+| PHP        | PHP CLI with tokenizer  | Parser tokens, preserving all except whitespace tokens    |
+| Ruby       | MRI Ruby                | Instruction sequence binary                               |
+| Swift      | swiftc                  | LLVM IR                                                   |
+| Kotlin     | kotlinc with JDK        | JVM class files                                           |
+| Dart       | Dart SDK                | Kernel file                                               |
+| Lua        | luac                    | Stripped bytecode                                         |
+| SQL        | Python with SQLite      | EXPLAIN instructions for a standalone read-only statement |
+| Shell      | Bundled shell grammar   | Canonical parser/printer output                           |
+| PowerShell | pwsh                    | PowerShell parser tokens                                  |
+| Svelte     | Bundled Svelte compiler | Client/server JavaScript and CSS                          |
+| Astro      | Bundled Astro compiler  | Component JavaScript, CSS, scripts and metadata           |
+
+For languages without an ordinary compiler artifact, parser output is
+labelled separately in `compilerOutputMethod`. This is a fallback check
+with a narrower guarantee than compiled output. SQLite requires no external
+database and rejects statements that need a real schema or write access.
+
+External compiler mode invokes trusted locally installed tools with fixed
+arguments, a reduced environment and a temporary working directory.
+Relative and project-local PATH entries are ignored. The command does not
+install toolchains, run package scripts, execute emitted programs, or
+load project compiler configurations for these standalone adapters.
+Temporary input and output files are removed after comparison. The project
+source is unchanged. External tools are not a hardened sandbox: use trusted
+compilers and avoid compiling untrusted input outside an appropriate sandbox.
+
+Inputs are limited to 2 MiB per additional language, subprocesses to 20
+seconds each and captured outputs to 16 MiB. Missing toolchains produce
+`compiler-unavailable`, are counted separately, and cause a nonzero exit
+code. Errors and differing artifacts also cause a nonzero exit code.
+The JSON report includes `compilerOutputMethod`, `compilerOutputStatus`,
+and `compilerOutputDifference` where applicable.
+
+These standalone adapters do not resolve project dependencies, link native
+binaries, run build scripts or reconstruct package-specific compiler flags.
+Some tools require a complete installation accessible via PATH (for example,
+an installed Rust toolchain; Rustup downloads are not requested).
+Raw artifact comparison can report differences from source locations,
+embedded source text or compiler nondeterminism. Equal output is not a proof
+of runtime equivalence. Source maps and build metadata are not compared.

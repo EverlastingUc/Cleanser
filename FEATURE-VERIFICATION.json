@@ -2737,20 +2737,22 @@
       "name": "Compiler output comparison",
       "category": "Testing and Verification",
       "catalogueStatus": "Implemented",
-      "reviewOutcome": "feature-tested; bounded scope completed",
-      "catalogueScopeNotes": "verify --compiler compares emitted JavaScript syntax per file and, with a root tsconfig.json, compares project JavaScript and configured declaration output in memory with module resolution and bounded project references. Compiler errors fail verification. Source maps and build-info are excluded; no code is executed.",
+      "reviewOutcome": "feature-tested; bounded scope completed; additional adapters require installed toolchains",
+      "catalogueScopeNotes": "verify --compiler compares emitted JavaScript and configured declaration output for JS/TS projects, and provides standalone compiler or parser output adapters for 18 additional languages. Missing tools and compiler errors fail verification. Project build orchestration beyond TypeScript, source maps and runtime equivalence are outside scope.",
       "sourceEvidence": [
         "src/compiler-compare.js",
+        "src/polyglot-compiler.js",
         "src/verification.js",
         "src/cli.js"
       ],
       "testEvidence": [
         "tests/compiler-compare.test.js",
+        "tests/polyglot-compiler.test.js",
         "tests/snapshots.test.js",
         "tests/cli.test.js"
       ],
-      "evidenceGranularity": "feature-level emit, resolution, reference, failure and no-write tests",
-      "runtimeVerification": "focused local tests passed"
+      "evidenceGranularity": "feature-level project emit, 18-language adapter registration, missing-tool, no-execution, compiler and CLI tests",
+      "runtimeVerification": "JS/TS, Python, C, C++, Java, Lua, SQL, Shell, Svelte and Astro exercised locally; Rust, C#, Go, PHP, Ruby, Swift, Kotlin, Dart and PowerShell toolchains unavailable locally and require runtime verification"
     },
     {
       "id": 160,

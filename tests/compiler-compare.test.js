@@ -153,3 +153,18 @@ test("preserves optional chain boundaries and directive parentheses", () => {
     false,
   );
 });
+
+test("emitted syntax comparison retains tagged template raw text and JSX content", () => {
+  assert.equal(
+    compareCompilerOutput("tag(`a\\n`);", "tag(`a\n`);", "a.js").equivalent,
+    false,
+  );
+  assert.equal(
+    compareCompilerOutput(
+      "const x = <p>hello</p>;",
+      "const x = <p>bye</p>;",
+      "a.jsx",
+    ).equivalent,
+    false,
+  );
+});
