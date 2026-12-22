@@ -96,3 +96,94 @@ test("rejects linked or non-file TypeScript project configs", async () => {
     await assert.rejects(typecheckProject({ root }), /regular project file/);
   });
 });
+
+test("checks referenced solution projects without building or emitting", async () => {
+  await withProject(async (root) => {
+    for (const name of ["lib", "app"]) await fs.mkdir(path.join(root, name));
+    await fs.writeFile(
+      path.join(root, "tsconfig.json"),
+      JSON.stringify({
+        files: [],
+        references: [{ path: "./lib" }, { path: "./app" }],
+      }),
+    );
+    const options = {
+      composite: true,
+      strict: true,
+      outDir: "dist",
+      types: [],
+    };
+    await fs.writeFile(
+      path.join(root, "lib/tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: options,
+        files: ["index.ts"],
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "app/tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: options,
+        files: ["index.ts"],
+        references: [{ path: "../lib" }],
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "lib/index.ts"),
+      "export const value: number = 1;",
+    );
+    await fs.writeFile(
+      path.join(root, "app/index.ts"),
+      'import { value } from "../lib";\nexport const wrong: string = value;',
+    );
+    const result = await typecheckProject({ root });
+    assert.equal(result.fileCount, 2);
+    assert.ok(
+      result.diagnostics.some(
+        (d) => d.code === 2322 && d.filePath === "app/index.ts",
+      ),
+      JSON.stringify(result.diagnostics),
+    );
+    assert.ok(
+      !result.diagnostics.some((d) => [6305, 6379].includes(d.code)),
+      JSON.stringify(result.diagnostics),
+    );
+    for (const name of [
+      "lib/dist",
+      "app/dist",
+      "lib/tsconfig.tsbuildinfo",
+      "app/tsconfig.tsbuildinfo",
+    ])
+      await assert.rejects(fs.access(path.join(root, name)));
+  });
+});
+
+test("reports missing, outside-root and circular project references", async () => {
+  await withProject(async (root) => {
+    await fs.mkdir(path.join(root, "child"));
+    await fs.writeFile(
+      path.join(root, "tsconfig.json"),
+      JSON.stringify({
+        files: [],
+        references: [
+          { path: "./child" },
+          { path: "./missing" },
+          { path: "../outside" },
+        ],
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "child/tsconfig.json"),
+      JSON.stringify({
+        files: [],
+        references: [{ path: ".." }],
+      }),
+    );
+    const result = await typecheckProject({ root });
+    for (const code of [90001, 90002, 90003])
+      assert.ok(
+        result.diagnostics.some((d) => d.code === code),
+        JSON.stringify(result.diagnostics),
+      );
+  });
+});

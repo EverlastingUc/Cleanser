@@ -1107,8 +1107,8 @@
       "id": 158,
       "name": "Type checking integration",
       "category": "Testing and Verification",
-      "status": "Partial",
-      "notes": "The read-only typecheck command uses the TypeScript project config, reports deterministic compiler diagnostics, forces noEmit, and supports JSON output. Project-reference build orchestration and non-TypeScript compiler integrations are not implemented."
+      "status": "Implemented",
+      "notes": "The read-only TypeScript typecheck command checks root and referenced projects using source redirects, reports deterministic diagnostics and supports JSON. References are limited to regular configs inside the project root and 256 projects. It does not build outputs or integrate other compilers."
     },
     {
       "id": 159,

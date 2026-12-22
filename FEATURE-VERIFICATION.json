@@ -2724,23 +2724,13 @@
       "id": 158,
       "name": "Type checking integration",
       "category": "Testing and Verification",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The read-only typecheck command uses the TypeScript project config, reports deterministic compiler diagnostics, forces noEmit, and supports JSON output. Project-reference build orchestration and non-TypeScript compiler integrations are not implemented.",
-      "sourceEvidence": [
-        "src/typecheck.js",
-        "src/compiler-compare.js",
-        "src/verification.js",
-        "src/watcher.js"
-      ],
-      "testEvidence": [
-        "tests/typecheck.test.js",
-        "tests/compiler-compare.test.js",
-        "tests/cleaner.test.js",
-        "tests/watcher.test.js"
-      ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "The read-only TypeScript typecheck command checks root and referenced projects using source redirects, reports deterministic diagnostics and supports JSON. References are limited to regular configs inside the project root and 256 projects. It does not build outputs or integrate other compilers.",
+      "sourceEvidence": ["src/typecheck.js", "src/cli.js"],
+      "testEvidence": ["tests/typecheck.test.js"],
+      "evidenceGranularity": "feature-level compiler, CLI, reference, failure and no-write tests",
+      "runtimeVerification": "focused local tests passed"
     },
     {
       "id": 159,

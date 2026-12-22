@@ -391,3 +391,19 @@ This is a review diagnostic with no automatic rewrite. Set
 `analysis.rules.invalid-jsdoc` to `off`, `info`, `warning`, or `error` to
 change its severity. JSDoc type assignability and custom tag semantics are
 outside this check.
+
+## Type checking
+
+Run `cleanser typecheck` from the directory containing `tsconfig.json`, or
+use `cleanser typecheck --format=json` for machine-readable diagnostics.
+Errors produce exit code 1. Without a root configuration the command reports
+that checking was skipped. TypeScript compiler options, includes and
+references are read from the project configuration.
+
+Solution-style configurations and nested project references are checked
+without building or writing declarations, JavaScript or build-info files.
+References must resolve to regular configuration files inside the project
+root. Missing, circular and outside-root references are reported, and traversal
+is limited to 256 projects. Source redirects allow referenced projects to be
+checked without prebuilt declarations. This command uses the bundled
+TypeScript compiler and does not run other language compilers or build scripts.

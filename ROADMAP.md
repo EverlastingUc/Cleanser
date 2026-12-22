@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 270 are labelled Implemented and 67 Partial. These labels do not establish independent runtime verification. All 67 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 271 are labelled Implemented and 66 Partial. These labels do not establish independent runtime verification. All 66 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -48,7 +48,6 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 
 **Completion gate.** Exercise interrupted multi-file writes, stale snapshots, corrupted history and recovery after process termination. Validate approval policy on every write entry point. Test TypeScript project references and compiler comparison limits. Provide a reproducible regression baseline runner. Define and test any aggressive mode before enabling it.
 
-- #158 **Type checking integration**. The read-only typecheck command uses the TypeScript project config, reports deterministic compiler diagnostics, forces noEmit, and supports JSON output. Project-reference build orchestration and non-TypeScript compiler integrations are not implemented.
 - #159 **Compiler output comparison**. Optional verify --compiler compares TypeScript-emitted JavaScript syntax trees for JS/TS files without running code; it does not resolve project dependencies or run a full compiler build.
 
 ### E. Language formatting and analysis
