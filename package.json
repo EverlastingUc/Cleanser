@@ -54,7 +54,7 @@
     "prettier-plugin-sql": "^0.20.0",
     "prettier-plugin-svelte": "^4.2.0",
     "prettier-plugin-toml": "^4.1.0",
-    "sax": "1.6.1",
+    "sax": "2.0.0",
     "svelte": "^5.61.1",
     "tombit": "0.1.7",
     "tree-sitter-wasms": "0.1.13",
