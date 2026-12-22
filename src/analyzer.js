@@ -1,3 +1,4 @@
+import { validateJSDoc } from "./jsdoc-validation.js";
 import { publicDocumentationTargets } from "./public-documentation.js";
 import {
   analysisCacheKey,
@@ -447,7 +448,7 @@ const RULES = Object.freeze([
     id: "invalid-jsdoc",
     severity: "warning",
     description:
-      "A JSDoc parameter tag is duplicated or names no function parameter.",
+      "JSDoc contains a syntax error, duplicate parameter tag, or unmatched parameter name.",
   },
 ]);
 const REDUNDANT_PRIMITIVE_TYPES = new Set([
@@ -2173,10 +2174,6 @@ function analyzeDocumentation(node, push, targets) {
   for (const tag of tags) {
     if (!ts.isJSDocParameterTag(tag)) continue;
     const name = tag.name.getText().split(".")[0];
-    if (!parameterNames.includes(name) || documentedParameters.has(name)) {
-      push("invalid-jsdoc", tag);
-      continue;
-    }
     documentedParameters.add(name);
   }
 
@@ -3293,6 +3290,7 @@ function analyzeTree(
   const push = (ruleId, node, message) => {
     findings.push(createFinding(sourceFile, root, ruleId, node, message));
   };
+  validateJSDoc(sourceFile, push);
   const documentationTargets = publicDocumentationTargets(sourceFile, checker);
   const seenImports = new Map();
   const dependencies = new Set();

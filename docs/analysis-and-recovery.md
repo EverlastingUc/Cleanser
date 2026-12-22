@@ -375,3 +375,19 @@ Ruby comments and Lua triple-dash comments. Language visibility is determined
 conservatively. Non-JS/TS member visibility, generated declarations and
 dynamic exports are not inferred. Findings are informational by default and
 respect the configured rule severity and overrides.
+
+## Invalid JSDoc
+
+The `invalid-jsdoc` warning checks JSDoc parser errors in JavaScript and
+TypeScript, including malformed type expressions and repeated singleton tags.
+For function declarations and directly initialized function variables and
+properties, it also reports duplicate parameter names and names absent from
+the signature. Dotted parameter names and optional parameters are supported.
+Destructured signatures are checked for duplicates without guessing their
+documented root names. Custom tags and repeated tags such as `@throws` are
+allowed. Ordinary comments are not interpreted as JSDoc.
+
+This is a review diagnostic with no automatic rewrite. Set
+`analysis.rules.invalid-jsdoc` to `off`, `info`, `warning`, or `error` to
+change its severity. JSDoc type assignability and custom tag semantics are
+outside this check.

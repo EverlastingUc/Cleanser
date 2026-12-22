@@ -911,8 +911,8 @@
       "id": 130,
       "name": "Invalid JSDoc detection",
       "category": "Documentation and Comment Analysis",
-      "status": "Partial",
-      "notes": "Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated."
+      "status": "Implemented",
+      "notes": "Checks JavaScript and TypeScript JSDoc parser errors, duplicate parameter tags and unmatched parameter names on supported signatures. Destructured parameter roots and custom tag semantics are not inferred; no automatic edits are offered."
     },
     {
       "id": 131,

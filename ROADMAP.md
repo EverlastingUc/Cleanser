@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 269 are labelled Implemented and 68 Partial. These labels do not establish independent runtime verification. All 68 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 270 are labelled Implemented and 67 Partial. These labels do not establish independent runtime verification. All 67 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -43,8 +43,6 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 ### C. Project cleanup and documentation analysis
 
 **Completion gate.** Test package scripts, configuration-driven entry points and generated assets with explicit uncertainty. Provide preview, approval and rollback for cleanup candidates. Validate supported JSDoc forms and local Markdown links, headings and coverage against fixtures. Keep remote link checks explicit and network access opt-in.
-
-- #130 **Invalid JSDoc detection**. Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated.
 
 ### D. Recovery, policy and testing
 

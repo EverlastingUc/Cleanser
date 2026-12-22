@@ -2251,16 +2251,16 @@
       "id": 130,
       "name": "Invalid JSDoc detection",
       "category": "Documentation and Comment Analysis",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Public function JSDoc checks flag duplicate @param tags and names that do not match parameters; coverage also reports missing descriptions, parameter tags, and return tags. Other invalid-tag and declaration forms are not validated.",
-      "sourceEvidence": ["src/documentation-audit.js", "src/project-audit.js"],
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded scope completed",
+      "catalogueScopeNotes": "Checks JavaScript and TypeScript JSDoc parser errors, duplicate parameter tags and unmatched parameter names on supported signatures. Destructured parameter roots and custom tag semantics are not inferred; no automatic edits are offered.",
+      "sourceEvidence": ["src/jsdoc-validation.js", "src/analyzer.js"],
       "testEvidence": [
-        "tests/documentation-audit.test.js",
-        "tests/project-audit.test.js"
+        "tests/jsdoc-validation.test.js",
+        "tests/analyzer.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "feature-level syntax, signature, location and rule policy tests",
+      "runtimeVerification": "focused local tests passed"
     },
     {
       "id": 131,
