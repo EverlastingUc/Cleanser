@@ -456,7 +456,7 @@ Temporary input and output files are removed after comparison. The project
 source is unchanged. External tools are not a hardened sandbox: use trusted
 compilers and avoid compiling untrusted input outside an appropriate sandbox.
 
-Inputs are limited to 2 MiB per additional language, subprocesses to 20
+Inputs are limited to 2 MiB per additional language, subprocesses to 60
 seconds each and captured outputs to 16 MiB. Missing toolchains produce
 `compiler-unavailable`, are counted separately, and cause a nonzero exit
 code. Errors and differing artifacts also cause a nonzero exit code.

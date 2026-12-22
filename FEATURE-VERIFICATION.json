@@ -2754,7 +2754,7 @@
         "tests/cli.test.js"
       ],
       "evidenceGranularity": "feature-level project emit, 18-language adapter registration, missing-tool, no-execution, compiler and CLI tests",
-      "runtimeVerification": "Local JS/TS, Python, C, C++, Java, Lua, SQL, Shell, Svelte and Astro tests passed. GitHub Actions run 51164981997 passed Rust, Go, Ruby, Swift, Kotlin and PowerShell tests, with PHP passing on Windows but failing on Linux. PHP tokenizer loading and Windows canonical paths corrected; C# SDK fallback and required Dart/.NET CI job added. New CI evidence pending."
+      "runtimeVerification": "All 18 additional language adapters exercised across local and CI tests. Local Lua and other available toolchains passed; GitHub Actions run 51172619116 job 158046185648 passed all nine required Rust, C#, Go, PHP, Ruby, Swift, Kotlin, Dart and PowerShell fixtures (23 passed, one optional Lua skip). Ubuntu Node 20/22 and Windows Node 22 full CI passed. Windows Node 20 had a Rust compiler timeout; the subprocess limit was increased to 60 seconds."
     },
     {
       "id": 160,

@@ -10,7 +10,7 @@ import { findDotnetCompiler } from "./dotnet-compiler.js";
 const execute = promisify(execFile);
 const MAX_SOURCE = 2 * 1024 * 1024;
 const MAX_OUTPUT = 16 * 1024 * 1024;
-const TIMEOUT = 20_000;
+const TIMEOUT = 60_000;
 
 // Compile to code objects only. Exclude debug locations, but retain executable
 // instructions, exception tables, signatures, locals and nested code objects.
@@ -613,12 +613,15 @@ async function compareExternal(
       before === after ? undefined : "Compiler or parser output differs.",
     );
   } catch (error) {
-    const message = (
-      error.stderr?.toString().trim() ||
-      error.stdout?.toString().trim() ||
-      error.message ||
-      String(error)
-    ).slice(0, 2000);
+    const message =
+      error.killed && error.signal === "SIGTERM"
+        ? "Compiler timed out after " + TIMEOUT / 1000 + " seconds."
+        : (
+            error.stderr?.toString().trim() ||
+            error.stdout?.toString().trim() ||
+            error.message ||
+            String(error)
+          ).slice(0, 2000);
     return result(
       spec,
       "error",
