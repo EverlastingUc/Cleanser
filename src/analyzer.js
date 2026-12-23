@@ -12,6 +12,7 @@ import { parseSyntax } from "./ast-cache.js";
 import { inspectData } from "./data-analysis.js";
 import { grammars, inspectLanguage } from "./polyglot.js";
 import { createHash } from "node:crypto";
+import fs from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import ts from "typescript";
@@ -1048,6 +1049,70 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   if (!candidate) return undefined;
 
   if (
+    ruleId === "import-path-normalization" &&
+    ts.isStringLiteralLike(candidate) &&
+    (((ts.isImportDeclaration(candidate.parent) ||
+      ts.isExportDeclaration(candidate.parent)) &&
+      candidate.parent.moduleSpecifier === candidate &&
+      !candidate.parent.attributes) ||
+      (ts.isCallExpression(candidate.parent) &&
+        candidate.parent.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        candidate.parent.arguments[0] === candidate &&
+        candidate.parent.arguments.length === 1) ||
+      (ts.isLiteralTypeNode(candidate.parent) &&
+        ts.isImportTypeNode(candidate.parent.parent)))
+  ) {
+    const original = candidate.text;
+    const raw = source.slice(candidate.getStart(sourceFile), candidate.end);
+    // Preserve URL suffixes, encodings, repeated separators, escapes and
+    // trailing separators: loaders can assign them different identities.
+    if (
+      isRelativeSpecifier(original) &&
+      /\/(?:\.|\.\.)\//u.test(original) &&
+      !/[\\%?#]/u.test(original) &&
+      !original.includes("//") &&
+      !original.endsWith("/") &&
+      (raw === '"' + original + '"' || raw === "'" + original + "'")
+    ) {
+      let normalized = path.posix.normalize(original);
+      if (!normalized.startsWith("../")) normalized = "./" + normalized;
+      if (normalized === original) return undefined;
+      try {
+        const absolute = path.resolve(filePath);
+        const stat = fs.lstatSync(absolute);
+        if (
+          !stat.isFile() ||
+          stat.size > 2 * 1024 * 1024 ||
+          fs.readFileSync(absolute, "utf8") !== source
+        )
+          return undefined;
+        const directory = path.dirname(absolute);
+        // Native realpath observes actual directory traversal, including
+        // symlinks before ..; lexical resolution alone cannot verify this.
+        const originalTarget = fs.realpathSync.native(
+          directory + path.sep + original,
+        );
+        const normalizedTarget = fs.realpathSync.native(
+          directory + path.sep + normalized,
+        );
+        if (
+          originalTarget !== normalizedTarget ||
+          !fs.statSync(originalTarget).isFile()
+        )
+          return undefined;
+        return {
+          start: candidate.getStart(sourceFile),
+          end: candidate.end,
+          newText: raw[0] + normalized + raw[0],
+          title: "Normalize verified import path",
+        };
+      } catch {
+        // Missing files, virtual documents and unresolved extensions stay review-only.
+      }
+    }
+  }
+
+  if (
     ruleId === "prefer-optional-chain" &&
     ts.isConditionalExpression(candidate) &&
     !hasCommentTrivia(sourceFile, candidate.getStart(sourceFile), candidate.end)
@@ -1647,55 +1712,184 @@ function quickFixesOverlap(left, right) {
  * later source change invalidates the complete plan rather than risking stale
  * offsets being applied to unrelated text.
  */
-// Aggressive mode additionally permits removing an unused, explicitly type-only
-// import. Keep another module marker so the file cannot become a script.
-function aggressiveTypeImportFix(source, filePath, finding) {
-  if (
-    finding.ruleId !== "unused-import" ||
-    !/\.(?:ts|tsx|mts|cts)$/iu.test(filePath)
-  )
-    return;
-  const tree = parseSyntax(filePath, source, scriptKind(filePath));
+// Rebind the snapshot independently so stale or fabricated findings cannot
+// remove used bindings. Runtime imports must retain module evaluation.
+function bindImportFixSnapshot(source, filePath, nativeJs) {
+  const absolute = path.resolve(filePath);
+  const options = {
+    allowJs: nativeJs,
+    noLib: true,
+    noResolve: true,
+    types: [],
+    jsx: ts.JsxEmit.Preserve,
+  };
+  const host = ts.createCompilerHost(options);
+  const tree = ts.createSourceFile(
+    absolute,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(filePath),
+  );
   if (tree.parseDiagnostics.length) return;
+  // Direct eval can read lexical imports invisibly to the compiler. Also
+  // refuse JSX (implicit classic JSX factory bindings).
+  let opaque = false;
+  function inspect(node) {
+    if (
+      (ts.isIdentifier(node) && node.text === "eval") ||
+      ts.isJsxElement(node) ||
+      ts.isJsxSelfClosingElement(node) ||
+      ts.isJsxFragment(node)
+    )
+      opaque = true;
+    if (!opaque) ts.forEachChild(node, inspect);
+  }
+  inspect(tree);
+  if (opaque) return;
+  host.getSourceFile = (name) =>
+    path.resolve(name) === absolute ? tree : undefined;
+  const program = ts.createProgram([absolute], options, host);
+  const checker = program.getTypeChecker();
+  const referenced = referencedSymbols([tree], checker);
+  // Export specifiers can have their own alias symbol.
+  for (const statement of tree.statements) {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      statement.moduleSpecifier ||
+      !statement.exportClause ||
+      !ts.isNamedExports(statement.exportClause)
+    )
+      continue;
+    for (const element of statement.exportClause.elements) {
+      const symbol = checker.getExportSpecifierLocalTargetSymbol(element);
+      if (symbol) referenced.add(symbol);
+    }
+  }
+  return { tree, checker, referenced };
+}
+
+function aggressiveUnusedImportFix(source, filePath, finding, cache) {
+  const typeScript = /\.(?:ts|tsx|mts|cts)$/iu.test(filePath);
+  const nativeJs = /\.(?:js|mjs)$/iu.test(filePath);
+  if (finding.ruleId !== "unused-import" || (!typeScript && !nativeJs)) return;
+  if (!Object.hasOwn(cache, "snapshot")) {
+    cache.snapshot = bindImportFixSnapshot(source, filePath, nativeJs);
+  }
+  if (!cache.snapshot) return;
+  const { tree, checker, referenced } = cache.snapshot;
   for (const statement of tree.statements) {
     if (
       !ts.isImportDeclaration(statement) ||
-      !statement.importClause?.isTypeOnly ||
+      !statement.importClause ||
       statement.attributes ||
       !ts.isStringLiteral(statement.moduleSpecifier)
     )
       continue;
     const clause = statement.importClause;
-    const bindings = clause.namedBindings;
-    if (
-      clause.name ||
-      !bindings ||
-      !ts.isNamedImports(bindings) ||
-      bindings.elements.length !== 1
-    )
-      continue;
-    const name = bindings.elements[0].name;
-    if (name.getStart(tree) !== finding.start || name.end !== finding.end)
-      continue;
+    const named = clause.namedBindings;
+    const names = [
+      ...(clause.name ? [clause.name] : []),
+      ...(named && ts.isNamedImports(named)
+        ? named.elements.map((element) => element.name)
+        : named && ts.isNamespaceImport(named)
+          ? [named.name]
+          : []),
+    ];
+    const name = names.find(
+      (item) =>
+        item.getStart(tree) === finding.start && item.end === finding.end,
+    );
+    if (!name) continue;
+    const explicitlyTypeOnly =
+      clause.isTypeOnly ||
+      (ts.isImportSpecifier(name.parent) && name.parent.isTypeOnly);
+    // TypeScript may erase an unused runtime import altogether. Removing
+    // an individual binding is supported only when another binding remains
+    // in the declaration; converting a sole TS value import to a side-effect
+    // import could introduce evaluation that the compiler previously erased.
+    if (typeScript && !explicitlyTypeOnly && names.length === 1) return;
+    if (nativeJs && explicitlyTypeOnly) return;
+    const symbol = checker.getSymbolAtLocation(name);
+    if (!symbol || referenced.has(symbol)) return;
     const start = statement.getStart(tree);
-    if (hasCommentTrivia(tree, start, statement.end)) continue;
-    if (
-      !tree.statements.some(
-        (other) =>
-          other !== statement &&
-          (ts.isImportDeclaration(other) ||
-            ts.isExportDeclaration(other) ||
-            other.modifiers?.some(
-              (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-            )),
+    if (hasCommentTrivia(tree, start, statement.end)) return;
+    // JSDoc references are not traversed by forEachChild. Refuse ambiguous
+    // references rather than removing a type used only in a documentation tag.
+    const outside = source.slice(0, start) + source.slice(statement.end);
+    if (outside.includes("/**") && outside.includes(name.text)) return;
+    if (names.length === 1) {
+      if (nativeJs) {
+        // An unused binding does not imply that its module has no effects.
+        // Keep module loading at precisely the same position in the file.
+        return {
+          start: clause.getStart(tree),
+          end: statement.moduleSpecifier.getStart(tree),
+          newText: "",
+          title: "Remove unused import binding and retain module evaluation",
+        };
+      }
+      // Inline type specifiers can retain an empty runtime import under
+      // verbatimModuleSyntax. Leave this ambiguous single-binding case alone.
+      if (!clause.isTypeOnly) return;
+      // Preserve module status when this is the only module marker.
+      if (
+        !tree.statements.some(
+          (other) =>
+            other !== statement &&
+            ((ts.isImportDeclaration(other) &&
+              !other.importClause?.isTypeOnly) ||
+              ts.isImportEqualsDeclaration(other) ||
+              ts.isExportDeclaration(other) ||
+              ts.isExportAssignment(other) ||
+              other.modifiers?.some(
+                (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+              )),
+        )
       )
-    )
-      continue;
+        return;
+      return {
+        start,
+        end: statement.end,
+        newText: "",
+        title: "Remove unused type-only import",
+      };
+    }
+    if (clause.name === name && named && !clause.isTypeOnly) {
+      return {
+        start: name.getStart(tree),
+        end: named.getStart(tree),
+        newText: "",
+        title: "Remove unused default import binding",
+      };
+    }
+    if (!named) return;
+    if (
+      ts.isNamespaceImport(named) ||
+      (ts.isNamedImports(named) && named.elements.length === 1)
+    ) {
+      if (!clause.name || clause.isTypeOnly) return;
+      return {
+        start: clause.name.end,
+        end: named.end,
+        newText: "",
+        title: "Remove unused secondary import binding",
+      };
+    }
+    if (!ts.isNamedImports(named)) return;
+    // A TS inline type removal must retain its containing declaration.
+    const elements = named.elements;
+    const index = elements.findIndex((element) => element.name === name);
+    if (index < 0) return;
+    // Remove the adjacent separator while leaving other bindings untouched.
+    const from =
+      index === 0 ? elements[0].getStart(tree) : elements[index - 1].end;
+    const to = index === 0 ? elements[1].getStart(tree) : elements[index].end;
     return {
-      start,
-      end: statement.end,
+      start: from,
+      end: to,
       newText: "",
-      title: "Remove unused type-only import",
+      title: "Remove unused import binding",
     };
   }
 }
@@ -1736,6 +1930,7 @@ export function createSafeFixPlan(source, filePath, findings, config = {}) {
 
   const candidates = [];
   const seen = new Map();
+  const importFixCache = {};
   for (const [assessmentIndex, finding] of findings.entries()) {
     if (!allowsRuleFix(config, finding.ruleId)) {
       plan.assessments.push({
@@ -1750,14 +1945,14 @@ export function createSafeFixPlan(source, filePath, findings, config = {}) {
     }
     const aggressiveFix =
       config.mode === "aggressive"
-        ? aggressiveTypeImportFix(source, filePath, finding)
+        ? aggressiveUnusedImportFix(source, filePath, finding, importFixCache)
         : undefined;
     const assessment = aggressiveFix
       ? {
           fixable: true,
           confidence: "HIGH",
           reason:
-            "Explicit aggressive mode permits removing this unused type-only import.",
+            "Explicit aggressive mode permits removing this unused import binding while preserving required module loading.",
           fix: aggressiveFix,
         }
       : evaluateSafeQuickFix(
@@ -4946,15 +5141,85 @@ function collectUnusedBindings(
   }
   collect(sourceFile);
 
+  // Top-level module functions whose only references occur within a closed
+  // group of otherwise unreferenced functions cannot be reached from outside
+  // that group. Treat exports, references from other statements, and eval as
+  // roots. This is detection only: no function is removed.
+  const deadFunctions = new Set();
+  if (
+    ts.isExternalModule(sourceFile) &&
+    !sourceFile.parseDiagnostics.length &&
+    !/\beval\b|\/\*\*/u.test(sourceFile.text)
+  ) {
+    const declarations = new Map();
+    for (const candidate of candidates) {
+      const declaration = candidate.name.parent;
+      if (
+        candidate.ruleId === "unused-function" &&
+        ts.isFunctionDeclaration(declaration) &&
+        declaration.parent === sourceFile &&
+        declaration.body &&
+        candidate.symbol.declarations?.length === 1
+      ) {
+        declarations.set(candidate.symbol, declaration);
+      }
+    }
+    const owners = new Map(
+      [...declarations].map(([symbol, node]) => [node, symbol]),
+    );
+    const edges = new Map(
+      [...declarations.keys()].map((symbol) => [symbol, new Set()]),
+    );
+    const roots = new Set();
+    let hasEval = false;
+    function visit(node, owner) {
+      if (owners.has(node)) owner = owners.get(node);
+      if (ts.isIdentifier(node)) {
+        if (node.text === "eval") hasEval = true;
+        const symbol =
+          ts.isShorthandPropertyAssignment(node.parent) &&
+          node.parent.name === node
+            ? checker.getShorthandAssignmentValueSymbol(node.parent)
+            : checker.getSymbolAtLocation(node);
+        if (declarations.has(symbol) && !isDeclarationName(node, symbol)) {
+          if (owner) edges.get(owner).add(symbol);
+          else roots.add(symbol);
+        }
+      }
+      if (ts.isExportSpecifier(node)) {
+        const symbol = checker.getExportSpecifierLocalTargetSymbol(node);
+        if (declarations.has(symbol)) roots.add(symbol);
+      }
+      ts.forEachChild(node, (child) => visit(child, owner));
+    }
+    visit(sourceFile, undefined);
+    const reachable = new Set();
+    const pending = [...roots];
+    while (pending.length) {
+      const current = pending.pop();
+      if (reachable.has(current)) continue;
+      reachable.add(current);
+      for (const next of edges.get(current)) pending.push(next);
+    }
+    for (const symbol of declarations.keys()) {
+      if (!hasEval && !reachable.has(symbol)) deadFunctions.add(symbol);
+    }
+  }
   for (const candidate of candidates) {
-    if (referenced.has(candidate.symbol)) continue;
+    if (
+      referenced.has(candidate.symbol) &&
+      !deadFunctions.has(candidate.symbol)
+    )
+      continue;
     findings.push(
       createFinding(
         sourceFile,
         root,
         candidate.ruleId,
         candidate.name,
-        `${candidate.name.text} is declared but never read.`,
+        referenced.has(candidate.symbol) && deadFunctions.has(candidate.symbol)
+          ? `${candidate.name.text} is referenced only by unreachable local functions.`
+          : `${candidate.name.text} is declared but never read.`,
       ),
     );
   }

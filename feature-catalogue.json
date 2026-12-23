@@ -211,8 +211,8 @@
       "id": 30,
       "name": "Dead code detection",
       "category": "Code Quality Detection",
-      "status": "Partial",
-      "notes": "The analyzer reports unused local bindings and compiler-proven unreachable statements. Whole-file reachability and cross-module dead-code removal are not implemented."
+      "status": "Implemented",
+      "notes": "Detects unused local bindings, compiler-proven unreachable statements, and unrooted recursive groups of top-level module functions. Read-only project audit reports unreachable module candidates from declared package and script entrypoints, package imports aliases, static references and framework roots. Dynamic loading and incomplete evidence limit confidence; no automatic deletion is performed."
     },
     {
       "id": 31,
@@ -449,15 +449,15 @@
       "id": 64,
       "name": "Unused import removal",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "The analyzer detects unused imports with compiler symbols; automatic removal is not implemented."
+      "status": "Implemented",
+      "notes": "Aggressive mode rebinds the exact snapshot and removes proven-unused explicit TypeScript type imports, individual bindings in supported multi-binding TS imports, and native JavaScript import bindings while retaining module evaluation. Rule approvals, stale plans, comments, exports, eval and JSX are guarded. Sole TS value imports and ambiguous forms remain review-only; assumes valid native ESM for runtime fixes."
     },
     {
       "id": 65,
       "name": "Import path normalization",
       "category": "Import and Dependency Management",
-      "status": "Partial",
-      "notes": "Flags relative paths with interior dot or empty segments for review; resolver and symlink behavior prevent automatic normalization."
+      "status": "Implemented",
+      "notes": "Normalizes interior dot and parent segments in static imports, exports, literal dynamic imports and TypeScript import types when the on-disk snapshot matches and both native paths resolve to the same existing file. Respects rule approval; rejects differing symlink targets, unresolved paths, URL suffixes, escapes and repeated separators. Custom resolver semantics are outside the verified scope and require manual review."
     },
     {
       "id": 66,

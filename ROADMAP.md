@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 305 are labelled Implemented and 32 Partial. These labels do not establish independent runtime verification. All 32 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 308 are labelled Implemented and 29 Partial. These labels do not establish independent runtime verification. All 29 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -22,7 +22,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 **Completion gate.** Document rule semantics and supported syntax; add positive, negative and edge fixtures for each rule. Resolve symbol identity, side effects, evaluation order and type narrowing before offering fixes. Add bounded reachability and duplicate analysis with explicit limits. Verify idempotence and comment preservation for every edit.
 
-- #30 **Dead code detection**. The analyzer reports unused local bindings and compiler-proven unreachable statements. Whole-file reachability and cross-module dead-code removal are not implemented.
 - #36 **Redundant conditions detection**. The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented.
 - #45 **Nullish coalescing conversion**. The analyzer suggests ?? for loose null checks whose retained branch reads the same local variable. This avoids truthiness changes; strict equality patterns and non-local expressions are not covered, and no source is rewritten.
 - #48 **Nested condition simplification**. The analyzer reports repeated stable conditions in an else-if chain as a review suggestion. General nested-condition rewriting is not performed.
@@ -31,8 +30,6 @@ Workstreams follow dependency order where practical. Each item inherits its work
 - #53 **Simplification of mathematical expressions**. The analyzer identifies constant literal expressions but does not rewrite algebraic identities or perform numeric simplification.
 - #54 **Constant expression evaluation**. The analyzer reports literal-only arithmetic, comparisons, short-circuit logical and conditional expressions with their compile-time result without rewriting code. It does not fold variables, enums, macros, or project-specific constants.
 - #56 **Redundant array operation detection**. Reports an identity-map candidate when its callback returns the same parameter; keeps findings informational because map still creates a new array.
-- #64 **Unused import removal**. The analyzer detects unused imports with compiler symbols; automatic removal is not implemented.
-- #65 **Import path normalization**. Flags relative paths with interior dot or empty segments for review; resolver and symlink behavior prevent automatic normalization.
 
 ### B. Symbols and control flow
 

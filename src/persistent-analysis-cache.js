@@ -102,7 +102,7 @@ export const writeAnalysisCache = (root, key, findings) =>
   writeCache(root, key, findings, "analysis.json");
 const referenceVersion = async () =>
   hash(
-    "graph-reference-v1:" +
+    "graph-reference-v2:" +
       ts.version +
       ":" +
       (await fs.readFile(

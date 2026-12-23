@@ -64,6 +64,13 @@ function collectReferences(sourceFile) {
       node.moduleSpecifier
     ) {
       addReference(node.moduleSpecifier, sourceFile, references);
+    } else if (ts.isExternalModuleReference(node)) {
+      addReference(node.expression, sourceFile, references);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument)
+    ) {
+      addReference(node.argument.literal, sourceFile, references);
     } else if (
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||

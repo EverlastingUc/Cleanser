@@ -1273,8 +1273,16 @@ function packageEntrypointValues(manifest) {
   }
 
   addExportPaths(manifest.exports);
+  // Package-private imports aliases may be loaded by reachable code even
+  // though the relative dependency graph cannot resolve the #specifier.
+  addExportPaths(manifest.imports);
   if (isPlainObject(manifest.browser)) addExportPaths(manifest.browser);
-  if (JSON.stringify(manifest.exports ?? {}).includes("*")) values.push("*");
+  if (
+    [manifest.exports, manifest.imports, manifest.browser].some((value) =>
+      JSON.stringify(value ?? {}).includes("*"),
+    )
+  )
+    values.push("*");
   values.push(...packageScriptEntrypointValues(manifest.scripts));
   return [...new Set(values)];
 }

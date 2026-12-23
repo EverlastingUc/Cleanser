@@ -696,17 +696,21 @@
       "id": 30,
       "name": "Dead code detection",
       "category": "Code Quality Detection",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "feature-tested; remains Partial",
-      "catalogueScopeNotes": "The analyzer reports unused local bindings and compiler-proven unreachable statements. Whole-file reachability and cross-module dead-code removal are not implemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; supported scope implemented",
+      "catalogueScopeNotes": "Detects unused local bindings, compiler-proven unreachable statements, and unrooted recursive groups of top-level module functions. Read-only project audit reports unreachable module candidates from declared package and script entrypoints, package imports aliases, static references and framework roots. Dynamic loading and incomplete evidence limit confidence; no automatic deletion is performed.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
-        "src/control-flow.js"
+        "src/control-flow.js",
+        "src/project-audit.js"
       ],
-      "testEvidence": ["tests/analyzer.test.js"],
-      "evidenceGranularity": "individual-finding-assertions; CI run 45513456343 passed",
-      "runtimeVerification": "passed-ci"
+      "testEvidence": [
+        "tests/analyzer.test.js",
+        "tests/group1-cleanup.test.js"
+      ],
+      "evidenceGranularity": "individual regression assertions in tests/group1-cleanup.test.js; native JavaScript execution fixture; local test run passed",
+      "runtimeVerification": "passed-local"
     },
     {
       "id": 31,
@@ -1174,9 +1178,9 @@
       "id": 64,
       "name": "Unused import removal",
       "category": "Import and Dependency Management",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "The analyzer detects unused imports with compiler symbols; automatic removal is not implemented.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; supported scope implemented",
+      "catalogueScopeNotes": "Aggressive mode rebinds the exact snapshot and removes proven-unused explicit TypeScript type imports, individual bindings in supported multi-binding TS imports, and native JavaScript import bindings while retaining module evaluation. Rule approvals, stale plans, comments, exports, eval and JSX are guarded. Sole TS value imports and ambiguous forms remain review-only; assumes valid native ESM for runtime fixes.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
@@ -1185,18 +1189,19 @@
       "testEvidence": [
         "tests/analyzer.test.js",
         "tests/dependency-graph.test.js",
-        "tests/project-audit.test.js"
+        "tests/project-audit.test.js",
+        "tests/group1-cleanup.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual regression assertions in tests/group1-cleanup.test.js; native JavaScript execution fixture; local test run passed",
+      "runtimeVerification": "passed-local"
     },
     {
       "id": 65,
       "name": "Import path normalization",
       "category": "Import and Dependency Management",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Flags relative paths with interior dot or empty segments for review; resolver and symlink behavior prevent automatic normalization.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; supported scope implemented",
+      "catalogueScopeNotes": "Normalizes interior dot and parent segments in static imports, exports, literal dynamic imports and TypeScript import types when the on-disk snapshot matches and both native paths resolve to the same existing file. Respects rule approval; rejects differing symlink targets, unresolved paths, URL suffixes, escapes and repeated separators. Custom resolver semantics are outside the verified scope and require manual review.",
       "sourceEvidence": [
         "src/analyzer.js",
         "src/dependency-graph.js",
@@ -1205,10 +1210,11 @@
       "testEvidence": [
         "tests/analyzer.test.js",
         "tests/dependency-graph.test.js",
-        "tests/project-audit.test.js"
+        "tests/project-audit.test.js",
+        "tests/group1-cleanup.test.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "evidenceGranularity": "individual regression assertions in tests/group1-cleanup.test.js; native JavaScript execution fixture; local test run passed",
+      "runtimeVerification": "passed-local"
     },
     {
       "id": 66,

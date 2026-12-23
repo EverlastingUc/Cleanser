@@ -619,3 +619,30 @@ are not written to the persistent cache by project analysis.
 
 Run `node bench/scale.js` for reproducible small, larger and multi-workspace
 timing and RSS samples; see [extended benchmarks](extended-benchmarks.md).
+
+### Code cleanup safety boundaries
+
+The analyzer reports unused local bindings, compiler-proven unreachable
+statements and unrooted recursive groups of top-level module functions. The
+read-only project audit reports potentially unreachable modules using declared
+package and script entrypoints, imports aliases and static dependency edges,
+including TypeScript import types and import-equals. Public exports, framework
+entrypoints and possible dynamic references limit what can be established.
+Candidates require review and are never deleted automatically.
+
+Aggressive mode can remove unused explicit TypeScript type-only imports and
+individual bindings in supported multi-binding TypeScript imports. For valid
+native JavaScript ESM, removing the final binding retains a bare import at the
+same position so that the module still executes. Sole TypeScript runtime imports
+stay review-only because compiler elision can change evaluation. The fix
+rebinds the snapshot and preserves comments, export references and uncertainty
+from eval or JSX. Rule approval and stale-plan checks apply. Reanalyze after
+overlapping edits are declined. Invalid modules and custom source transforms
+are outside this fix's scope.
+
+Import path fixes remove redundant interior dot and parent segments in static
+imports and exports, literal dynamic imports and TypeScript import types when
+the source matches the on-disk file and both paths resolve to the same existing
+file. Differing symlink targets, URL suffixes, escapes, repeated separators and
+unresolved targets remain review-only. Custom module loaders can interpret
+specifier text differently and should decline automatic fixes for this rule.
