@@ -1,0 +1,23 @@
+<idea-plugin>
+    <id>org.cleanser.jetbrains</id>
+    <name>Cleanser</name>
+    <vendor>Cleanser</vendor>
+    <description
+  >Connects the Cleanser language server for diagnostics, formatting and code actions.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.lsp</depends>
+    <depends>com.intellij.modules.ultimate</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationConfigurable
+      id="org.cleanser.jetbrains.settings"
+      parentId="tools"
+      displayName="Cleanser"
+      instance="org.cleanser.jetbrains.CleanserConfigurable"
+    />
+    </extensions>
+    <extensions defaultExtensionNs="com.intellij.platform.lsp">
+        <serverSupportProvider
+      implementation="org.cleanser.jetbrains.CleanserLspProvider"
+    />
+    </extensions>
+</idea-plugin>

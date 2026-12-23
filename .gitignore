@@ -10,3 +10,7 @@ npm-debug.log*
 .cleanser-cache/
 
 .cleanser-workspace-backups/
+
+editors/jetbrains/.gradle/
+editors/jetbrains/.intellijPlatform/
+editors/jetbrains/build/

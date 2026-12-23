@@ -5280,15 +5280,25 @@
       "category": "IDE Integrations",
       "catalogueStatus": "Partial",
       "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Generates JetBrains LSP Connection Manager launch fields using actual Node/CLI paths and supported file patterns. Protocol and output are exercised by local fixtures; native plugin/installer and live JetBrains client verification remain open.",
-      "sourceEvidence": ["src/editor-setup.js", "src/lsp.js", "src/cli.js"],
+      "catalogueScopeNotes": "Provides a native IntelliJ IDEA 2025.2 plugin source project with application-level Node/CLI settings, trusted-project gating and a shared LSP client, plus Connection Manager setup. Build and unit checks cover the plugin; live IDE end-to-end verification and wider JetBrains product compatibility remain open.",
+      "sourceEvidence": [
+        "src/editor-setup.js",
+        "src/lsp.js",
+        "editors/jetbrains/build.gradle.kts",
+        "editors/jetbrains/src/main/resources/META-INF/plugin.xml",
+        "editors/jetbrains/src/main/kotlin/org/cleanser/jetbrains/CleanserLspProvider.kt",
+        "editors/jetbrains/src/main/kotlin/org/cleanser/jetbrains/CleanserConfigurable.kt",
+        "editors/jetbrains/src/main/kotlin/org/cleanser/jetbrains/CleanserSettings.kt",
+        "editors/jetbrains/src/main/kotlin/org/cleanser/jetbrains/LaunchPaths.kt"
+      ],
       "testEvidence": [
         "tests/config-ide-performance-sdk.test.js",
         "tests/lsp.test.js",
-        "tests/lsp-client-guides.test.js"
+        "tests/lsp-client-guides.test.js",
+        "editors/jetbrains/src/test/kotlin/org/cleanser/jetbrains/LaunchPathsTest.kt"
       ],
       "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",
-      "runtimeVerification": "focused local regression tests passed"
+      "runtimeVerification": "IntelliJ 2025.2 SDK compilation, two Gradle unit tests, buildPlugin and verifyPluginStructure passed locally. Live IDE end-to-end remains unverified because the environment blocked IDE socket startup."
     },
     {
       "id": 291,

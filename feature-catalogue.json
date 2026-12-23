@@ -2032,7 +2032,7 @@
       "name": "JetBrains integration",
       "category": "IDE Integrations",
       "status": "Partial",
-      "notes": "Generates JetBrains LSP Connection Manager launch fields using actual Node/CLI paths and supported file patterns. Protocol and output are exercised by local fixtures; native plugin/installer and live JetBrains client verification remain open."
+      "notes": "Provides a native IntelliJ IDEA 2025.2 plugin source project with application-level Node/CLI settings, trusted-project gating and a shared LSP client, plus Connection Manager setup. Build and unit checks cover the plugin; live IDE end-to-end verification and wider JetBrains product compatibility remain open."
     },
     {
       "id": 291,

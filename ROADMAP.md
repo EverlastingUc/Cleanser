@@ -83,7 +83,7 @@ The bounded project inspection scope for #223–238 is implemented. The audit co
 
 **Completion gate.** Test versioned code actions, explanations, file cleanup and approval enforcement in supported editor clients. Verify CI starter and reporting behavior with permission failures and redaction. Test live publishing only in an authorized test repository. Record client setup and supported integration boundaries.
 
-- #290 **JetBrains integration**. Generates JetBrains LSP Connection Manager launch fields using actual Node/CLI paths and supported file patterns. Protocol and output are exercised by local fixtures; native plugin/installer and live JetBrains client verification remain open.
+- #290 **JetBrains integration**. Native IntelliJ IDEA 2025.2 plugin source provides trusted-project LSP startup and application-level settings, with Connection Manager setup as an alternative. Live IDE end-to-end verification and wider product compatibility remain open.
 - #291 **Neovim integration**. Generates executable Neovim 0.11+ Lua LSP configuration and can exclusively install the snippet into an explicitly chosen directory. Lua parsing and shared server behavior are tested; live Neovim client verification/native plugin distribution remain open.
 - #292 **Sublime Text integration**. Generates Sublime LSP JSON settings and supports exclusive installation into the chosen User settings directory without overwriting other settings. Settings and protocol fixtures pass; live Sublime verification/native package distribution remain open.
 

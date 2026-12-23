@@ -1,0 +1,4 @@
+# Generated IntelliJ Platform build output
+editors/jetbrains/.gradle/
+editors/jetbrains/.intellijPlatform/
+editors/jetbrains/build/

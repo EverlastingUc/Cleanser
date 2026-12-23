@@ -19,6 +19,35 @@ Use the absolute path to your own Cleanser checkout or installation. The LSP pro
 
 ## JetBrains IDEs
 
+Cleanser includes a native IntelliJ Platform plugin source project in
+`editors/jetbrains`. It targets IntelliJ IDEA 2025.2 (build 252) with the LSP
+module available. Other JetBrains products and versions require separate
+compatibility verification.
+
+Build with JDK 21 and Gradle 8.14.3:
+
+```sh
+gradle -p editors/jetbrains test buildPlugin
+```
+
+In IntelliJ IDEA, open **Settings → Plugins → Install Plugin from Disk** and
+select the ZIP in `editors/jetbrains/build/distributions/`. Restart the IDE
+if prompted. Install Cleanser and Node.js locally, then open **Settings →
+Tools → Cleanser**. Enter absolute paths to the Node executable and
+Cleanser's `src/cli.js`, enable Cleanser and apply. Reopen the project after
+changing settings. The server starts for supported files in trusted
+projects only. Settings are stored at application scope. No executable is
+read from project configuration, and the plugin never downloads or installs
+Node or Cleanser. Disable the plugin setting to stop future launches.
+
+The plugin uses the shared Cleanser LSP server for diagnostics, formatting
+and supported code actions. JetBrains may prefer its built-in formatter for
+some file types. Configure the IDE's formatter selection to avoid competing
+formatters. Check the IDE's Language Services widget and logs if startup fails.
+
+The Connection Manager remains an alternative when the native plugin is not
+installed. Do not configure both for the same file types.
+
 JetBrains IDEs with the LSP Connection Manager can connect to Cleanser directly. In IntelliJ IDEA, the manager is bundled and enabled by default; in other JetBrains IDEs, install or enable the LSP Connection Manager plugin when it is available for that IDE.
 
 1. Open **Settings → Languages & Frameworks → Language Servers**.
