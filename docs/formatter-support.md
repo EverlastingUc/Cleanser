@@ -165,3 +165,17 @@ These diagnostics are available in CLI and editor analysis and respect rule
 settings. Parsing is limited to 2 MiB per file. Dynamic calls, custom types,
 macros, dialect extensions and project-wide type checking may require native
 toolchains. Review findings never rewrite source automatically.
+
+## Swift and Dart
+
+Swift and Dart use the bundled grammar for offline syntax, declaration and
+literal-condition inspection. The incompatible-literal rule reviews explicit
+primitive annotations and return types when the syntax establishes them.
+Guarded formatting handles supported brace blocks and operator spacing while
+preserving protected strings and comments. Parsed token and row comparisons
+verify the generated edits, and repeated formatting is checked for stability.
+
+These checks run in the CLI and editor workflows and honor rule settings and
+file approvals. They do not resolve project types, run native compilers, or
+provide complete swift-format or dart format style parity. Unsupported grammar
+or ambiguous syntax may require the native toolchain.

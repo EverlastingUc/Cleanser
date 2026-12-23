@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 335 are labelled Implemented and 2 Partial. These labels do not establish independent runtime verification. All 2 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 337 are labelled Implemented and 0 Partial. These labels do not establish independent runtime verification. There are no entries in the partial list. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -47,9 +47,6 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 **Completion gate.** For each language, specify formatting, syntax, semantic and dialect coverage. Add valid, invalid, idempotence and semantic-preservation fixtures. Integrate a maintained local formatter or parser for missing formatting and analysis capabilities. Reject unsupported syntax safely and document any external tooling requirements.
 
 C, C++, Rust and Go have [bounded formatting and type diagnostics](docs/formatter-support.md#grammar-based-whitespace-cleanup). Standalone compiler checks require installed toolchains.
-
-- #204 **Swift**. Swift has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #206 **Dart**. Dart has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 
 ### F. Framework and build intelligence
 

@@ -3762,22 +3762,21 @@
       "id": 204,
       "name": "Swift",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Swift has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Swift supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review, and verified block indentation and operator spacing. Project-wide type inference and native toolchain formatting are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/swift-dart.test.js",
+        "tests/polyglot.test.js",
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -3807,22 +3806,21 @@
       "id": 206,
       "name": "Dart",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Dart has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Dart supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review, and verified block indentation and operator spacing. Project-wide type inference and native toolchain formatting are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/swift-dart.test.js",
+        "tests/polyglot.test.js",
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {

@@ -33,6 +33,20 @@ const types = {
   },
   python: { bool: "boolean", int: "number", float: "number", str: "string" },
   php: { bool: "boolean", int: "number", float: "number", string: "string" },
+  swift: {
+    Bool: "boolean",
+    Int: "number",
+    Double: "number",
+    Float: "number",
+    String: "string",
+  },
+  dart: {
+    bool: "boolean",
+    int: "number",
+    double: "number",
+    num: "number",
+    String: "string",
+  },
 };
 export function reviewDynamicCall(node, language, filePath) {
   let name;
@@ -94,6 +108,8 @@ function literal(node) {
       "string_literal",
       "encapsed_string",
       "verbatim_string_literal",
+      "line_string_literal",
+      "multi_line_string_literal",
     ].includes(node.type)
   )
     return "string";
@@ -105,6 +121,17 @@ export function reviewPrimitiveLiteral(node, language, filePath) {
   if (node.type === "assignment" && language === "python") {
     type = node.childForFieldName("type");
     value = node.childForFieldName("right");
+  } else if (node.type === "property_declaration" && language === "swift") {
+    type = node.namedChildren
+      .find((c) => c.type === "type_annotation")
+      ?.childForFieldName("name");
+    value = node.childForFieldName("value");
+  } else if (
+    node.type === "initialized_variable_definition" &&
+    language === "dart"
+  ) {
+    type = node.namedChildren.find((c) => c.type === "type_identifier");
+    value = node.childForFieldName("value");
   } else if (
     node.type === "variable_declarator" &&
     ["java", "c_sharp"].includes(language)
@@ -119,15 +146,37 @@ export function reviewPrimitiveLiteral(node, language, filePath) {
     value = node.namedChildren.at(-1);
   } else if (
     node.type === "return_statement" ||
+    (language === "swift" &&
+      node.type === "control_transfer_statement" &&
+      /^return\b/u.test(node.text)) ||
     (language === "kotlin" &&
       node.type === "jump_expression" &&
       node.text.startsWith("return"))
   ) {
-    value = node.namedChildren[0];
+    value =
+      language === "swift"
+        ? node.childForFieldName("result")
+        : node.namedChildren[0];
     let parent = node.parent;
     for (let depth = 0; parent && depth < 64; depth++, parent = parent.parent) {
       if (/lambda|closure|anonymous|function_expression/.test(parent.type))
         return;
+      if (language === "swift" && parent.type === "function_declaration") {
+        type = parent.namedChildren.find((c) => c.type === "user_type");
+        break;
+      }
+      if (language === "dart" && parent.type === "function_body") {
+        let signature = parent.previousNamedSibling;
+        if (signature?.type === "method_signature")
+          signature = signature.namedChildren.find(
+            (c) => c.type === "function_signature",
+          );
+        if (signature?.type === "function_signature")
+          type = signature.namedChildren.find(
+            (c) => c.type === "type_identifier",
+          );
+        break;
+      }
       if (language === "java" && parent.type === "method_declaration") {
         type = parent.childForFieldName("type");
         break;

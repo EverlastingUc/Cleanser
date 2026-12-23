@@ -183,6 +183,8 @@ test("publishes language group diagnostics for unsaved documents", async (t) => 
   const { root, send, waitFor } = await startServer(t);
   for (const [name, source, code] of [
     ["a.cs", "class A { bool x = 1; }", "incompatible-literal"],
+    ["a.swift", "let x: Bool = 1", "incompatible-literal"],
+    ["a.dart", "bool f() { return 1; }", "incompatible-literal"],
     ["a.py", "eval(x)\n", "dynamic-code-review"],
     ["a.sql", "DELETE FROM users;", "sql-unbounded-write"],
     ["a.sh", 'eval "$x"\n', "dynamic-code-review"],

@@ -1429,8 +1429,8 @@
       "id": 204,
       "name": "Swift",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Swift has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Swift supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review, and verified block indentation and operator spacing. Project-wide type inference and native toolchain formatting are outside scope."
     },
     {
       "id": 205,
@@ -1443,8 +1443,8 @@
       "id": 206,
       "name": "Dart",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Dart has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Dart supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review, and verified block indentation and operator spacing. Project-wide type inference and native toolchain formatting are outside scope."
     },
     {
       "id": 207,

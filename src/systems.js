@@ -9,8 +9,19 @@ const languages = new Set([
   "kotlin",
   "python",
   "ruby",
+  "swift",
+  "dart",
 ]);
-const braceLayout = new Set(["c", "cpp", "rust", "go", "c_sharp", "kotlin"]);
+const braceLayout = new Set([
+  "c",
+  "cpp",
+  "rust",
+  "go",
+  "c_sharp",
+  "kotlin",
+  "swift",
+  "dart",
+]);
 const blocks = new Set([
   "compound_statement",
   "block",
@@ -64,6 +75,11 @@ const expressions = new Set([
   "multiplicative_expression",
   "comparison_expression",
   "equality_expression",
+  "initialized_variable_definition",
+  "initialized_identifier",
+  "additive_operator",
+  "additive_expression",
+  "multiplicative_expression",
 ]);
 const primitives = {
   c: /^(?:char|short|int|long|float|double|unsigned|signed)$/,
@@ -243,7 +259,10 @@ export function systemsInspection(language, filePath, layout) {
       }
       if (
         node.childCount ||
-        !operators.has(node.type) ||
+        !(
+          operators.has(node.type) ||
+          (node.type.endsWith("_operator") && operators.has(node.text))
+        ) ||
         ![...expressions, "binary_operator", "binary", "assignment"].includes(
           node.parent?.type,
         )
