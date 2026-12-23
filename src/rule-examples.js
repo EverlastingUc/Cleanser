@@ -1,5 +1,6 @@
 // Illustrative examples. Some rules require project context or threshold-sized code.
 export const RULE_EXAMPLES = Object.freeze({
+  "incompatible-literal": ["let ready: bool = 1;", "let ready: bool = true;"],
   "toml-duplicate-key": ['name = "a"\nname = "b"', 'name = "b"'],
   "near-duplicate-code": [
     "function a(x) { const y = x + 1; return y * 2; }\nfunction b(x) { const y = x + 1; return y * 2; }",

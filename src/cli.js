@@ -2040,6 +2040,13 @@ async function run() {
       console.log(JSON.stringify(result, null, 2));
     } else {
       for (const item of result.files) {
+        const diagnostic = item.compilerDiagnostic;
+        if (diagnostic) {
+          console.log(
+            `ERROR  ${item.filePath}:${diagnostic.line}:${diagnostic.column} (${item.compilerPhase}) ${diagnostic.message.replace(/[\x00-\x1f\x7f]/g, " ")}`,
+          );
+          continue;
+        }
         const difference = item.error ?? item.compilerOutputDifference;
         const detail = difference ? `: ${difference}` : "";
         const label =

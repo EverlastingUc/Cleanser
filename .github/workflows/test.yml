@@ -55,8 +55,8 @@ jobs:
       - run: npm ci
       - name: Verify requested compiler adapters without skips
         env:
-          CLEANSER_REQUIRED_COMPILERS: Rust,C#,Go,PHP,Ruby,Swift,Kotlin,Dart,PowerShell
-        run: node --test tests/polyglot-compiler.test.js tests/dotnet-compiler.test.js
+          CLEANSER_REQUIRED_COMPILERS: C,C++,Rust,C#,Go,PHP,Ruby,Swift,Kotlin,Dart,PowerShell
+        run: node --test tests/polyglot-compiler.test.js tests/dotnet-compiler.test.js tests/systems.test.js
 
   consumer-action:
     name: consumer GitHub Action

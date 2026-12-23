@@ -3581,67 +3581,70 @@
       "id": 196,
       "name": "C",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "C has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded formatting and analysis",
+      "catalogueScopeNotes": "C supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
+        "src/systems.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/cleaner.js",
+        "src/analyzer.js",
+        "src/polyglot-compiler.js",
+        "src/verification.js"
       ],
       "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/systems.test.js",
+        "tests/polyglot.test.js",
+        "tests/polyglot-compiler.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Per-language fixtures for formatting, idempotence, changed tokens, syntax rejection, primitive initializer and return diagnostics. Native tests depend on installed tools.",
+      "runtimeVerification": "passed-local"
     },
     {
       "id": 197,
       "name": "C++",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "C++ has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded formatting and analysis",
+      "catalogueScopeNotes": "C++ supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
+        "src/systems.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/cleaner.js",
+        "src/analyzer.js",
+        "src/polyglot-compiler.js",
+        "src/verification.js"
       ],
       "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/systems.test.js",
+        "tests/polyglot.test.js",
+        "tests/polyglot-compiler.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Per-language fixtures for formatting, idempotence, changed tokens, syntax rejection, primitive initializer and return diagnostics. Native tests depend on installed tools.",
+      "runtimeVerification": "passed-local"
     },
     {
       "id": 198,
       "name": "Rust",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Rust has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded formatting and analysis",
+      "catalogueScopeNotes": "Rust supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
+        "src/systems.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/cleaner.js",
+        "src/analyzer.js",
+        "src/polyglot-compiler.js",
+        "src/verification.js"
       ],
       "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/systems.test.js",
+        "tests/polyglot.test.js",
+        "tests/polyglot-compiler.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Per-language fixtures for formatting, idempotence, changed tokens, syntax rejection, primitive initializer and return diagnostics. Native tests depend on installed tools.",
+      "runtimeVerification": "bundled checks passed locally; native compiler unavailable locally"
     },
     {
       "id": 199,
@@ -3691,23 +3694,24 @@
       "id": 201,
       "name": "Go",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Go has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested; bounded formatting and analysis",
+      "catalogueScopeNotes": "Go supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
+        "src/systems.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/cleaner.js",
+        "src/analyzer.js",
+        "src/polyglot-compiler.js",
+        "src/verification.js"
       ],
       "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/systems.test.js",
+        "tests/polyglot.test.js",
+        "tests/polyglot-compiler.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
-      "runtimeVerification": "focused_tests"
+      "evidenceGranularity": "Per-language fixtures for formatting, idempotence, changed tokens, syntax rejection, primitive initializer and return diagnostics. Native tests depend on installed tools.",
+      "runtimeVerification": "bundled checks passed locally; native compiler unavailable locally"
     },
     {
       "id": 202,

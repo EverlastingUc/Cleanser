@@ -498,6 +498,7 @@ async function compareExternal(
   const directory = await fs.mkdtemp(
     path.join(os.tmpdir(), "cleanser-compiler-"),
   );
+  let phase = "original";
   try {
     const sourceDir = path.join(directory, "source");
     const output = path.join(directory, "output");
@@ -606,6 +607,7 @@ async function compareExternal(
       return createHash("sha256").update(stdout).digest("hex");
     }
     const before = await compile(original);
+    phase = "formatted";
     const after = await compile(formatted);
     return result(
       spec,
@@ -622,12 +624,44 @@ async function compareExternal(
             error.message ||
             String(error)
           ).slice(0, 2000);
-    return result(
+    const failed = result(
       spec,
       "error",
       "Compiler comparison failed: " +
         message.split(directory).join("<temporary directory>"),
     );
+    if (
+      ["c-assembly", "cpp-assembly", "rust-llvm-ir", "go-object"].includes(
+        spec.method,
+      )
+    ) {
+      failed.phase = phase;
+      const input = path.join(directory, "source", path.basename(fileName));
+      const rows = message
+        .replaceAll(input, "<input>")
+        .replaceAll(input.split(path.sep).join("/"), "<input>")
+        .split(/\r?\n/);
+      for (const row of rows) {
+        const location =
+          /^(?:\s*-->\s*)?<input>:(\d+):(\d+)(?::\s*(.*))?$/.exec(row);
+        if (
+          !location ||
+          (location[3] && /^(?:note|warning):/.test(location[3]))
+        )
+          continue;
+        const detail =
+          location[3] ||
+          rows.find((line) => line.startsWith("error")) ||
+          "Compiler rejected the input.";
+        failed.diagnostic = {
+          line: Number(location[1]),
+          column: Number(location[2]),
+          message: detail.slice(0, 500),
+        };
+        break;
+      }
+    }
+    return failed;
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }

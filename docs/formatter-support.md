@@ -49,7 +49,15 @@ The accepted-extension registry is maintained in `src/cleaner.js`. Plugin-backed
 | Dart     | `.dart`                       |
 | Lua 5.3  | `.lua`                        |
 
-These languages use conservative whole-file trailing-space cleanup. Parsed tokens and positions are checked again after cleanup, or the parsed tree is compared for Lua. Invalid inputs are refused. There is no reindentation, range editing, compiler invocation, or general type checking for these languages. They are included in new configurations. Existing explicit include lists must add the desired globs.
+All languages in this table support conservative whole-file trailing-space cleanup. Invalid inputs are refused. Range editing is unavailable. Existing explicit include lists must add the desired globs.
+
+### C, C++, Rust and Go
+
+Cleanser uses bundled grammars for offline block indentation and spacing around supported assignment and binary operators. It keeps line boundaries, honors the configured indentation width and checks the parsed structure, token text and token rows again before accepting edits. Lines containing strings, comments, macros and selected C-family call arguments are protected. Conditional preprocessing, definitions, continuations and location-sensitive constructs can disable layout changes. This formatter does not reflow long lines, reorder declarations or reproduce a native style guide.
+
+The analyzer checks direct primitive initializers and explicit returns with the `incompatible-literal` rule. For example, a Rust boolean initialized with an integer receives a warning. C and C++ checks focus on string literals assigned or returned as numeric primitives. Pointer declarations, inferred types, aliases, conversions, shadowed built-in names and custom types require compiler review. Warnings are advisory and never change source.
+
+Run `cleanser verify --compiler --format=json` in a trusted project for standalone compiler checks of the original and formatted inputs. Install GCC or Clang for C and C++, rustc for Rust 2021 libraries, or Go with its local compiler. No compiler runs during ordinary formatting or analysis. Compiler failures identify the failing phase and include a file, line and column when recognized. A missing compiler is reported separately. Checks use temporary standalone files with no project build, dependency fetching or execution of emitted code. Local headers, external crates, imported Go packages and project build flags can make standalone verification unavailable or produce compiler errors. Compiler output comparison can also detect differences in emitted source locations.
 
 The local parser also supplies syntax diagnostics, named declarations and literal-condition findings for the table above plus Java and PHP. It has a 2 MiB input limit per source file. Grammar versions may reject newer syntax. Java and PHP retain their original Prettier formatting paths. The JavaScript and TypeScript engine has broader analysis coverage.
 

@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 308 are labelled Implemented and 29 Partial. These labels do not establish independent runtime verification. All 29 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 312 are labelled Implemented and 25 Partial. These labels do not establish independent runtime verification. All 25 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -49,13 +49,11 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 
 **Completion gate.** For each language, specify formatting, syntax, semantic and dialect coverage. Add valid, invalid, idempotence and semantic-preservation fixtures. Integrate a maintained local formatter or parser for missing formatting and analysis capabilities. Reject unsupported syntax safely and document any external tooling requirements.
 
+C, C++, Rust and Go have [bounded formatting and type diagnostics](docs/formatter-support.md#grammar-based-whitespace-cleanup). Standalone compiler checks require installed toolchains.
+
 - #195 **Python**. Python has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #196 **C**. C has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #197 **C++**. C++ has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #198 **Rust**. Rust has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #199 **Java**. Java has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open.
 - #200 **C#**. C# has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #201 **Go**. Go has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #202 **PHP**. PHP has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open.
 - #203 **Ruby**. Ruby has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #204 **Swift**. Swift has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.

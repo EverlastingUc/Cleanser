@@ -1238,8 +1238,12 @@ export async function formatSource(source, filePath, config, range) {
   if (cleanupExtensions.includes(extension)) {
     if (range !== undefined)
       throw new Error("Range formatting is unavailable for " + extension);
-    return (await inspectLanguage(source, filePath, { cleanup: true }))
-      .formatted;
+    return (
+      await inspectLanguage(source, filePath, {
+        cleanup: true,
+        indentation: config.formatting.indentation,
+      })
+    ).formatted;
   }
   if ([".toml", ".xml", ".svg"].includes(extension)) {
     const issues = await inspectData(source, filePath);
@@ -1291,12 +1295,15 @@ export async function compareAstEquivalence(
   if (cleanupExtensions.includes(path.extname(filePath).toLowerCase())) {
     const verified = await inspectLanguage(original, filePath, {
       cleanup: true,
+      indentation: config.formatting.indentation,
     });
     const equivalent =
       formatted === original || verified.formatted === formatted;
     return {
       equivalent,
-      method: "tree-sitter-token-positions",
+      method: ["c", "cpp", "rust", "go"].includes(verified.language)
+        ? "tree-sitter-tokens-and-rows"
+        : "tree-sitter-token-positions",
       difference: equivalent
         ? undefined
         : "Output differs from verified whitespace cleanup.",

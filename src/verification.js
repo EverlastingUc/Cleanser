@@ -76,10 +76,19 @@ export async function verifyDeterministicFormatting({
           result.compilerOutputMethod = comparison.method;
           if (comparison.status)
             result.compilerOutputStatus = comparison.status;
+          if (comparison.phase) {
+            result.compilerPhase = comparison.phase;
+            if (comparison.diagnostic)
+              result.compilerDiagnostic = {
+                filePath,
+                ...comparison.diagnostic,
+              };
+          }
           if (!comparison.equivalent) {
             result.compilerOutputDifference = comparison.difference;
-            result.status =
-              comparison.status === "unavailable"
+            result.status = comparison.phase
+              ? "error"
+              : comparison.status === "unavailable"
                 ? "compiler-unavailable"
                 : "compiler-output-mismatch";
           }

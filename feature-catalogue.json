@@ -1373,22 +1373,22 @@
       "id": 196,
       "name": "C",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "C has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "C supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope."
     },
     {
       "id": 197,
       "name": "C++",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "C++ has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "C++ supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope."
     },
     {
       "id": 198,
       "name": "Rust",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Rust has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Rust supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope."
     },
     {
       "id": 199,
@@ -1408,8 +1408,8 @@
       "id": 201,
       "name": "Go",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Go has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Go supports offline syntax and declaration inspection, constant conditions, primitive literal checks, verified block indentation, parameter and operator spacing, and opt-in standalone compiler diagnostics via verify --compiler. Protected lines remain unchanged. Full project builds, type inference across dependencies and native style parity are outside scope."
     },
     {
       "id": 202,

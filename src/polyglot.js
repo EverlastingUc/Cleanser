@@ -1,3 +1,4 @@
+import { systemsInspection } from "./systems.js";
 import { inspectLanguageDocumentation } from "./language-documentation.js";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -115,7 +116,8 @@ function position(node) {
   };
 }
 // Use a cursor to avoid recursion on deeply nested user input.
-function inspect(tree, cleanup, filePath, language) {
+function inspect(tree, cleanup, filePath, language, layout) {
+  const systems = systemsInspection(language, filePath, layout);
   const root = tree.rootNode;
   const findings = [],
     symbols = [],
@@ -136,6 +138,7 @@ function inspect(tree, cleanup, filePath, language) {
         break;
       }
       if (!root.hasError) {
+        systems?.inspect(node, findings, protectedLines);
         const documentation = inspectLanguageDocumentation(
           node,
           language,
@@ -171,11 +174,14 @@ function inspect(tree, cleanup, filePath, language) {
               ...position(condition),
             });
         }
+        if (cleanup && layout && systems && node.childCount > 0) {
+          tokens.push([node.type, node.childCount]);
+        }
         if (cleanup && node.childCount === 0) {
           tokens.push([
             node.type,
             node.startPosition.row,
-            node.startPosition.column,
+            layout && systems ? null : node.startPosition.column,
             node.text,
           ]);
         }
@@ -196,7 +202,7 @@ function inspect(tree, cleanup, filePath, language) {
       if (cursor.gotoFirstChild()) continue;
       while (!cursor.gotoNextSibling()) {
         if (!cursor.gotoParent())
-          return { findings, symbols, tokens, protectedLines };
+          return { findings, symbols, tokens, protectedLines, systems };
       }
     } while (true);
   } finally {
@@ -235,7 +241,13 @@ export async function inspectLanguage(source, filePath, options = {}) {
     const tree = parser.parse(text);
     if (!tree) throw new Error("Language parsing failed.");
     try {
-      return inspect(tree, options.cleanup, filePath, language);
+      return inspect(
+        tree,
+        options.cleanup,
+        filePath,
+        language,
+        options.indentation,
+      );
     } finally {
       tree.delete();
     }
@@ -256,9 +268,9 @@ export async function inspectLanguage(source, filePath, options = {}) {
       (language === "ruby" && /^__END__\r?$/m.test(source))
     )
       return { ...result, formatted: source };
-    // Never join lines, change indentation, or touch literal/comment contents.
+    // Preserve line boundaries and protected literal/comment contents.
     let line = 0;
-    const formatted = source.replace(/[^\r\n]*(?:\r\n|\n|\r|$)/g, (part) => {
+    let formatted = source.replace(/[^\r\n]*(?:\r\n|\n|\r|$)/g, (part) => {
       if (
         before.protectedLines.has(line++) ||
         /(?:\\|\?\?\/)[ \t]+(?:\r?\n|\r)?$/.test(part)
@@ -270,6 +282,12 @@ export async function inspectLanguage(source, filePath, options = {}) {
       while (n && [" ", "\t"].includes(lineText[n - 1])) n--;
       return lineText.slice(0, n) + end;
     });
+    if (before.systems && options.indentation)
+      formatted = before.systems.format(
+        formatted,
+        before.protectedLines,
+        options.indentation,
+      );
     if (source !== formatted) {
       const after = read(formatted);
       if (

@@ -32,6 +32,12 @@ const BUILTIN_MODULES = new Set(
 
 const RULES = Object.freeze([
   {
+    id: "incompatible-literal",
+    severity: "warning",
+    description:
+      "A literal appears incompatible with its declared primitive type.",
+  },
+  {
     id: "toml-duplicate-key",
     severity: "error",
     description: "A TOML key is defined more than once.",
