@@ -60,6 +60,24 @@ editor behavior and safety details.
 
 ## Documentation and development
 
+### Getting started
+
+- [Installation](docs/installation.md)
+- [Usage](docs/usage.md)
+- [Configuration](docs/configuration.md)
+- [VS Code extension](docs/vscode-extension.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+### Project maintenance
+
+- [Architecture](ARCHITECTURE.md) and [architecture guide](docs/architecture.md)
+- [Contributing](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md)
+- [Security](SECURITY.md) and [support](SUPPORT.md)
+- [Governance](GOVERNANCE.md), [versioning](VERSIONING.md) and [releasing](RELEASING.md)
+- [Changelog](CHANGELOG.md)
+
+### Reference
+
 - [CLI reference](docs/cli-reference.md)
 - [Analysis and recovery](docs/analysis-and-recovery.md)
 - [Safe fixes and refactoring](docs/safe-fixes-and-refactoring.md)

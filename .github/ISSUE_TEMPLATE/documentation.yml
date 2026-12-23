@@ -1,0 +1,25 @@
+name: Documentation improvement
+description: Report missing, inaccurate, or unclear documentation.
+body:
+  - type: markdown
+    attributes:
+      value: Please remove credentials and private project details from examples.
+  - type: input
+    id: page
+    attributes:
+      label: Affected page
+      description: Provide a repository path or link.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What needs improvement?
+      description: Describe the gap or inaccurate instructions.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested change
+      description: Include an example or expected result if available.
