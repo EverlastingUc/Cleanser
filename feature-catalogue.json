@@ -358,8 +358,8 @@
       "id": 51,
       "name": "Unnecessary type assertion detection",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer reports TypeScript as/type assertions and non-null assertions when the compiler reports the same display type before and after. Broader type-flow analysis and automatic removal are not implemented."
+      "status": "Implemented",
+      "notes": "Reports assertions with identical compiler type identities, excluding const assertions, uncertain nullable annotations and unproven non-null assertions. Findings remain review-only."
     },
     {
       "id": 52,
@@ -372,15 +372,15 @@
       "id": 53,
       "name": "Simplification of mathematical expressions",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer identifies constant literal expressions but does not rewrite algebraic identities or perform numeric simplification."
+      "status": "Implemented",
+      "notes": "Evaluates finite literal-only numeric arithmetic with guarded TypeScript fixes that preserve number inference and negative zero. Dynamic operands, comments and non-finite results remain unchanged."
     },
     {
       "id": 54,
       "name": "Constant expression evaluation",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer reports literal-only arithmetic, comparisons, short-circuit logical and conditional expressions with their compile-time result without rewriting code. It does not fold variables, enums, macros, or project-specific constants."
+      "status": "Implemented",
+      "notes": "Reports deterministic literal arithmetic, comparisons and short-circuit expressions, including bounded BigInt operations. Throwing or excessively large operations are not evaluated. Variables and project constants remain outside scope."
     },
     {
       "id": 55,
@@ -393,8 +393,8 @@
       "id": 56,
       "name": "Redundant array operation detection",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "Reports an identity-map candidate when its callback returns the same parameter; keeps findings informational because map still creates a new array."
+      "status": "Implemented",
+      "notes": "Reports identity maps and constant-predicate filters on recognized array receivers for review. Allocation, sparse arrays and getter behavior prevent automatic replacement."
     },
     {
       "id": 57,

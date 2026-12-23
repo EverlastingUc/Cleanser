@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 316 are labelled Implemented and 21 Partial. These labels do not establish independent runtime verification. All 21 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 320 are labelled Implemented and 17 Partial. These labels do not establish independent runtime verification. All 17 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -20,14 +20,11 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 ### A. Analysis and optimization
 
+Bounded assertion detection, numeric simplification, constant evaluation and array reviews are documented in the catalogue and [optimization tests](tests/optimization.test.js).
+
 Conditions work completed with conservative local-binding checks. See [focused tests](tests/conditions.test.js) and the catalogue for supported syntax.
 
 **Completion gate.** Document rule semantics and supported syntax; add positive, negative and edge fixtures for each rule. Resolve symbol identity, side effects, evaluation order and type narrowing before offering fixes. Add bounded reachability and duplicate analysis with explicit limits. Verify idempotence and comment preservation for every edit.
-
-- #51 **Unnecessary type assertion detection**. The analyzer reports TypeScript as/type assertions and non-null assertions when the compiler reports the same display type before and after. Broader type-flow analysis and automatic removal are not implemented.
-- #53 **Simplification of mathematical expressions**. The analyzer identifies constant literal expressions but does not rewrite algebraic identities or perform numeric simplification.
-- #54 **Constant expression evaluation**. The analyzer reports literal-only arithmetic, comparisons, short-circuit logical and conditional expressions with their compile-time result without rewriting code. It does not fold variables, enums, macros, or project-specific constants.
-- #56 **Redundant array operation detection**. Reports an identity-map candidate when its callback returns the same parameter; keeps findings informational because map still creates a new array.
 
 ### B. Symbols and control flow
 

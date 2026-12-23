@@ -216,6 +216,11 @@ const RULES = Object.freeze([
       "Parentheses around a simple atomic expression do not change its precedence.",
   },
   {
+    id: "simplify-math-expression",
+    severity: "info",
+    description: "A literal-only numeric expression can be evaluated directly.",
+  },
+  {
     id: "constant-expression",
     severity: "info",
     description:
@@ -1289,6 +1294,29 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
         end: candidate.end,
         newText: value.getText(sourceFile),
         title: "Use object property shorthand",
+      };
+    }
+  }
+
+  if (
+    ruleId === "simplify-math-expression" &&
+    candidate.getStart(sourceFile) === start &&
+    candidate.end === end &&
+    !hasCommentTrivia(sourceFile, start, end)
+  ) {
+    // Enum initializers require TypeScript constant expressions.
+    for (let parent = candidate.parent; parent; parent = parent.parent) {
+      if (ts.isEnumMember(parent)) return undefined;
+      if (ts.isSourceFile(parent)) break;
+    }
+    const value = numericMathValue(candidate);
+    if (value !== undefined && /\.(?:[cm]?ts|tsx)$/iu.test(filePath)) {
+      const literal = Object.is(value, -0) ? "-0" : String(value);
+      return {
+        start,
+        end,
+        newText: `(${literal} as number)`,
+        title: "Evaluate numeric expression",
       };
     }
   }
@@ -2432,7 +2460,20 @@ function analyzeDocumentation(node, push, targets) {
   }
 }
 
+// Bound compile-time arithmetic and leave throwing expressions unevaluated.
 function evaluateConstant(node) {
+  try {
+    const value = evaluateConstantNode(node);
+    if (typeof value === "bigint" && value.toString(2).length > 4096)
+      return undefined;
+    if (typeof value === "string" && value.length > 1000000) return undefined;
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function evaluateConstantNode(node) {
   if (ts.isParenthesizedExpression(node))
     return evaluateConstant(node.expression);
   if (
@@ -2453,6 +2494,10 @@ function evaluateConstant(node) {
   if (node.kind === ts.SyntaxKind.NullKeyword) return null;
   if (ts.isStringLiteralLike(node)) return node.text;
   if (ts.isNumericLiteral(node)) return Number(node.text.replaceAll("_", ""));
+  if (ts.isBigIntLiteral(node)) {
+    const text = node.text.replaceAll("_", "").replace(/n$/u, "");
+    return text.length <= 256 ? BigInt(text) : undefined;
+  }
 
   if (ts.isPrefixUnaryExpression(node)) {
     const value = evaluateConstant(node.operand);
@@ -2492,6 +2537,15 @@ function evaluateConstant(node) {
   const right = evaluateConstant(node.right);
   if (right === undefined) return undefined;
 
+  if (typeof left === "bigint" && typeof right === "bigint") {
+    if (
+      node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken &&
+      (right < 0n ||
+        right > 1024n ||
+        BigInt(left.toString(2).length) * right > 4096n)
+    )
+      return undefined;
+  }
   switch (node.operatorToken.kind) {
     case ts.SyntaxKind.PlusToken:
       return left + right;
@@ -2526,6 +2580,120 @@ function evaluateConstant(node) {
     default:
       return undefined;
   }
+}
+
+function isNumericMathExpression(node) {
+  if (ts.isNumericLiteral(node)) return true;
+  if (ts.isParenthesizedExpression(node))
+    return isNumericMathExpression(node.expression);
+  if (ts.isPrefixUnaryExpression(node)) {
+    return (
+      [
+        ts.SyntaxKind.PlusToken,
+        ts.SyntaxKind.MinusToken,
+        ts.SyntaxKind.TildeToken,
+      ].includes(node.operator) && isNumericMathExpression(node.operand)
+    );
+  }
+  return (
+    ts.isBinaryExpression(node) &&
+    [
+      ts.SyntaxKind.PlusToken,
+      ts.SyntaxKind.MinusToken,
+      ts.SyntaxKind.AsteriskToken,
+      ts.SyntaxKind.SlashToken,
+      ts.SyntaxKind.PercentToken,
+      ts.SyntaxKind.AsteriskAsteriskToken,
+    ].includes(node.operatorToken.kind) &&
+    isNumericMathExpression(node.left) &&
+    isNumericMathExpression(node.right)
+  );
+}
+
+function isDeclaredArray(node, checker) {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  if (ts.isArrayLiteralExpression(node)) return true;
+  if (!ts.isIdentifier(node)) return false;
+  return (checker.getSymbolAtLocation(node)?.declarations ?? []).some(
+    (declaration) => {
+      if (
+        !ts.isVariableDeclaration(declaration) &&
+        !ts.isParameter(declaration)
+      )
+        return false;
+      const type = declaration.type;
+      if (
+        type &&
+        (ts.isArrayTypeNode(type) ||
+          ts.isTupleTypeNode(type) ||
+          (ts.isTypeOperatorNode(type) &&
+            type.operator === ts.SyntaxKind.ReadonlyKeyword &&
+            (ts.isArrayTypeNode(type.type) || ts.isTupleTypeNode(type.type))))
+      )
+        return true;
+      return (
+        ts.isVariableDeclaration(declaration) &&
+        declaration.initializer &&
+        ts.isArrayLiteralExpression(declaration.initializer)
+      );
+    },
+  );
+}
+
+function hasUncertainNullableAnnotation(node, checker) {
+  if (!ts.isIdentifier(node)) return false;
+  const declarations = checker.getSymbolAtLocation(node)?.declarations ?? [];
+  const uncertain = (type) => {
+    if (ts.isUnionTypeNode(type)) return type.types.some(uncertain);
+    if (ts.isParenthesizedTypeNode(type)) return uncertain(type.type);
+    return (
+      [
+        ts.SyntaxKind.UndefinedKeyword,
+        ts.SyntaxKind.AnyKeyword,
+        ts.SyntaxKind.UnknownKeyword,
+        ts.SyntaxKind.VoidKeyword,
+      ].includes(type.kind) ||
+      (ts.isLiteralTypeNode(type) &&
+        type.literal.kind === ts.SyntaxKind.NullKeyword) ||
+      ts.isTypeReferenceNode(type)
+    );
+  };
+  return declarations.some(
+    (declaration) => declaration.type && uncertain(declaration.type),
+  );
+}
+
+function provenNonNullAssertion(node, checker) {
+  const value = node.expression;
+  if (
+    ts.isStringLiteralLike(value) ||
+    ts.isNumericLiteral(value) ||
+    ts.isBigIntLiteral(value) ||
+    [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(value.kind)
+  )
+    return true;
+  if (!ts.isIdentifier(value)) return false;
+  const declarations = checker.getSymbolAtLocation(value)?.declarations ?? [];
+  return declarations.some(
+    (declaration) =>
+      declaration.type &&
+      [
+        ts.SyntaxKind.StringKeyword,
+        ts.SyntaxKind.NumberKeyword,
+        ts.SyntaxKind.BooleanKeyword,
+        ts.SyntaxKind.BigIntKeyword,
+        ts.SyntaxKind.SymbolKeyword,
+      ].includes(declaration.type.kind),
+  );
+}
+
+function numericMathValue(node) {
+  if (!ts.isBinaryExpression(node) || !isNumericMathExpression(node))
+    return undefined;
+  const value = evaluateConstant(node);
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
 function isConstantExpressionNode(node) {
@@ -4489,6 +4657,7 @@ function analyzeTree(
         isArray &&
         parameters.length === 1 &&
         ts.isIdentifier(parameters[0].name) &&
+        returnExpression &&
         ts.isIdentifier(returnExpression) &&
         checker.getSymbolAtLocation(parameters[0].name) ===
           checker.getSymbolAtLocation(returnExpression)
@@ -4497,6 +4666,32 @@ function analyzeTree(
           "redundant-array-operation",
           node,
           "This map callback returns each array value unchanged; map still creates a shallow copy, so review whether that allocation is intentional.",
+        );
+      }
+    }
+
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "filter" &&
+      node.arguments.length === 1
+    ) {
+      const callback = node.arguments[0];
+      const receiver = node.expression.expression;
+      const arrayType = isDeclaredArray(receiver, checker);
+      if (
+        arrayType &&
+        ts.isArrowFunction(callback) &&
+        callback.parameters.length === 0 &&
+        !ts.isBlock(callback.body) &&
+        [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(
+          callback.body.kind,
+        )
+      ) {
+        push(
+          "redundant-array-operation",
+          node,
+          "This filter uses a constant predicate; review array allocation, sparse elements and getter behavior before changing it.",
         );
       }
     }
@@ -4538,13 +4733,16 @@ function analyzeTree(
         node,
         ts.TypeFormatFlags.NoTruncation,
       );
-      const assertedTypeName = checker.typeToString(
-        assertedType,
-        node,
-        ts.TypeFormatFlags.NoTruncation,
-      );
       if (
-        sourceTypeName === assertedTypeName &&
+        sourceType === assertedType &&
+        !hasUncertainNullableAnnotation(node.expression, checker) &&
+        (!ts.isNonNullExpression(node) ||
+          provenNonNullAssertion(node, checker)) &&
+        !(
+          ts.isAsExpression(node) &&
+          node.type.kind === ts.SyntaxKind.TypeReference &&
+          node.type.getText(sourceFile) === "const"
+        ) &&
         !(sourceType.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown))
       ) {
         push(
@@ -4553,6 +4751,17 @@ function analyzeTree(
           `The assertion leaves the expression type as ${sourceTypeName}.`,
         );
       }
+    }
+
+    if (
+      numericMathValue(node) !== undefined &&
+      numericMathValue(node.parent) === undefined
+    ) {
+      push(
+        "simplify-math-expression",
+        node,
+        "This numeric expression can be evaluated without changing its value.",
+      );
     }
 
     if (isConstantExpressionNode(node)) {
