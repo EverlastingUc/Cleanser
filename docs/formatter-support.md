@@ -136,3 +136,32 @@ rewrite component source. Analysis is limited to 2 MiB per component and 100
 findings per file. Cleanser does not resolve framework types, execute project
 code or guarantee that raw HTML is unsafe. Astro template expressions and
 project-specific integrations may require the framework's own checker.
+
+## Language group analysis and formatting
+
+Java, C#, Kotlin, Python, PHP, Ruby and Lua use bundled offline parsers for
+syntax, declarations and literal-condition review. Java and PHP retain their
+Prettier formatters. C# and Kotlin have guarded block indentation and operator
+spacing. Python and Ruby have guarded operator spacing and trailing whitespace
+cleanup, with existing indentation preserved. Lua 5.3 supports binary spacing
+and trailing whitespace cleanup. Cleanser compares parsed tokens or trees
+before accepting these edits. Explicit primitive annotations and returns are
+reviewed for incompatible literals in Java, C#, Kotlin, Python and PHP.
+Python, Ruby and PHP direct dynamic execution calls and Lua code loading are
+review candidates. These checks do not resolve project types or prove a call
+refers to a built-in function.
+
+SQL analysis uses the bundled MySQL grammar and reviews wildcard projections
+and updates or deletes without a WHERE clause. Other SQL dialects and schema
+resolution require separate tools. Shell analysis uses the bundled dialect
+parser and reviews eval when the shared Bash grammar can also parse the file.
+PowerShell reviews Invoke-Expression and literal conditions using the bundled
+formatter parser. This parser is permissive and cannot replace native
+PowerShell syntax validation. Shell formatting verification compares canonical
+formatter output because command nodes are opaque to ordinary AST comparison.
+It does not prove runtime equivalence. No scripts are executed by analysis.
+
+These diagnostics are available in CLI and editor analysis and respect rule
+settings. Parsing is limited to 2 MiB per file. Dynamic calls, custom types,
+macros, dialect extensions and project-wide type checking may require native
+toolchains. Review findings never rewrite source automatically.

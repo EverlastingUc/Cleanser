@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 325 are labelled Implemented and 12 Partial. These labels do not establish independent runtime verification. All 12 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 335 are labelled Implemented and 2 Partial. These labels do not establish independent runtime verification. All 2 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -48,18 +48,8 @@ The bounded metrics and Mermaid control-flow scope is implemented. See [Function
 
 C, C++, Rust and Go have [bounded formatting and type diagnostics](docs/formatter-support.md#grammar-based-whitespace-cleanup). Standalone compiler checks require installed toolchains.
 
-- #195 **Python**. Python has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #199 **Java**. Java has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open.
-- #200 **C#**. C# has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #202 **PHP**. PHP has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open.
-- #203 **Ruby**. Ruby has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #204 **Swift**. Swift has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #205 **Kotlin**. Kotlin has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
 - #206 **Dart**. Dart has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #207 **Lua**. Lua has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.
-- #217 **SQL**. Offline SQL formatting is bundled and write safety uses a default MySQL AST plus exact token preservation; unsupported dialects are safely refused. Database-schema analysis is not provided.
-- #218 **Shell scripts**. Offline Bash, Zsh, KornShell, and Bats formatting is bundled; shell execution and semantic analysis are not performed.
-- #219 **PowerShell**. Offline PowerShell formatting is bundled with alias rewriting and key sorting disabled; semantic analysis is not provided.
 
 ### F. Framework and build intelligence
 

@@ -1,4 +1,5 @@
 import { componentExtensions, inspectComponent } from "./component-analysis.js";
+import { scriptExtensions, inspectScript } from "./script-analysis.js";
 import { validateJSDoc } from "./jsdoc-validation.js";
 import { publicDocumentationTargets } from "./public-documentation.js";
 import {
@@ -32,6 +33,22 @@ const BUILTIN_MODULES = new Set(
 );
 
 const RULES = Object.freeze([
+  {
+    id: "sql-unbounded-write",
+    severity: "warning",
+    description: "Review SQL updates or deletes without a WHERE clause.",
+  },
+  {
+    id: "sql-wildcard",
+    severity: "info",
+    description:
+      "Review SQL wildcard projections when a stable column contract is required.",
+  },
+  {
+    id: "dynamic-code-review",
+    severity: "warning",
+    description: "Review dynamic shell or PowerShell code execution.",
+  },
   {
     id: "incompatible-literal",
     severity: "warning",
@@ -6072,7 +6089,8 @@ export async function analyzeProject({
     else if (
       ![".toml", ".xml", ".svg"].includes(ext) &&
       !grammars[ext] &&
-      !componentExtensions.has(ext)
+      !componentExtensions.has(ext) &&
+      !scriptExtensions.has(ext)
     )
       continue;
     await budget.beforeRead(filePath, sourceOverrides?.get(filePath));
@@ -6219,13 +6237,15 @@ export async function analyzeProject({
       await budget.beforeRead(filePath, override);
       const source = override ?? (await readCachedText(filePath));
       budget.afterRead(filePath, source);
-      if (componentExtensions.has(ext))
+      if (componentExtensions.has(ext) || scriptExtensions.has(ext))
         sourceByPath.set(path.normalize(path.resolve(filePath)), source);
       const issues = componentExtensions.has(ext)
         ? await inspectComponent(source, relative)
-        : grammars[ext]
-          ? (await inspectLanguage(source, relative)).findings
-          : await inspectData(source, relative);
+        : scriptExtensions.has(ext)
+          ? await inspectScript(source, relative)
+          : grammars[ext]
+            ? (await inspectLanguage(source, relative)).findings
+            : await inspectData(source, relative);
       for (const issue of issues) findings.push(issue);
     } else {
       analyzeComments(sourceFile, absoluteRoot, findings);
@@ -6341,7 +6361,8 @@ export async function analyzeProject({
         ANALYZABLE_EXTENSIONS.has(ext) ||
         [".toml", ".xml", ".svg"].includes(ext) ||
         Boolean(grammars[ext]) ||
-        componentExtensions.has(ext)
+        componentExtensions.has(ext) ||
+        scriptExtensions.has(ext)
       );
     });
     const currentKey = await analysisCacheKey(

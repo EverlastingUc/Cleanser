@@ -1,6 +1,16 @@
 // Work only with parsed nodes. Never load project configuration or run a
 // compiler in the editor, analyzer or on-save formatting path.
-const languages = new Set(["c", "cpp", "rust", "go"]);
+const languages = new Set([
+  "c",
+  "cpp",
+  "rust",
+  "go",
+  "c_sharp",
+  "kotlin",
+  "python",
+  "ruby",
+]);
+const braceLayout = new Set(["c", "cpp", "rust", "go", "c_sharp", "kotlin"]);
 const blocks = new Set([
   "compound_statement",
   "block",
@@ -8,6 +18,8 @@ const blocks = new Set([
   "declaration_list",
   "enum_variant_list",
   "match_block",
+  "function_body",
+  "class_body",
 ]);
 const operators = new Set([
   "=",
@@ -46,6 +58,12 @@ const expressions = new Set([
   "const_spec",
   "short_var_declaration",
   "assignment_statement",
+  "variable_declarator",
+  "property_declaration",
+  "additive_expression",
+  "multiplicative_expression",
+  "comparison_expression",
+  "equality_expression",
 ]);
 const primitives = {
   c: /^(?:char|short|int|long|float|double|unsigned|signed)$/,
@@ -171,12 +189,13 @@ export function systemsInspection(language, filePath, layout) {
   }
   return {
     inspect(node, findings, protectedLines) {
-      const issue = check(node, language, filePath);
+      const issue = primitives[language] && check(node, language, filePath);
       if (issue) findings.push(issue);
       if (!layout) return;
       const first = node.startPosition.row,
         last = node.endPosition.row;
       if (
+        braceLayout.has(language) &&
         blocks.has(node.type) &&
         last > first &&
         node.firstChild?.text === "{" &&
@@ -225,7 +244,9 @@ export function systemsInspection(language, filePath, layout) {
       if (
         node.childCount ||
         !operators.has(node.type) ||
-        !expressions.has(node.parent?.type)
+        ![...expressions, "binary_operator", "binary", "assignment"].includes(
+          node.parent?.type,
+        )
       )
         return;
       const left = node.previousSibling,
@@ -282,7 +303,7 @@ export function systemsInspection(language, filePath, layout) {
             line = parts.join("") + line.slice(offset);
           }
           line =
-            depth || /^\s*\}/.test(line)
+            braceLayout.has(language) && (depth || /^\s*\}/.test(line))
               ? line.replace(/^[ \t]*/, " ".repeat(depth * indent))
               : line;
           remaining -= line.length - initialLength;

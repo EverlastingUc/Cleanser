@@ -1,5 +1,11 @@
 // Illustrative examples. Some rules require project context or threshold-sized code.
 export const RULE_EXAMPLES = Object.freeze({
+  "sql-unbounded-write": [
+    "DELETE FROM users;",
+    "DELETE FROM users WHERE id = 1;",
+  ],
+  "sql-wildcard": ["SELECT * FROM users;", "SELECT id FROM users;"],
+  "dynamic-code-review": ["Invoke-Expression $input", "Write-Output $input"],
   "incompatible-literal": ["let ready: bool = 1;", "let ready: bool = true;"],
   "toml-duplicate-key": ['name = "a"\nname = "b"', 'name = "b"'],
   "near-duplicate-code": [

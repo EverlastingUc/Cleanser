@@ -3555,22 +3555,23 @@
       "id": 195,
       "name": "Python",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Python has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Python supports offline syntax and declaration inspection, literal conditions, explicit primitive annotation review, dynamic eval/exec review, and verified spacing and trailing whitespace cleanup. Indentation semantics are preserved. Project type inference is not provided.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -3646,44 +3647,46 @@
       "id": 199,
       "name": "Java",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Java has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Java supports bundled formatting, offline syntax and declaration inspection, literal conditions and explicit primitive literal review. Project builds and type inference are outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
       "id": 200,
       "name": "C#",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "C# has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "C# supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review and verified block indentation and operator spacing. Project type inference is outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -3713,44 +3716,46 @@
       "id": 202,
       "name": "PHP",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "PHP has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "PHP supports bundled formatting, offline syntax and declaration inspection, literal conditions, explicit primitive return review and dynamic eval review. Runtime coercion and project type inference require separate review.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
       "id": 203,
       "name": "Ruby",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Ruby has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Ruby supports offline syntax and declaration inspection, literal conditions, dynamic eval review and verified operator spacing and trailing whitespace cleanup. Full Ruby type inference is not provided.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -3779,22 +3784,23 @@
       "id": 205,
       "name": "Kotlin",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Kotlin has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Kotlin supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review and verified block indentation and operator spacing. Project type inference is outside scope.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -3823,22 +3829,23 @@
       "id": 207,
       "name": "Lua",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Lua has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open.",
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Lua supports offline Lua 5.3 syntax, declarations, literal conditions, dynamic code loading review and verified binary spacing and trailing whitespace cleanup. Runtime type inference is not provided.",
       "sourceEvidence": [
-        "src/cleaner.js",
-        "src/language-adapters.js",
         "src/polyglot.js",
-        "src/symbols.js",
-        "src/analyzer.js"
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
       "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
         "tests/cleaner.test.js",
-        "tests/language-adapters.test.js",
-        "tests/polyglot.test.js"
+        "tests/lsp-diagnostics.test.js"
       ],
-      "evidenceGranularity": "Focused regression fixtures cover the described scope. External services and editor hosts require separate verification.",
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
       "runtimeVerification": "focused_tests"
     },
     {
@@ -3994,46 +4001,70 @@
       "id": 217,
       "name": "SQL",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline SQL formatting is bundled and write safety uses a default MySQL AST plus exact token preservation; unsupported dialects are safely refused. Database-schema analysis is not provided.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "SQL supports offline MySQL parsing, verified formatting, wildcard projection and unbounded update/delete reviews. Other dialects and database schemas are outside scope.",
+      "sourceEvidence": [
+        "src/polyglot.js",
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
+        "tests/cleaner.test.js",
+        "tests/lsp-diagnostics.test.js"
+      ],
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 218,
       "name": "Shell scripts",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline Bash, Zsh, KornShell, and Bats formatting is bundled; shell execution and semantic analysis are not performed.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Shell supports bundled formatting, dialect-aware offline syntax parsing and review of eval in shared Bash-compatible syntax. Shell execution and dynamic expansion analysis are outside scope.",
+      "sourceEvidence": [
+        "src/polyglot.js",
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
+        "tests/cleaner.test.js",
+        "tests/lsp-diagnostics.test.js"
+      ],
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 219,
       "name": "PowerShell",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline PowerShell formatting is bundled with alias rewriting and key sorting disabled; semantic analysis is not provided.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "PowerShell supports bundled formatting with aliases and key order preserved, structural review of Invoke-Expression and literal conditions. The formatter parser is permissive and full PowerShell validation requires the native parser.",
+      "sourceEvidence": [
+        "src/polyglot.js",
+        "src/systems.js",
+        "src/literal-review.js",
+        "src/script-analysis.js",
+        "src/cleaner.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/language-groups.test.js",
+        "tests/polyglot.test.js",
+        "tests/cleaner.test.js",
+        "tests/lsp-diagnostics.test.js"
+      ],
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 220,

@@ -9,17 +9,17 @@ import com.intellij.openapi.components.service
 @Service(Service.Level.APP)
 @State(name = "CleanserSettings", storages = [Storage("Cleanser.xml")])
 class CleanserSettings : PersistentStateComponent<CleanserSettings.Data> {
-    class Data {
-        var enabled: Boolean = false
+  class Data {
+    var enabled: Boolean = false
         var node: String = ""
         var cli: String = ""
-    }
+  }
 
-    private var data = Data()
-    override fun getState(): Data = data
-    override fun loadState(state: Data) { data = state }
+  private var data = Data()
+  override fun getState(): Data = data
+  override fun loadState(state: Data) { data = state }
 
-    companion object {
-        fun getInstance(): CleanserSettings = service()
-    }
+  companion object {
+    fun getInstance(): CleanserSettings = service()
+  }
 }

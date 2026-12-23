@@ -1366,8 +1366,8 @@
       "id": 195,
       "name": "Python",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Python has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Python supports offline syntax and declaration inspection, literal conditions, explicit primitive annotation review, dynamic eval/exec review, and verified spacing and trailing whitespace cleanup. Indentation semantics are preserved. Project type inference is not provided."
     },
     {
       "id": 196,
@@ -1394,15 +1394,15 @@
       "id": 199,
       "name": "Java",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Java has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open."
+      "status": "Implemented",
+      "notes": "Java supports bundled formatting, offline syntax and declaration inspection, literal conditions and explicit primitive literal review. Project builds and type inference are outside scope."
     },
     {
       "id": 200,
       "name": "C#",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "C# has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "C# supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review and verified block indentation and operator spacing. Project type inference is outside scope."
     },
     {
       "id": 201,
@@ -1415,15 +1415,15 @@
       "id": 202,
       "name": "PHP",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "PHP has bundled formatting plus offline syntax diagnostics, declarations and literal-condition checks. General type-aware analysis remains open."
+      "status": "Implemented",
+      "notes": "PHP supports bundled formatting, offline syntax and declaration inspection, literal conditions, explicit primitive return review and dynamic eval review. Runtime coercion and project type inference require separate review."
     },
     {
       "id": 203,
       "name": "Ruby",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Ruby has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Ruby supports offline syntax and declaration inspection, literal conditions, dynamic eval review and verified operator spacing and trailing whitespace cleanup. Full Ruby type inference is not provided."
     },
     {
       "id": 204,
@@ -1436,8 +1436,8 @@
       "id": 205,
       "name": "Kotlin",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Kotlin has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Kotlin supports offline syntax and declaration inspection, literal conditions, explicit primitive literal review and verified block indentation and operator spacing. Project type inference is outside scope."
     },
     {
       "id": 206,
@@ -1450,8 +1450,8 @@
       "id": 207,
       "name": "Lua",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Lua has offline syntax diagnostics, named declaration extraction, literal-condition checks and verified trailing whitespace cleanup. General formatting and type-aware semantic analysis remain open."
+      "status": "Implemented",
+      "notes": "Lua supports offline Lua 5.3 syntax, declarations, literal conditions, dynamic code loading review and verified binary spacing and trailing whitespace cleanup. Runtime type inference is not provided."
     },
     {
       "id": 208,
@@ -1520,22 +1520,22 @@
       "id": 217,
       "name": "SQL",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline SQL formatting is bundled and write safety uses a default MySQL AST plus exact token preservation; unsupported dialects are safely refused. Database-schema analysis is not provided."
+      "status": "Implemented",
+      "notes": "SQL supports offline MySQL parsing, verified formatting, wildcard projection and unbounded update/delete reviews. Other dialects and database schemas are outside scope."
     },
     {
       "id": 218,
       "name": "Shell scripts",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline Bash, Zsh, KornShell, and Bats formatting is bundled; shell execution and semantic analysis are not performed."
+      "status": "Implemented",
+      "notes": "Shell supports bundled formatting, dialect-aware offline syntax parsing and review of eval in shared Bash-compatible syntax. Shell execution and dynamic expansion analysis are outside scope."
     },
     {
       "id": 219,
       "name": "PowerShell",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline PowerShell formatting is bundled with alias rewriting and key sorting disabled; semantic analysis is not provided."
+      "status": "Implemented",
+      "notes": "PowerShell supports bundled formatting with aliases and key order preserved, structural review of Invoke-Expression and literal conditions. The formatter parser is permissive and full PowerShell validation requires the native parser."
     },
     {
       "id": 220,

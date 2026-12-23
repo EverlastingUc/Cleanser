@@ -178,3 +178,28 @@ test("publishes component diagnostics for unsaved Svelte and Astro", async (t) =
     assert.equal(await fs.readFile(file, "utf8"), "");
   }
 });
+
+test("publishes language group diagnostics for unsaved documents", async (t) => {
+  const { root, send, waitFor } = await startServer(t);
+  for (const [name, source, code] of [
+    ["a.cs", "class A { bool x = 1; }", "incompatible-literal"],
+    ["a.py", "eval(x)\n", "dynamic-code-review"],
+    ["a.sql", "DELETE FROM users;", "sql-unbounded-write"],
+    ["a.sh", 'eval "$x"\n', "dynamic-code-review"],
+    ["a.ps1", "Invoke-Expression $x", "dynamic-code-review"],
+  ]) {
+    const file = path.join(root, name);
+    await fs.writeFile(file, "");
+    const uri = pathToFileURL(file).href;
+    send({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, version: 1, text: source } },
+    });
+    const message = await waitFor((m) => published(m) && m.params.uri === uri);
+    assert.ok(
+      message.params.diagnostics.some((d) => d.code === code),
+      name,
+    );
+    assert.equal(await fs.readFile(file, "utf8"), "");
+  }
+});

@@ -1,4 +1,5 @@
 import { systemsInspection } from "./systems.js";
+import { reviewPrimitiveLiteral, reviewDynamicCall } from "./literal-review.js";
 import { inspectLanguageDocumentation } from "./language-documentation.js";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -38,7 +39,7 @@ async function parserFor(name) {
   });
   const { Parser, Language } = await runtime;
   if (!languages.has(name)) {
-    const pkg = ["kotlin", "toml"].includes(name)
+    const pkg = ["kotlin", "toml", "bash"].includes(name)
       ? "tree-sitter-wasms"
       : "@repomix/tree-sitter-wasms";
     const location = require.resolve(
@@ -139,6 +140,10 @@ function inspect(tree, cleanup, filePath, language, layout) {
       }
       if (!root.hasError) {
         systems?.inspect(node, findings, protectedLines);
+        const literalIssue = reviewPrimitiveLiteral(node, language, filePath);
+        if (literalIssue) findings.push(literalIssue);
+        const dynamicIssue = reviewDynamicCall(node, language, filePath);
+        if (dynamicIssue) findings.push(dynamicIssue);
         const documentation = inspectLanguageDocumentation(
           node,
           language,
@@ -306,6 +311,7 @@ function inspectLua(source, filePath, options) {
   const lua = require("luaparse");
   const result = { filePath, language: "lua", symbols: [], findings: [] };
   const ranges = [];
+  const spacing = [];
   function parse(text, collect) {
     return lua.parse(text, {
       luaVersion: "5.3",
@@ -328,6 +334,20 @@ function inspectLua(source, filePath, options) {
             ...pos(id),
           });
         }
+        if (
+          node.type === "CallExpression" &&
+          node.base?.type === "Identifier" &&
+          ["load", "loadstring"].includes(node.base.name)
+        ) {
+          result.findings.push({
+            filePath,
+            ruleId: "dynamic-code-review",
+            severity: "warning",
+            message:
+              "Review dynamic Lua code loading and the origin of its input.",
+            ...pos(node.base),
+          });
+        }
         if (node.condition?.type === "BooleanLiteral")
           result.findings.push({
             filePath,
@@ -338,6 +358,18 @@ function inspectLua(source, filePath, options) {
           });
         if (["StringLiteral", "Comment"].includes(node.type))
           ranges.push(node.range);
+        if (
+          options.cleanup &&
+          ["BinaryExpression", "LogicalExpression"].includes(node.type)
+        ) {
+          const left = node.left?.range,
+            right = node.right?.range;
+          if (left && right) {
+            const gap = text.slice(left[1], right[0]);
+            if (gap.trim() === node.operator && !/[\r\n]/.test(gap))
+              spacing.push([left[1], right[0], " " + node.operator + " "]);
+          }
+        }
       },
     });
   }
@@ -388,7 +420,7 @@ function inspectLua(source, filePath, options) {
   if (options.cleanup) {
     let i = 0;
     ranges.sort((a, b) => a[0] - b[0]);
-    const formatted = source.replace(/[^\r\n]+/g, (line, start) => {
+    let formatted = source.replace(/[^\r\n]+/g, (line, start) => {
       const trimmed = line.trimEnd();
       if (!/^[ \t]*$/.test(line.slice(trimmed.length))) return line;
       const offset = start + trimmed.length;
@@ -397,6 +429,21 @@ function inspectLua(source, filePath, options) {
         ? line
         : trimmed;
     });
+    // Apply offsets before trimming, since trimming can change later offsets.
+    let spaced = source;
+    for (const [start, end, replacement] of spacing.sort(
+      (a, b) => b[0] - a[0],
+    )) {
+      if (ranges.some(([a, b]) => a < end && b > start)) continue;
+      spaced = spaced.slice(0, start) + replacement + spaced.slice(end);
+    }
+    if (spaced !== source) {
+      const verified = inspectLua(spaced, filePath, {
+        cleanup: true,
+        spacingPass: true,
+      });
+      formatted = verified.formatted;
+    }
     if (
       formatted !== source &&
       JSON.stringify(parse(source, false)) !==
@@ -410,9 +457,15 @@ function inspectLua(source, filePath, options) {
 
 // Inspect a parsed source tree synchronously without retaining WASM nodes.
 // The callback is skipped for invalid syntax, unsupported grammars or oversized input.
-export async function withLanguageSyntaxTree(source, filePath, inspectTree) {
+export async function withLanguageSyntaxTree(
+  source,
+  filePath,
+  inspectTree,
+  languageOverride,
+) {
   const ext = path.extname(filePath).toLowerCase();
-  const language = ext === ".toml" ? "toml" : grammars[ext];
+  const language =
+    languageOverride ?? (ext === ".toml" ? "toml" : grammars[ext]);
   if (
     !language ||
     language === "lua" ||

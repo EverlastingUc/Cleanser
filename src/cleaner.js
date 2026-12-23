@@ -1344,6 +1344,35 @@ export async function compareAstEquivalence(
     }
   }
 
+  if (
+    [".sh", ".bash", ".zsh", ".ksh", ".bats"].includes(
+      path.extname(filePath).toLowerCase(),
+    )
+  ) {
+    // The shell plugin exposes command nodes as opaque WASM values. Comparing
+    // their enumerable properties loses command arguments. Compare the full
+    // canonical shell output instead.
+    try {
+      const options = await prettierOptions(config, filePath, original);
+      const [before, after] = await Promise.all([
+        prettier.format(original, options),
+        prettier.format(formatted, options),
+      ]);
+      return {
+        equivalent: before === after,
+        method: "shell-canonical-format",
+        difference:
+          before === after ? undefined : "Canonical shell output differs.",
+      };
+    } catch (error) {
+      return {
+        equivalent: false,
+        method: "shell-canonical-format",
+        difference: error.message,
+      };
+    }
+  }
+
   if (path.extname(filePath).toLowerCase() === ".svelte") {
     const { parse: parseSvelte } = await import("svelte/compiler");
     const beforeAst = parseSvelte(original, { modern: true });
