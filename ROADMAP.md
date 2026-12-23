@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 312 are labelled Implemented and 25 Partial. These labels do not establish independent runtime verification. All 25 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 316 are labelled Implemented and 21 Partial. These labels do not establish independent runtime verification. All 21 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -20,12 +20,10 @@ Workstreams follow dependency order where practical. Each item inherits its work
 
 ### A. Analysis and optimization
 
+Conditions work completed with conservative local-binding checks. See [focused tests](tests/conditions.test.js) and the catalogue for supported syntax.
+
 **Completion gate.** Document rule semantics and supported syntax; add positive, negative and edge fixtures for each rule. Resolve symbol identity, side effects, evaluation order and type narrowing before offering fixes. Add bounded reachability and duplicate analysis with explicit limits. Verify idempotence and comment preservation for every edit.
 
-- #36 **Redundant conditions detection**. The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented.
-- #45 **Nullish coalescing conversion**. The analyzer suggests ?? for loose null checks whose retained branch reads the same local variable. This avoids truthiness changes; strict equality patterns and non-local expressions are not covered, and no source is rewritten.
-- #48 **Nested condition simplification**. The analyzer reports repeated stable conditions in an else-if chain as a review suggestion. General nested-condition rewriting is not performed.
-- #50 **Duplicate condition elimination**. The analyzer reports repeated stable conditions in else-if chains. VS Code can remove a directly repeated, comment-free else-if branch while retaining its final else branch; broader branch rewriting is not covered.
 - #51 **Unnecessary type assertion detection**. The analyzer reports TypeScript as/type assertions and non-null assertions when the compiler reports the same display type before and after. Broader type-flow analysis and automatic removal are not implemented.
 - #53 **Simplification of mathematical expressions**. The analyzer identifies constant literal expressions but does not rewrite algebraic identities or perform numeric simplification.
 - #54 **Constant expression evaluation**. The analyzer reports literal-only arithmetic, comparisons, short-circuit logical and conditional expressions with their compile-time result without rewriting code. It does not fold variables, enums, macros, or project-specific constants.

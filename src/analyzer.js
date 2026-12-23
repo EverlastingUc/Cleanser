@@ -1119,72 +1119,72 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   }
 
   if (
-    ruleId === "prefer-optional-chain" &&
+    (ruleId === "prefer-nullish-coalescing" ||
+      ruleId === "prefer-optional-chain") &&
     ts.isConditionalExpression(candidate) &&
     !hasCommentTrivia(sourceFile, candidate.getStart(sourceFile), candidate.end)
   ) {
-    let condition = candidate.condition;
-    while (ts.isParenthesizedExpression(condition))
-      condition = condition.expression;
-    if (ts.isBinaryExpression(condition)) {
-      const equality =
-        condition.operatorToken.kind === ts.SyntaxKind.BarBarToken;
-      const inequality =
-        condition.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken;
-      const expected = equality
-        ? ts.SyntaxKind.EqualsEqualsEqualsToken
-        : ts.SyntaxKind.ExclamationEqualsEqualsToken;
-      const part = (expression) => {
-        while (ts.isParenthesizedExpression(expression))
-          expression = expression.expression;
-        if (
-          !ts.isBinaryExpression(expression) ||
-          expression.operatorToken.kind !== expected
-        )
-          return;
-        for (const [name, value] of [
-          [expression.left, expression.right],
-          [expression.right, expression.left],
-        ]) {
-          if (!ts.isIdentifier(name)) continue;
-          if (value.kind === ts.SyntaxKind.NullKeyword)
-            return { name: name.text, null: true };
-          if (
-            ts.isVoidExpression(value) &&
-            ts.isNumericLiteral(value.expression) &&
-            value.expression.text === "0"
-          )
-            return { name: name.text, null: false };
-        }
+    const checker = conditionChecker(sourceFile, filePath);
+    const comparison = nullishComparison(candidate.condition, checker);
+    const condition = ts.isParenthesizedExpression(candidate.condition)
+      ? candidate.condition.expression
+      : candidate.condition;
+    // Loose equality is handled below for compatibility with existing fixes.
+    if (
+      comparison &&
+      ts.isBinaryExpression(condition) &&
+      [
+        ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.AmpersandAmpersandToken,
+      ].includes(condition.operatorToken.kind)
+    ) {
+      const retained = comparison.checksForNullish
+        ? candidate.whenFalse
+        : candidate.whenTrue;
+      const fallback = comparison.checksForNullish
+        ? candidate.whenTrue
+        : candidate.whenFalse;
+      const unwrap = (node) => {
+        while (ts.isParenthesizedExpression(node)) node = node.expression;
+        return node;
       };
-      const left = part(condition.left);
-      const right = part(condition.right);
-      const fallback = equality ? candidate.whenTrue : candidate.whenFalse;
-      const access = equality ? candidate.whenFalse : candidate.whenTrue;
+      const value = unwrap(retained);
+      const receiver =
+        ts.isPropertyAccessExpression(value) ||
+        ts.isElementAccessExpression(value)
+          ? unwrap(value.expression)
+          : undefined;
+      let replacement;
       if (
-        (equality || inequality) &&
-        left &&
-        right &&
-        left.name === right.name &&
-        left.null !== right.null &&
+        ruleId === "prefer-nullish-coalescing" &&
+        stableLocalSymbol(value, checker) === comparison.symbol
+      ) {
+        const rhs = fallback.getText(sourceFile);
+        replacement = `${value.getText(sourceFile)} ?? ${ts.isBinaryExpression(fallback) || ts.isConditionalExpression(fallback) ? `(${rhs})` : rhs}`;
+      } else if (
+        ruleId === "prefer-optional-chain" &&
+        receiver &&
+        stableLocalSymbol(receiver, checker) === comparison.symbol &&
+        !value.questionDotToken &&
         ((ts.isVoidExpression(fallback) &&
           ts.isNumericLiteral(fallback.expression) &&
           fallback.expression.text === "0") ||
-          isUnshadowedUndefined(fallback, sourceFile)) &&
-        (ts.isPropertyAccessExpression(access) ||
-          ts.isElementAccessExpression(access)) &&
-        ts.isIdentifier(access.expression) &&
-        access.expression.text === left.name &&
-        !access.questionDotToken
+          isUnshadowedUndefined(fallback, sourceFile))
       ) {
-        const suffix = ts.isPropertyAccessExpression(access)
-          ? "?." + access.name.getText(sourceFile)
-          : "?.[" + access.argumentExpression.getText(sourceFile) + "]";
+        const suffix = ts.isPropertyAccessExpression(value)
+          ? `?.${value.name.getText(sourceFile)}`
+          : `?.[${value.argumentExpression.getText(sourceFile)}]`;
+        replacement = receiver.getText(sourceFile) + suffix;
+      }
+      if (replacement) {
         return {
           start: candidate.getStart(sourceFile),
           end: candidate.end,
-          newText: left.name + suffix,
-          title: "Use optional chaining",
+          newText: `(${replacement})`,
+          title:
+            ruleId === "prefer-nullish-coalescing"
+              ? "Use nullish coalescing"
+              : "Use optional chaining",
         };
       }
     }
@@ -1346,6 +1346,22 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   }
 
   if (
+    ruleId === "redundant-boolean-expression" &&
+    ts.isBinaryExpression(candidate) &&
+    candidate.getStart(sourceFile) === start &&
+    candidate.end === end &&
+    !hasCommentTrivia(sourceFile, start, end) &&
+    repeatedLogicalOperand(candidate, conditionChecker(sourceFile, filePath))
+  ) {
+    return {
+      start,
+      end,
+      newText: `(${candidate.left.getText(sourceFile)})`,
+      title: "Simplify repeated logical operand",
+    };
+  }
+
+  if (
     ruleId === "redundant-ternary" ||
     ruleId === "redundant-boolean-expression"
   ) {
@@ -1370,23 +1386,14 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
 
   if (ruleId === "repeated-branch-condition" && ts.isExpression(candidate)) {
     const branch = candidate.parent;
-    const previous = branch.parent;
-    if (
-      ts.isIfStatement(branch) &&
-      branch.expression === candidate &&
-      ts.isIfStatement(previous) &&
-      previous.elseStatement === branch &&
-      isStableCondition(branch.expression)
-    ) {
-      const printer = ts.createPrinter({ removeComments: true });
-      const repeatedCondition = printer
-        .printNode(ts.EmitHint.Expression, branch.expression, sourceFile)
-        .trim();
-      const previousCondition = printer
-        .printNode(ts.EmitHint.Expression, previous.expression, sourceFile)
-        .trim();
+    if (ts.isIfStatement(branch) && branch.expression === candidate) {
+      const previous = branch.parent;
+      const checker = conditionChecker(sourceFile, filePath);
       if (
-        repeatedCondition === previousCondition &&
+        ts.isIfStatement(previous) &&
+        previous.elseStatement === branch &&
+        sameStableCondition(branch.expression, previous.expression, checker) &&
+        !containsHoistedDeclaration(branch.thenStatement) &&
         !hasCommentTrivia(sourceFile, previous.thenStatement.end, branch.end)
       ) {
         return {
@@ -1396,6 +1403,27 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
             ? ` else ${branch.elseStatement.getText(sourceFile)}`
             : "",
           title: "Remove repeated else-if branch",
+        };
+      }
+      const block = branch.parent;
+      const outer = block.parent;
+      if (
+        ts.isBlock(block) &&
+        block.statements[0] === branch &&
+        ts.isIfStatement(outer) &&
+        outer.thenStatement === block &&
+        (!branch.elseStatement ||
+          !containsHoistedDeclaration(branch.elseStatement)) &&
+        sameStableCondition(branch.expression, outer.expression, checker) &&
+        !hasCommentTrivia(sourceFile, branch.getStart(sourceFile), branch.end)
+      ) {
+        return {
+          start: branch.getStart(sourceFile),
+          end: branch.end,
+          newText: ts.isBlock(branch.thenStatement)
+            ? branch.thenStatement.getText(sourceFile)
+            : `{ ${branch.thenStatement.getText(sourceFile)} }`,
+          title: "Remove repeated nested condition",
         };
       }
     }
@@ -2682,55 +2710,210 @@ function redundantStatementFix(statement, sourceFile) {
   };
 }
 
-const STABLE_CONDITION_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-  ts.SyntaxKind.LessThanToken,
-  ts.SyntaxKind.LessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanToken,
-  ts.SyntaxKind.GreaterThanEqualsToken,
-]);
-
-function isStableCondition(node) {
+// Only compare expressions whose evaluation cannot invoke user code.
+function sameStableCondition(left, right, checker) {
+  const unwrap = (node) => {
+    while (ts.isParenthesizedExpression(node)) node = node.expression;
+    return node;
+  };
+  const local = (node) => {
+    const symbol = checker.getSymbolAtLocation(node);
+    return symbol &&
+      (symbol.declarations ?? []).some(
+        (declaration) =>
+          ts.isParameter(declaration) ||
+          (ts.isVariableDeclaration(declaration) &&
+            ts.isIdentifier(declaration.name) &&
+            ts.isVariableDeclarationList(declaration.parent) &&
+            Boolean(declaration.parent.flags & ts.NodeFlags.BlockScoped)),
+      )
+      ? symbol
+      : undefined;
+  };
+  left = unwrap(left);
+  right = unwrap(right);
+  if (ts.isIdentifier(left) && ts.isIdentifier(right)) {
+    const symbol = local(left);
+    return Boolean(symbol && symbol === local(right));
+  }
   if (
-    ts.isIdentifier(node) ||
-    ts.isStringLiteralLike(node) ||
-    ts.isNumericLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
-    node.kind === ts.SyntaxKind.TrueKeyword ||
-    node.kind === ts.SyntaxKind.FalseKeyword ||
-    node.kind === ts.SyntaxKind.NullKeyword ||
-    node.kind === ts.SyntaxKind.ThisKeyword
+    (ts.isStringLiteralLike(left) && ts.isStringLiteralLike(right)) ||
+    (ts.isNumericLiteral(left) && ts.isNumericLiteral(right)) ||
+    (ts.isBigIntLiteral(left) && ts.isBigIntLiteral(right))
   ) {
-    return true;
-  }
-  if (ts.isParenthesizedExpression(node)) {
-    return isStableCondition(node.expression);
+    return left.text === right.text;
   }
   if (
-    ts.isPrefixUnaryExpression(node) &&
     [
-      ts.SyntaxKind.ExclamationToken,
-      ts.SyntaxKind.PlusToken,
-      ts.SyntaxKind.MinusToken,
-      ts.SyntaxKind.TildeToken,
-    ].includes(node.operator)
+      ts.SyntaxKind.TrueKeyword,
+      ts.SyntaxKind.FalseKeyword,
+      ts.SyntaxKind.NullKeyword,
+    ].includes(left.kind)
+  )
+    return left.kind === right.kind;
+  if (
+    ts.isPrefixUnaryExpression(left) &&
+    ts.isPrefixUnaryExpression(right) &&
+    left.operator === ts.SyntaxKind.ExclamationToken &&
+    right.operator === left.operator
   ) {
-    return isStableCondition(node.operand);
+    return sameStableCondition(left.operand, right.operand, checker);
   }
-  if (ts.isBinaryExpression(node)) {
+  if (
+    ts.isBinaryExpression(left) &&
+    ts.isBinaryExpression(right) &&
+    left.operatorToken.kind === right.operatorToken.kind &&
+    [
+      ts.SyntaxKind.AmpersandAmpersandToken,
+      ts.SyntaxKind.BarBarToken,
+      ts.SyntaxKind.EqualsEqualsEqualsToken,
+      ts.SyntaxKind.ExclamationEqualsEqualsToken,
+    ].includes(left.operatorToken.kind)
+  ) {
     return (
-      STABLE_CONDITION_OPERATORS.has(node.operatorToken.kind) &&
-      isStableCondition(node.left) &&
-      isStableCondition(node.right)
+      sameStableCondition(left.left, right.left, checker) &&
+      sameStableCondition(left.right, right.right, checker)
     );
   }
   return false;
+}
+
+function repeatedLogicalOperand(node, checker) {
+  return (
+    ts.isBinaryExpression(node) &&
+    [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(
+      node.operatorToken.kind,
+    ) &&
+    sameStableCondition(node.left, node.right, checker)
+  );
+}
+
+function stableLocalSymbol(node, checker) {
+  if (!ts.isIdentifier(node)) return undefined;
+  const symbol = checker.getSymbolAtLocation(node);
+  return symbol &&
+    (symbol.declarations ?? []).some(
+      (declaration) =>
+        ts.isParameter(declaration) ||
+        (ts.isVariableDeclaration(declaration) &&
+          ts.isIdentifier(declaration.name) &&
+          ts.isVariableDeclarationList(declaration.parent) &&
+          Boolean(declaration.parent.flags & ts.NodeFlags.BlockScoped)),
+    )
+    ? symbol
+    : undefined;
+}
+
+function nullishComparison(node, checker) {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  if (!ts.isBinaryExpression(node)) return undefined;
+  const strictPart = (part) => {
+    while (ts.isParenthesizedExpression(part)) part = part.expression;
+    if (!ts.isBinaryExpression(part)) return undefined;
+    const op = part.operatorToken.kind;
+    if (
+      op !== ts.SyntaxKind.EqualsEqualsEqualsToken &&
+      op !== ts.SyntaxKind.ExclamationEqualsEqualsToken
+    )
+      return undefined;
+    for (const [identifier, value] of [
+      [part.left, part.right],
+      [part.right, part.left],
+    ]) {
+      if (!ts.isIdentifier(identifier)) continue;
+      const symbol = stableLocalSymbol(identifier, checker);
+      if (!symbol) continue;
+      const isNull = value.kind === ts.SyntaxKind.NullKeyword;
+      const isUndefined =
+        (ts.isVoidExpression(value) &&
+          ts.isNumericLiteral(value.expression) &&
+          value.expression.text === "0") ||
+        (ts.isIdentifier(value) &&
+          value.text === "undefined" &&
+          !checker.getSymbolAtLocation(value)?.declarations?.length);
+      if (isNull || isUndefined) return { symbol, isNull, op };
+    }
+  };
+  if (
+    node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+    node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+  ) {
+    const left = strictPart(node.left);
+    const right = strictPart(node.right);
+    const equality = node.operatorToken.kind === ts.SyntaxKind.BarBarToken;
+    const expected = equality
+      ? ts.SyntaxKind.EqualsEqualsEqualsToken
+      : ts.SyntaxKind.ExclamationEqualsEqualsToken;
+    if (
+      left &&
+      right &&
+      left.symbol === right.symbol &&
+      left.isNull !== right.isNull &&
+      left.op === expected &&
+      right.op === expected
+    )
+      return { symbol: left.symbol, checksForNullish: equality };
+    return undefined;
+  }
+  const operator = node.operatorToken.kind;
+  if (
+    ![
+      ts.SyntaxKind.EqualsEqualsToken,
+      ts.SyntaxKind.ExclamationEqualsToken,
+    ].includes(operator)
+  ) {
+    return undefined;
+  }
+  let identifier;
+  if (
+    ts.isIdentifier(node.left) &&
+    node.right.kind === ts.SyntaxKind.NullKeyword
+  ) {
+    identifier = node.left;
+  } else if (
+    ts.isIdentifier(node.right) &&
+    node.left.kind === ts.SyntaxKind.NullKeyword
+  ) {
+    identifier = node.right;
+  }
+  const symbol = identifier && stableLocalSymbol(identifier, checker);
+  return symbol
+    ? {
+        symbol,
+        checksForNullish: operator === ts.SyntaxKind.EqualsEqualsToken,
+      }
+    : undefined;
+}
+
+function conditionChecker(sourceFile, filePath) {
+  const options = {
+    noLib: true,
+    noResolve: true,
+    allowJs: true,
+    target: ts.ScriptTarget.Latest,
+  };
+  const host = ts.createCompilerHost(options);
+  const absolute = path.resolve(filePath);
+  host.getSourceFile = (name) =>
+    path.resolve(name) === absolute ? sourceFile : undefined;
+  return ts.createProgram([absolute], options, host).getTypeChecker();
+}
+
+function containsHoistedDeclaration(node) {
+  let found = false;
+  function visit(child) {
+    if (
+      ts.isFunctionDeclaration(child) ||
+      (ts.isVariableDeclarationList(child) &&
+        !(child.flags & ts.NodeFlags.BlockScoped))
+    ) {
+      found = true;
+      return;
+    }
+    if (!ts.isFunctionLike(child)) ts.forEachChild(child, visit);
+  }
+  visit(node);
+  return found;
 }
 
 function hasAsyncModifier(node) {
@@ -4190,87 +4373,6 @@ function analyzeTree(
     return stableLocalSymbol(node);
   }
 
-  function nullishComparison(node) {
-    while (ts.isParenthesizedExpression(node)) node = node.expression;
-    if (!ts.isBinaryExpression(node)) return undefined;
-    const strictPart = (part) => {
-      while (ts.isParenthesizedExpression(part)) part = part.expression;
-      if (!ts.isBinaryExpression(part)) return undefined;
-      const op = part.operatorToken.kind;
-      if (
-        op !== ts.SyntaxKind.EqualsEqualsEqualsToken &&
-        op !== ts.SyntaxKind.ExclamationEqualsEqualsToken
-      )
-        return undefined;
-      for (const [identifier, value] of [
-        [part.left, part.right],
-        [part.right, part.left],
-      ]) {
-        if (!ts.isIdentifier(identifier)) continue;
-        const symbol = stableLocalSymbol(identifier);
-        if (!symbol) continue;
-        const isNull = value.kind === ts.SyntaxKind.NullKeyword;
-        const isUndefined =
-          (ts.isVoidExpression(value) &&
-            ts.isNumericLiteral(value.expression) &&
-            value.expression.text === "0") ||
-          (ts.isIdentifier(value) &&
-            value.text === "undefined" &&
-            !checker.getSymbolAtLocation(value)?.declarations?.length);
-        if (isNull || isUndefined) return { symbol, isNull, op };
-      }
-    };
-    if (
-      node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-      node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
-    ) {
-      const left = strictPart(node.left);
-      const right = strictPart(node.right);
-      const equality = node.operatorToken.kind === ts.SyntaxKind.BarBarToken;
-      const expected = equality
-        ? ts.SyntaxKind.EqualsEqualsEqualsToken
-        : ts.SyntaxKind.ExclamationEqualsEqualsToken;
-      if (
-        left &&
-        right &&
-        left.symbol === right.symbol &&
-        left.isNull !== right.isNull &&
-        left.op === expected &&
-        right.op === expected
-      )
-        return { symbol: left.symbol, checksForNullish: equality };
-      return undefined;
-    }
-    const operator = node.operatorToken.kind;
-    if (
-      ![
-        ts.SyntaxKind.EqualsEqualsToken,
-        ts.SyntaxKind.ExclamationEqualsToken,
-      ].includes(operator)
-    ) {
-      return undefined;
-    }
-    let identifier;
-    if (
-      ts.isIdentifier(node.left) &&
-      node.right.kind === ts.SyntaxKind.NullKeyword
-    ) {
-      identifier = node.left;
-    } else if (
-      ts.isIdentifier(node.right) &&
-      node.left.kind === ts.SyntaxKind.NullKeyword
-    ) {
-      identifier = node.right;
-    }
-    const symbol = identifier && stableLocalSymbol(identifier);
-    return symbol
-      ? {
-          symbol,
-          checksForNullish: operator === ts.SyntaxKind.EqualsEqualsToken,
-        }
-      : undefined;
-  }
-
   function isUndefinedValue(node) {
     const type = checker.getTypeAtLocation(node);
     const types = type.isUnion() ? type.types : [type];
@@ -4471,26 +4573,40 @@ function analyzeTree(
       }
     }
 
-    if (ts.isIfStatement(node) && isStableCondition(node.expression)) {
-      const conditionText = printer
-        .printNode(ts.EmitHint.Expression, node.expression, sourceFile)
-        .trim();
+    if (ts.isIfStatement(node)) {
+      const parent = node.parent;
       let child = node;
-      let ancestor = node.parent;
-      while (ts.isIfStatement(ancestor) && ancestor.elseStatement === child) {
-        const earlierText = printer
-          .printNode(ts.EmitHint.Expression, ancestor.expression, sourceFile)
-          .trim();
-        if (conditionText === earlierText) {
+      let ancestor = parent;
+      while (
+        ts.isIfStatement(ancestor) &&
+        ancestor.elseStatement === child &&
+        sameStableCondition(ancestor.expression, ancestor.expression, checker)
+      ) {
+        if (
+          sameStableCondition(node.expression, ancestor.expression, checker)
+        ) {
           push(
             "repeated-branch-condition",
             node.expression,
-            "This stable condition already appeared in an earlier branch of the same else-if chain.",
+            "This condition repeats an earlier side-effect-free check in the same chain.",
           );
           break;
         }
         child = ancestor;
         ancestor = ancestor.parent;
+      }
+      if (
+        ts.isBlock(parent) &&
+        parent.statements[0] === node &&
+        ts.isIfStatement(parent.parent) &&
+        parent.parent.thenStatement === parent &&
+        sameStableCondition(node.expression, parent.parent.expression, checker)
+      ) {
+        push(
+          "repeated-branch-condition",
+          node.expression,
+          "The enclosing branch already established this condition.",
+        );
       }
     }
 
@@ -4511,7 +4627,7 @@ function analyzeTree(
     }
 
     if (ts.isConditionalExpression(node)) {
-      const comparison = nullishComparison(node.condition);
+      const comparison = nullishComparison(node.condition, checker);
       if (comparison) {
         const retainedValue = comparison.checksForNullish
           ? node.whenFalse
@@ -4894,6 +5010,14 @@ function analyzeTree(
 
     if (isFinalBareReturn(node)) {
       push("redundant-return", node);
+    }
+
+    if (repeatedLogicalOperand(node, checker)) {
+      push(
+        "redundant-boolean-expression",
+        node,
+        "The same side-effect-free operand is evaluated twice.",
+      );
     }
 
     if (

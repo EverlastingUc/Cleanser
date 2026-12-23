@@ -253,8 +253,8 @@
       "id": 36,
       "name": "Redundant conditions detection",
       "category": "Code Quality Detection",
-      "status": "Partial",
-      "notes": "The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented."
+      "status": "Implemented",
+      "notes": "Detects constant conditions, repeated side-effect-free checks in else-if chains and repeated local logical operands. Symbol identity is checked for repeated operands. Calls, property reads and coercive comparisons are excluded from repeated-condition analysis."
     },
     {
       "id": 37,
@@ -316,8 +316,8 @@
       "id": 45,
       "name": "Nullish coalescing conversion",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer suggests ?? for loose null checks whose retained branch reads the same local variable. This avoids truthiness changes; strict equality patterns and non-local expressions are not covered, and no source is rewritten."
+      "status": "Implemented",
+      "notes": "Converts local nullish guards using loose null checks or paired strict null/undefined checks to ??, preserving lazy fallback and falsy values. Comments and unsupported expressions remain unchanged. Strict pairs require the same local binding."
     },
     {
       "id": 46,
@@ -337,8 +337,8 @@
       "id": 48,
       "name": "Nested condition simplification",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer reports repeated stable conditions in an else-if chain as a review suggestion. General nested-condition rewriting is not performed."
+      "status": "Implemented",
+      "notes": "Detects repeated side-effect-free conditions in nested if statements. A directly nested first statement can be simplified when bindings match and removing the unreachable branch cannot remove hoisted declarations. Comments and uncertain cases remain for review."
     },
     {
       "id": 49,
@@ -351,8 +351,8 @@
       "id": 50,
       "name": "Duplicate condition elimination",
       "category": "Code Optimization",
-      "status": "Partial",
-      "notes": "The analyzer reports repeated stable conditions in else-if chains. VS Code can remove a directly repeated, comment-free else-if branch while retaining its final else branch; broader branch rewriting is not covered."
+      "status": "Implemented",
+      "notes": "Detects repeated side-effect-free conditions in else-if chains using local symbol identity. Removes directly repeated comment-free branches when no hoisted declarations are lost; intervening effectful checks and uncertain expressions are excluded."
     },
     {
       "id": 51,

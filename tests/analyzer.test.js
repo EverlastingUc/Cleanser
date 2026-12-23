@@ -1283,7 +1283,7 @@ test("safe quick fixes cover only comment-free, low-risk source suggestions", ()
   );
 
   const repeatedBranch =
-    "if (ready) start(); else if (ready) stop(); else retry();";
+    "const ready = true; if (ready) start(); else if (ready) stop(); else retry();";
   const repeatedConditionStart = repeatedBranch.lastIndexOf("ready");
   assert.deepEqual(
     getSafeQuickFix(
@@ -2029,16 +2029,17 @@ test("inline type specifiers are not reordered as erased import declarations", (
 });
 
 test("strict paired guards can produce a guarded optional-chain edit", () => {
-  const source = "const result = x === null || x === void 0 ? void 0 : x.name;";
+  const source =
+    "function f(x) { return x === null || x === void 0 ? void 0 : x.name; }";
   const start = source.indexOf("x ===");
   const fix = getSafeQuickFix(
     source,
     "sample.ts",
     "prefer-optional-chain",
     start,
-    source.length - 1,
+    source.indexOf(";"),
   );
-  assert.equal(fix?.newText, "x?.name");
+  assert.equal(fix?.newText, "(x?.name)");
   const different = source.replace("x === void 0", "y === void 0");
   assert.equal(
     getSafeQuickFix(
@@ -2046,7 +2047,7 @@ test("strict paired guards can produce a guarded optional-chain edit", () => {
       "sample.ts",
       "prefer-optional-chain",
       start,
-      different.length - 1,
+      different.indexOf(";"),
     ),
     undefined,
   );

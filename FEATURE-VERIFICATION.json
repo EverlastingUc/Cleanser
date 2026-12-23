@@ -796,17 +796,13 @@
       "id": 36,
       "name": "Redundant conditions detection",
       "category": "Code Quality Detection",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "feature-tested; remains Partial",
-      "catalogueScopeNotes": "The analyzer detects constant conditions and repeated stable conditions in else-if chains; broader logical-equivalence analysis is not implemented.",
-      "sourceEvidence": [
-        "src/analyzer.js",
-        "src/dependency-graph.js",
-        "src/control-flow.js"
-      ],
-      "testEvidence": ["tests/analyzer.test.js"],
-      "evidenceGranularity": "individual-finding-assertions; CI run 45513456343 passed",
-      "runtimeVerification": "passed-ci"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested locally; CI pending",
+      "catalogueScopeNotes": "Detects constant conditions, repeated side-effect-free checks in else-if chains and repeated local logical operands. Symbol identity is checked for repeated operands. Calls, property reads and coercive comparisons are excluded from repeated-condition analysis.",
+      "sourceEvidence": ["src/analyzer.js"],
+      "testEvidence": ["tests/conditions.test.js", "tests/analyzer.test.js"],
+      "evidenceGranularity": "Focused positive, negative, runtime-equivalence and stale-plan fixtures; local verification.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 37,
@@ -924,13 +920,13 @@
       "id": 45,
       "name": "Nullish coalescing conversion",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer suggests ?? for loose null checks whose retained branch reads the same local variable. This avoids truthiness changes; strict equality patterns and non-local expressions are not covered, and no source is rewritten.",
-      "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
-      "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
-      "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
-      "runtimeVerification": "pending-ci"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested locally; CI pending",
+      "catalogueScopeNotes": "Converts local nullish guards using loose null checks or paired strict null/undefined checks to ??, preserving lazy fallback and falsy values. Comments and unsupported expressions remain unchanged. Strict pairs require the same local binding.",
+      "sourceEvidence": ["src/analyzer.js"],
+      "testEvidence": ["tests/conditions.test.js", "tests/analyzer.test.js"],
+      "evidenceGranularity": "Focused positive, negative, runtime-equivalence and stale-plan fixtures; local verification.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 46,
@@ -960,13 +956,13 @@
       "id": 48,
       "name": "Nested condition simplification",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer reports repeated stable conditions in an else-if chain as a review suggestion. General nested-condition rewriting is not performed.",
-      "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
-      "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
-      "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
-      "runtimeVerification": "pending-ci"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested locally; CI pending",
+      "catalogueScopeNotes": "Detects repeated side-effect-free conditions in nested if statements. A directly nested first statement can be simplified when bindings match and removing the unreachable branch cannot remove hoisted declarations. Comments and uncertain cases remain for review.",
+      "sourceEvidence": ["src/analyzer.js"],
+      "testEvidence": ["tests/conditions.test.js", "tests/analyzer.test.js"],
+      "evidenceGranularity": "Focused positive, negative, runtime-equivalence and stale-plan fixtures; local verification.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 49,
@@ -984,13 +980,13 @@
       "id": 50,
       "name": "Duplicate condition elimination",
       "category": "Code Optimization",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "implementation-surface-present; feature-specific-tests-present; awaiting-ci",
-      "catalogueScopeNotes": "The analyzer reports repeated stable conditions in else-if chains. VS Code can remove a directly repeated, comment-free else-if branch while retaining its final else branch; broader branch rewriting is not covered.",
-      "sourceEvidence": ["src/analyzer.js", "src/cleaner.js"],
-      "testEvidence": ["tests/analyzer.test.js", "tests/cleaner.test.js"],
-      "evidenceGranularity": "feature-specific-runtime-fixtures-present; awaiting-step-5-ci",
-      "runtimeVerification": "pending-ci"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "feature-tested locally; CI pending",
+      "catalogueScopeNotes": "Detects repeated side-effect-free conditions in else-if chains using local symbol identity. Removes directly repeated comment-free branches when no hoisted declarations are lost; intervening effectful checks and uncertain expressions are excluded.",
+      "sourceEvidence": ["src/analyzer.js"],
+      "testEvidence": ["tests/conditions.test.js", "tests/analyzer.test.js"],
+      "evidenceGranularity": "Focused positive, negative, runtime-equivalence and stale-plan fixtures; local verification.",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 51,
