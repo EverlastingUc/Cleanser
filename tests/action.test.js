@@ -107,15 +107,9 @@ test("CI checks both Node versions on the same macOS runner", async () => {
   const job = workflow.jobs.test;
   const matrix = job.strategy.matrix;
   assert.deepEqual(matrix.node, [20, 22]);
-  assert.deepEqual(matrix.os, [
-    "ubuntu-latest",
-    "windows-latest",
-    "macos-latest",
-  ]);
-  assert.deepEqual(matrix.exclude, [{ os: "macos-latest", node: 22 }]);
-  const macSteps = job.steps.filter(
-    (s) => s.if === "matrix.os == 'macos-latest'",
-  );
+  assert.deepEqual(matrix.os, ["ubuntu-latest", "windows-latest", "macos-15"]);
+  assert.deepEqual(matrix.exclude, [{ os: "macos-15", node: 22 }]);
+  const macSteps = job.steps.filter((s) => s.if === "matrix.os == 'macos-15'");
   assert.equal(macSteps[0].with["node-version"], 22);
   assert.deepEqual(
     macSteps.slice(1).map((s) => s.run),
