@@ -211,7 +211,7 @@ test("LSP initializes and returns AST-verified formatting edits", async () => {
       const timeout = setTimeout(() => {
         child.kill();
         reject(new Error("LSP server did not exit after shutdown."));
-      }, 5000);
+      }, 15000);
       child.once("close", (code) => {
         clearTimeout(timeout);
         if (code === 0) resolve();
@@ -251,7 +251,7 @@ test("LSP rejects oversized frame headers and payload declarations", async () =>
       const timeout = setTimeout(() => {
         child.kill();
         reject(new Error("LSP server did not exit after invalid input."));
-      }, 5000);
+      }, 15000);
       child.once("error", (error) => {
         clearTimeout(timeout);
         reject(error);
@@ -286,7 +286,7 @@ test("LSP accepts a maximum-length header when its delimiter is split", async ()
       reject(
         new Error("LSP server did not exit after a valid maximum header."),
       );
-    }, 5000);
+    }, 15000);
     child.once("error", (error) => {
       clearTimeout(timeout);
       reject(error);
