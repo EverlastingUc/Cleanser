@@ -24,6 +24,11 @@ class LaunchPathsTest {
     @Test fun onlySupportedExtensionsStartTheServer() {
         assertTrue(CleanserLspProvider.supported("TS"))
         assertTrue(CleanserLspProvider.supported("toml"))
+        assertTrue(CleanserLspProvider.supported("SQL"))
+        assertTrue(CleanserLspProvider.supported("ps1"))
+        assertTrue(CleanserLspProvider.supported("swift"))
+        assertTrue(CleanserLspProvider.supported("kt"))
+        assertTrue(CleanserLspProvider.supported("dart"))
         assertFalse(CleanserLspProvider.supported(null))
         assertFalse(CleanserLspProvider.supported("exe"))
     }

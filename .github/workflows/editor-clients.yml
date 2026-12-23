@@ -1,0 +1,41 @@
+name: Editor client checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "editors/**"
+      - "src/editor-setup.js"
+      - "src/lsp.js"
+      - "tests/editor-packages.test.js"
+      - "tests/fixtures/neovim-smoke.lua"
+      - ".github/workflows/editor-clients.yml"
+  pull_request:
+    paths:
+      - "editors/**"
+      - "src/editor-setup.js"
+      - "src/lsp.js"
+      - "tests/editor-packages.test.js"
+      - "tests/fixtures/neovim-smoke.lua"
+      - ".github/workflows/editor-clients.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  neovim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: v0.11.5
+      - run: npm ci
+      - run: node --test tests/editor-packages.test.js
+      - run: nvim --headless -u NONE -l tests/fixtures/neovim-smoke.lua

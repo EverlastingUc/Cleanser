@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -309,16 +310,23 @@ test("path normalization checks native traversal, including symlink boundaries",
     }
     const linked = source.replace("lib", "link");
     await fs.writeFile(file, linked);
-    assert.equal(
-      getSafeQuickFix(
-        linked,
-        file,
-        "import-path-normalization",
-        linked.indexOf('"'),
-        linked.length - 1,
-      ),
-      undefined,
+    const originalTarget = realpathSync.native(
+      root + path.sep + "link" + path.sep + ".." + path.sep + "value.mjs",
     );
+    const normalizedTarget = realpathSync.native(path.join(root, "value.mjs"));
+    const linkedFix = getSafeQuickFix(
+      linked,
+      file,
+      "import-path-normalization",
+      linked.indexOf('"'),
+      linked.length - 1,
+    );
+    // Windows may resolve .. lexically before following a directory symlink.
+    if (originalTarget === normalizedTarget) {
+      assert.equal(linkedFix?.newText, '"./value.mjs"');
+    } else {
+      assert.equal(linkedFix, undefined);
+    }
   });
 });
 

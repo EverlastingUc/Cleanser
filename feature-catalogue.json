@@ -2031,22 +2031,22 @@
       "id": 290,
       "name": "JetBrains integration",
       "category": "IDE Integrations",
-      "status": "Partial",
-      "notes": "Provides a native IntelliJ IDEA 2025.2 plugin source project with application-level Node/CLI settings, trusted-project gating and a shared LSP client, plus Connection Manager setup. Build and unit checks cover the plugin; live IDE end-to-end verification and wider JetBrains product compatibility remain open."
+      "status": "Implemented",
+      "notes": "Provides an IntelliJ IDEA Ultimate 2025.2 plugin with application-level launch settings, trusted-project gating, and LSP diagnostics, formatting and code actions. Platform tests cover virtual-file support and safe defaults. Other JetBrains products and versions require separate verification."
     },
     {
       "id": 291,
       "name": "Neovim integration",
       "category": "IDE Integrations",
-      "status": "Partial",
-      "notes": "Generates executable Neovim 0.11+ Lua LSP configuration and can exclusively install the snippet into an explicitly chosen directory. Lua parsing and shared server behavior are tested; live Neovim client verification/native plugin distribution remain open."
+      "status": "Implemented",
+      "notes": "Provides an installable Neovim 0.11+ Lua client with explicit absolute launch paths, project configuration root markers and LSP setup. The CLI also generates a standalone configuration. Lua lifecycle tests and a headless Neovim server smoke workflow cover the integration."
     },
     {
       "id": 292,
       "name": "Sublime Text integration",
       "category": "IDE Integrations",
-      "status": "Partial",
-      "notes": "Generates Sublime LSP JSON settings and supports exclusive installation into the chosen User settings directory without overwriting other settings. Settings and protocol fixtures pass; live Sublime verification/native package distribution remain open."
+      "status": "Implemented",
+      "notes": "Provides an installable Sublime LSP client package with explicit local Node and CLI paths and validated startup. The CLI also generates standalone LSP settings. Mocked lifecycle and settings tests cover launch behavior; live Sublime GUI validation remains manual."
     },
     {
       "id": 293,

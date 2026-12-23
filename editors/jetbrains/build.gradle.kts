@@ -1,3 +1,5 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+
 plugins {
     kotlin("jvm") version "2.2.21"
     id("org.jetbrains.intellij.platform") version "2.10.5"
@@ -12,7 +14,10 @@ repositories {
 }
 
 dependencies {
-    intellijPlatform { intellijIdeaUltimate("2025.2.4") }
+    intellijPlatform {
+        intellijIdeaUltimate("2025.2.4")
+        testFramework(TestFrameworkType.Platform)
+    }
     testImplementation("junit:junit:4.13.2")
 }
 

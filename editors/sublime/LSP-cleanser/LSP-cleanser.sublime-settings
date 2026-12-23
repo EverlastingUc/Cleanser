@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "cleanser_node": "",
+  "cleanser_cli": "",
+  "command": ["cleanser", "lsp"],
+  "selector": "source.js | source.jsx | source.ts | source.tsx | source.json | source.css | source.scss | text.html | source.yaml | text.html.markdown | source.python | source.rust | source.go | source.java | source.php | source.ruby | source.swift | source.kotlin | source.dart | source.lua | source.sql | source.shell | source.powershell | source.c | source.c++ | source.cs | source.toml | text.xml"
+}

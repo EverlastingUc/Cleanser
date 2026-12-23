@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 320 are labelled Implemented and 17 Partial. These labels do not establish independent runtime verification. All 17 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 323 are labelled Implemented and 14 Partial. These labels do not establish independent runtime verification. All 14 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -13,6 +13,8 @@ The catalogue currently contains 337 canonical features and four duplicate entri
 3. Run the full test, formatting, type, coverage, dependency audit and VS Code packaging checks. Require successful CI on supported Node.js versions across Linux, macOS and Windows.
 4. Exercise installation, CLI and editor workflows on representative projects. Verify recovery, permissions, privacy and performance against documented limits.
 5. Reconcile the catalogue and evidence register, then run `npm run roadmap:release` on the exact commit you intend to tag. You can use **Actions → Package Cleanser release → Run workflow** on the intended branch before tagging, or run the command locally. The manual workflow does not publish a release. Stable-release VSIX uploads recheck the roadmap at the release tag; prerelease packaging is unchanged. Publish a stable release only after the release criteria and feature gates pass.
+
+Editor clients are available as source packages. See [client setup](docs/lsp-clients.md) for supported versions and verification limits.
 
 ## Workstreams
 
@@ -72,10 +74,6 @@ The bounded project inspection scope for #223–238 is implemented. The audit co
 ### H. Editor and CI integrations
 
 **Completion gate.** Test versioned code actions, explanations, file cleanup and approval enforcement in supported editor clients. Verify CI starter and reporting behavior with permission failures and redaction. Test live publishing only in an authorized test repository. Record client setup and supported integration boundaries.
-
-- #290 **JetBrains integration**. Native IntelliJ IDEA 2025.2 plugin source provides trusted-project LSP startup and application-level settings, with Connection Manager setup as an alternative. Live IDE end-to-end verification and wider product compatibility remain open.
-- #291 **Neovim integration**. Generates executable Neovim 0.11+ Lua LSP configuration and can exclusively install the snippet into an explicitly chosen directory. Lua parsing and shared server behavior are tested; live Neovim client verification/native plugin distribution remain open.
-- #292 **Sublime Text integration**. Generates Sublime LSP JSON settings and supports exclusive installation into the chosen User settings directory without overwriting other settings. Settings and protocol fixtures pass; live Sublime verification/native package distribution remain open.
 
 ### I. Performance and workspaces
 

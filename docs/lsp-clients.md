@@ -137,10 +137,17 @@ the Connection Manager; its configuration format is managed by JetBrains.
 For Neovim, load the installed `cleanser.lua` from your configuration using
 `require("cleanser")`. For Sublime, if a settings file already exists, merge
 the generated entry manually. Installation uses exclusive writes and refuses
-to replace existing settings. These are standard LSP client integrations,
-not vendor-native marketplace plugins. Automated fixtures validate generated
-settings and exercise the shared LSP server; live IDE installation on each
-vendor client remains a manual verification step.
+to replace existing settings. The repository also includes installable client sources.
+
+- **JetBrains** builds a plugin ZIP with `gradle -p editors/jetbrains test buildPlugin verifyPluginStructure`. Install it from disk in IntelliJ IDEA Ultimate 2025.2, then configure the Node and CLI paths under Tools → Cleanser. Enable it only for trusted projects.
+- **Neovim** can load `editors/neovim` through a plugin manager or the runtime path. Call `require("cleanser").setup({ node = "/absolute/path/to/node", cli = "/absolute/path/to/src/cli.js" })` in your configuration. Neovim 0.11+ is required.
+- **Sublime Text** users can copy `editors/sublime/LSP-cleanser` into the Packages directory after installing LSP. Set `cleanser_node` and `cleanser_cli` in LSP-cleanser Settings to absolute paths. Restart Sublime after installation.
+
+Choose either the generated configuration or the corresponding client package
+to avoid starting two servers. The source packages are not published to
+marketplaces. The Neovim CI smoke test starts the real server; adapter
+lifecycle tests use mocked editor APIs. Sublime GUI and broader JetBrains
+product compatibility still require manual validation.
 
 Configuration diagnostics include validated key spelling quick fixes for
 open root configuration files. They are versioned editor edits; the server

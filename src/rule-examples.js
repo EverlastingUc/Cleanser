@@ -104,7 +104,10 @@ export const RULE_EXAMPLES = Object.freeze({
   ],
   "redundant-type-annotation": ["const x: number = 1;", "const x = 1;"],
   "redundant-parentheses": ["const x = (1);", "const x = 1;"],
-  "simplify-math-expression": ["const x = 2 * 3 + 4;", "const x = (10 as number);"],
+  "simplify-math-expression": [
+    "const x = 2 * 3 + 4;",
+    "const x = (10 as number);",
+  ],
   "constant-expression": ["const x = 2 + 3;", "const x = 5;"],
   "redundant-ternary": [
     "const x = ready ? true : false;",
