@@ -45,6 +45,21 @@ export function selectedUrl(input) {
   return url;
 }
 
+// Resolve once and pin the approved public address for the connection.
+export function publicLookup(host, callback, resolve = dns.lookup) {
+  resolve(host, { family: 4, all: true }, (error, addresses) => {
+    if (
+      error ||
+      !addresses?.length ||
+      addresses.some(
+        ({ address }) => isIP(address) !== 4 || restricted.check(address),
+      )
+    )
+      return callback(new Error("Unapproved destination"));
+    callback(null, addresses[0].address, 4);
+  });
+}
+
 // Give the TLS connection the already checked address. No second lookup,
 // redirects, ambient agent, cookies, credentials or response bodies.
 export function checkDocumentationUrl(
@@ -63,18 +78,7 @@ export function checkDocumentationUrl(
         family: 4,
         maxHeaderSize: 16384,
         lookup(host, options, callback) {
-          resolve(host, { family: 4, all: true }, (error, addresses) => {
-            if (
-              error ||
-              !addresses?.length ||
-              addresses.some(
-                ({ address }) =>
-                  isIP(address) !== 4 || restricted.check(address),
-              )
-            )
-              return callback(new Error("Unapproved destination"));
-            callback(null, addresses[0].address, 4);
-          });
+          publicLookup(host, callback, resolve);
         },
       },
       (response) => {

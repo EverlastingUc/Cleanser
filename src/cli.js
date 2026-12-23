@@ -105,7 +105,7 @@ export function printHelp(command, print = console.log) {
     baseline:
       "cleanser baseline (record current findings to suppress known issues)",
     packs:
-      "cleanser packs list | show/install/export NAME | publish NAME VERSION | inspect/import FILE",
+      "cleanser packs list | show/install/export NAME | publish NAME VERSION | inspect/import FILE | index FILE... | search/remote-show/remote-install/update-check/update URL [NAME@VERSION]",
     adapter:
       "cleanser adapter FILE --trust-adapter=MODULE | cleanser adapter project --trust-adapter=MODULE [--apply]",
     extension:
@@ -597,7 +597,7 @@ Usage:
   cleanser status     List file approval decisions
   cleanser analyze    Report deterministic code findings
   cleanser refactor   Preview or explicitly apply safe analyzer refactorings
-  cleanser packs      List, inspect or install local rule packs
+  cleanser packs      List, install or explicitly query rule registries
   cleanser adapter    Preview FILE --trust-adapter=MODULE
   cleanser extension List, inspect or scaffold trusted extensions
   cleanser editor     Generate editor client setup

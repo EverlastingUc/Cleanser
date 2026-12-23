@@ -2325,8 +2325,8 @@
       "id": 332,
       "name": "Rule marketplace",
       "category": "Reporting, Extensibility and Community",
-      "status": "Partial",
-      "notes": "Bundled pack catalogue supports list/show/install/export, third-party local publish/inspect/import as checksummed declarative versioned bundles, explicit config activation and exclusive installation. Hosted discovery, remote distribution and automated updates remain open."
+      "status": "Implemented",
+      "notes": "Supports bundled and third-party declarative packs, local index generation, explicit HTTPS registry discovery and verified downloads, version comparison and exclusive installation of the latest available version. Registry hosting is operator-managed. Network access and activation are never automatic; checksums establish integrity relative to the selected registry, not publisher identity."
     },
     {
       "id": 333,

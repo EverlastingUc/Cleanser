@@ -6194,12 +6194,17 @@
       "id": 332,
       "name": "Rule marketplace",
       "category": "Reporting, Extensibility and Community",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Bundled pack catalogue supports list/show/install/export, third-party local publish/inspect/import as checksummed declarative versioned bundles, explicit config activation and exclusive installation. Hosted discovery, remote distribution and automated updates remain open.",
-      "sourceEvidence": ["src/extensions.js", "src/config.js", "src/cli.js"],
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implementation-surface-present; category-tests-linked",
+      "catalogueScopeNotes": "Supports bundled and third-party declarative packs, local index generation, explicit HTTPS registry discovery and verified downloads, version comparison and exclusive installation of the latest available version. Registry hosting is operator-managed. Network access and activation are never automatic; checksums establish integrity relative to the selected registry, not publisher identity.",
+      "sourceEvidence": [
+        "src/extensions.js",
+        "src/pack-registry.js",
+        "src/documentation-url.js",
+        "src/cli.js"
+      ],
       "testEvidence": [
-        "tests/config-ide-performance-sdk.test.js",
+        "tests/pack-registry.test.js",
         "tests/extension-cli.test.js"
       ],
       "evidenceGranularity": "Focused local positive and negative fixtures covering the documented scope; platform/client release verification is separate.",

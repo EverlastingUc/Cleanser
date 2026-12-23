@@ -254,6 +254,41 @@ cleanser packs install imports@1.0.0
 
 Installation creates a versioned configuration file exclusively and never enables it automatically. Review it, then set `cleanser.extends` to the returned filename if appropriate. If you already extend a team config, merge the desired rules into that config instead. The bundled catalogue operates offline. It has no third-party upload or remote update service.
 
+### Hosted rule registries
+
+A registry is a static HTTPS directory that you operate or explicitly trust.
+It contains `index.json` and `packs/NAME/VERSION.json` files. Generate a
+bundle with `cleanser packs publish NAME 1.0.0` from the project whose
+analysis rules you want to share. Save the JSON output as
+`packs/NAME/1.0.0.json`, then run `cleanser packs index packs/NAME/1.0.0.json`
+and save the output as `index.json`. Pass multiple bundle files to index
+to include multiple versions. Upload these files to your chosen static host
+when you are ready. No command uploads files or creates a hosted service.
+
+```sh
+cleanser packs search https://registry.example.org/cleanser/index.json imports
+cleanser packs remote-show https://registry.example.org/cleanser/index.json imports@1.0.0
+cleanser packs remote-install https://registry.example.org/cleanser/index.json imports@1.0.0
+cleanser packs update-check https://registry.example.org/cleanser/index.json imports@1.0.0
+cleanser packs update https://registry.example.org/cleanser/index.json imports@1.0.0
+```
+
+Search and update-check only read the index. Remote-show downloads and
+validates a pinned bundle. Update selects the highest newer numeric
+major.minor.patch version and installs a new configuration file exclusively.
+It leaves the old file and active configuration unchanged. Review the
+downloaded rules before changing `cleanser.extends`. Re-running an install
+for an existing file fails safely. Schedule update-check explicitly in your
+own CI if desired. No network calls run in the background.
+
+Registry URLs must use canonical HTTPS on a public DNS host. Redirects,
+credentials, query strings, private addresses and oversized responses are
+rejected. Requests use a pinned DNS result, a ten-second deadline and a
+1 MiB response limit. Only declarative rule settings are accepted. Bundle
+checksums detect corruption or inconsistency with the index. A registry
+operator can change both, so choose a trusted registry. Publisher signatures,
+central hosting and background updates are not provided.
+
 ## Find similar function bodies
 
 Near-duplicate detection is disabled by default. Enable it in `.cleanser.clns` when reviewing a project for repeated code.

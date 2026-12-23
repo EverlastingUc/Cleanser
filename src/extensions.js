@@ -104,8 +104,7 @@ async function localJson(root, file) {
     throw new Error("JSON file exceeds 1 MiB.");
   return JSON.parse(await fs.readFile(absolute, "utf8"));
 }
-async function readBundle(root, file) {
-  const value = await localJson(root, file);
+export function validatePackBundle(value) {
   const expected = packBundle(value);
   if (
     value.schemaVersion !== 1 ||
@@ -114,6 +113,9 @@ async function readBundle(root, file) {
   )
     throw new Error("Rule pack integrity check failed.");
   return expected;
+}
+async function readBundle(root, file) {
+  return validatePackBundle(await localJson(root, file));
 }
 async function installPack(root, pack) {
   pack = validatedPack(pack);
@@ -144,6 +146,40 @@ async function installPack(root, pack) {
 }
 export async function managePacks(args, root = process.cwd()) {
   const [action, key, version] = args;
+  if (action === "index" && args.length > 1 && args.length <= 2001) {
+    const bundles = [];
+    for (const file of args.slice(1))
+      bundles.push(await readBundle(root, file));
+    const { validateRegistryIndex } = await import("./pack-registry.js");
+    const index = {
+      schemaVersion: 1,
+      packs: bundles.map(({ name, version, description, sha256 }) => ({
+        name,
+        version,
+        description,
+        sha256,
+      })),
+    };
+    validateRegistryIndex(index);
+    return index;
+  }
+  if (
+    [
+      "search",
+      "remote-show",
+      "remote-install",
+      "update-check",
+      "update",
+    ].includes(action)
+  ) {
+    const { registryOperation } = await import("./pack-registry.js");
+    const result = await registryOperation(args, validatePackBundle);
+    if (action === "remote-install" || (action === "update" && result.bundle)) {
+      const installed = await installPack(root, result.bundle ?? result);
+      return { ...installed, version: (result.bundle ?? result).version };
+    }
+    return result;
+  }
   const pack = packs.find(
     (p) => key === p.name || key === p.name + "@" + p.version,
   );

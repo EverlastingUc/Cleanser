@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 304 are labelled Implemented and 33 Partial. These labels do not establish independent runtime verification. All 33 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 305 are labelled Implemented and 32 Partial. These labels do not establish independent runtime verification. All 32 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -94,8 +94,6 @@ The bounded scanning, caching, workspace and resource-control scope is implement
 ### J. Extensibility and delivery
 
 **Completion gate.** Define and test plugin registration, version compatibility, dependency resolution and isolation boundaries. Verify adapter writes and semantic checks. Specify trusted pack distribution and updates. Complete command documentation, examples, API reference and playground deployment requirements with reproducible release checks.
-
-- #332 **Rule marketplace**. Bundled pack catalogue supports list/show/install/export, third-party local publish/inspect/import as checksummed declarative versioned bundles, explicit config activation and exclusive installation. Hosted discovery, remote distribution and automated updates remain open.
 
 ## Verification commands
 
