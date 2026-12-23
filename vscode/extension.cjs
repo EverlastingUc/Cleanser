@@ -371,6 +371,8 @@ async function analyzeDocument(
       ".toml",
       ".xml",
       ".svg",
+      ".svelte",
+      ".astro",
     ].includes(path.extname(document.fileName).toLowerCase())
   ) {
     clearAnalysis();

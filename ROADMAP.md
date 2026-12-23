@@ -4,7 +4,7 @@ This is the single release roadmap. The feature catalogue defines feature scope 
 
 ## Baseline
 
-The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 323 are labelled Implemented and 14 Partial. These labels do not establish independent runtime verification. All 14 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
+The catalogue currently contains 337 canonical features and four duplicate entries. Of the canonical features, 325 are labelled Implemented and 12 Partial. These labels do not establish independent runtime verification. All 12 partial entries are listed below. AST Explorer is additional feature #342 and is excluded from these counts.
 
 ## Release completion criteria
 
@@ -60,8 +60,6 @@ C, C++, Rust and Go have [bounded formatting and type diagnostics](docs/formatte
 - #217 **SQL**. Offline SQL formatting is bundled and write safety uses a default MySQL AST plus exact token preservation; unsupported dialects are safely refused. Database-schema analysis is not provided.
 - #218 **Shell scripts**. Offline Bash, Zsh, KornShell, and Bats formatting is bundled; shell execution and semantic analysis are not performed.
 - #219 **PowerShell**. Offline PowerShell formatting is bundled with alias rewriting and key sorting disabled; semantic analysis is not provided.
-- #221 **Svelte**. Offline Svelte formatting is bundled; framework-specific semantic analysis is not provided.
-- #222 **Astro**. Offline Astro formatting is bundled; framework-specific semantic analysis is not provided.
 
 ### F. Framework and build intelligence
 

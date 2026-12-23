@@ -1548,15 +1548,15 @@
       "id": 221,
       "name": "Svelte",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline Svelte formatting is bundled; framework-specific semantic analysis is not provided."
+      "status": "Implemented",
+      "notes": "Offline Svelte formatting and compiler diagnostics are supported, including review of raw HTML insertion. Project-wide type checking is outside this analysis."
     },
     {
       "id": 222,
       "name": "Astro",
       "category": "Multi-Language Support",
-      "status": "Partial",
-      "notes": "Offline Astro formatting is bundled; framework-specific semantic analysis is not provided."
+      "status": "Implemented",
+      "notes": "Offline Astro formatting, frontmatter syntax checks and structural reviews of hydration and raw HTML directives are supported. Full framework type checking is outside this analysis."
     },
     {
       "id": 223,

@@ -1,3 +1,4 @@
+import { componentExtensions, inspectComponent } from "./component-analysis.js";
 import { validateJSDoc } from "./jsdoc-validation.js";
 import { publicDocumentationTargets } from "./public-documentation.js";
 import {
@@ -52,6 +53,22 @@ const RULES = Object.freeze([
     id: "analysis-limit",
     description: "A configured analysis exceeds a resource limit.",
     severity: "warning",
+  },
+  {
+    id: "component-compiler",
+    severity: "warning",
+    description:
+      "A Svelte or Astro compiler or frontmatter parser reports a problem.",
+  },
+  {
+    id: "component-raw-html",
+    severity: "warning",
+    description: "Raw HTML insertion requires trusted or sanitized input.",
+  },
+  {
+    id: "component-hydration",
+    severity: "warning",
+    description: "An Astro hydration directive needs review.",
   },
   {
     id: "syntax-error",
@@ -6052,7 +6069,11 @@ export async function analyzeProject({
     const ext = path.extname(filePath).toLowerCase();
     if (!(await isSafeProjectFile(absoluteRoot, filePath))) continue;
     if (ANALYZABLE_EXTENSIONS.has(ext)) files.push(filePath);
-    else if (![".toml", ".xml", ".svg"].includes(ext) && !grammars[ext])
+    else if (
+      ![".toml", ".xml", ".svg"].includes(ext) &&
+      !grammars[ext] &&
+      !componentExtensions.has(ext)
+    )
       continue;
     await budget.beforeRead(filePath, sourceOverrides?.get(filePath));
     inputs.push(filePath);
@@ -6198,9 +6219,13 @@ export async function analyzeProject({
       await budget.beforeRead(filePath, override);
       const source = override ?? (await readCachedText(filePath));
       budget.afterRead(filePath, source);
-      const issues = grammars[ext]
-        ? (await inspectLanguage(source, relative)).findings
-        : await inspectData(source, relative);
+      if (componentExtensions.has(ext))
+        sourceByPath.set(path.normalize(path.resolve(filePath)), source);
+      const issues = componentExtensions.has(ext)
+        ? await inspectComponent(source, relative)
+        : grammars[ext]
+          ? (await inspectLanguage(source, relative)).findings
+          : await inspectData(source, relative);
       for (const issue of issues) findings.push(issue);
     } else {
       analyzeComments(sourceFile, absoluteRoot, findings);
@@ -6315,7 +6340,8 @@ export async function analyzeProject({
       return (
         ANALYZABLE_EXTENSIONS.has(ext) ||
         [".toml", ".xml", ".svg"].includes(ext) ||
-        Boolean(grammars[ext])
+        Boolean(grammars[ext]) ||
+        componentExtensions.has(ext)
       );
     });
     const currentKey = await analysisCacheKey(

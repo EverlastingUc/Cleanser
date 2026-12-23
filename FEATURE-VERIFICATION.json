@@ -4054,31 +4054,41 @@
       "id": 221,
       "name": "Svelte",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline Svelte formatting is bundled; framework-specific semantic analysis is not provided.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Offline Svelte formatting and compiler diagnostics are supported, including review of raw HTML insertion. Project-wide type checking is outside this analysis.",
+      "sourceEvidence": [
+        "src/component-analysis.js",
+        "src/analyzer.js",
+        "src/cleaner.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/component-analysis.test.js",
+        "tests/language-adapters.test.js",
+        "tests/lsp-diagnostics.test.js"
+      ],
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 222,
       "name": "Astro",
       "category": "Multi-Language Support",
-      "catalogueStatus": "Partial",
-      "reviewOutcome": "partial-scope-documented; evidence-paths-linked",
-      "catalogueScopeNotes": "Offline Astro formatting is bundled; framework-specific semantic analysis is not provided.",
-      "sourceEvidence": ["src/cleaner.js", "src/language-adapters.js"],
-      "testEvidence": [
-        "tests/cleaner.test.js",
-        "tests/language-adapters.test.js"
+      "catalogueStatus": "Implemented",
+      "reviewOutcome": "implemented-scoped; focused-tests",
+      "catalogueScopeNotes": "Offline Astro formatting, frontmatter syntax checks and structural reviews of hydration and raw HTML directives are supported. Full framework type checking is outside this analysis.",
+      "sourceEvidence": [
+        "src/component-analysis.js",
+        "src/analyzer.js",
+        "src/cleaner.js"
       ],
-      "evidenceGranularity": "category-level; this does not assert an isolated passing test for this individual feature",
-      "runtimeVerification": "not_individually_verified"
+      "testEvidence": [
+        "tests/component-analysis.test.js",
+        "tests/language-adapters.test.js",
+        "tests/lsp-diagnostics.test.js"
+      ],
+      "evidenceGranularity": "individual scoped implementation and focused regression tests",
+      "runtimeVerification": "focused_tests"
     },
     {
       "id": 223,

@@ -121,3 +121,18 @@ TOML validation uses the bundled Tombi parser with configuration discovery and s
 XML and SVG use a strict streaming parser with namespace and duplicate-attribute checks. XML 1.0 with UTF-8 declarations is supported. All DOCTYPE declarations are rejected, including internal subsets, so external entities and DTDs are never fetched. Predefined and numeric entities, comments, CDATA and processing instructions are supported. XML nesting is limited to 256 elements and both data formats are limited to 2 MiB for analysis and formatting. XML formatting is verified against an event stream that preserves text and whitespace inside elements. This conservative check can refuse otherwise harmless changes.
 
 These checks establish document syntax and selected structural constraints. They do not validate XML schemas, SVG rendering, or application-specific meanings.
+
+## Svelte and Astro analysis
+
+Cleanser formats Svelte and Astro offline and exposes component diagnostics through
+the CLI, VS Code and LSP. Svelte uses the bundled compiler for syntax errors and
+compiler warnings. Astro uses its parser and TypeScript syntax parsing for
+frontmatter. The component-raw-html rule flags Svelte {@html} and Astro
+set:html for review. component-hydration flags selected Astro client directives
+on HTML elements and conflicting directives on components.
+
+These diagnostics respect analysis rule settings and file overrides. They never
+rewrite component source. Analysis is limited to 2 MiB per component and 100
+findings per file. Cleanser does not resolve framework types, execute project
+code or guarantee that raw HTML is unsafe. Astro template expressions and
+project-specific integrations may require the framework's own checker.

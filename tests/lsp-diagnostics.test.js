@@ -157,3 +157,24 @@ test("publishes TOML and XML diagnostics for unsaved documents", async (t) => {
     assert.equal(await fs.readFile(file, "utf8"), "");
   }
 });
+
+test("publishes component diagnostics for unsaved Svelte and Astro", async (t) => {
+  const { root, send, waitFor } = await startServer(t);
+  for (const [name, source] of [
+    ["App.svelte", "{@html content}"],
+    ["Page.astro", "<div set:html={content} />"],
+  ]) {
+    const file = path.join(root, name);
+    await fs.writeFile(file, "");
+    const uri = pathToFileURL(file).href;
+    send({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, version: 1, text: source } },
+    });
+    const message = await waitFor((m) => published(m) && m.params.uri === uri);
+    assert.ok(
+      message.params.diagnostics.some((d) => d.code === "component-raw-html"),
+    );
+    assert.equal(await fs.readFile(file, "utf8"), "");
+  }
+});

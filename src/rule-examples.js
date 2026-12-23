@@ -10,6 +10,12 @@ export const RULE_EXAMPLES = Object.freeze({
     "// Input exceeds the configured analysis limit.",
     "// Split the input into smaller files and analyze again.",
   ],
+  "component-compiler": [
+    "<script>let value = ;</script>",
+    "<script>let value = 1;</script>",
+  ],
+  "component-raw-html": ["<div set:html={input} />", "<div>{input}</div>"],
+  "component-hydration": ["<div client:load>Hello</div>", "<div>Hello</div>"],
   "syntax-error": ["const value = ;", "const value = 1;"],
   "unused-variable": [
     "let count = 1;\nconsole.log('ready');",
