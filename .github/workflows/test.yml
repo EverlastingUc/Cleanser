@@ -21,8 +21,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: [20, 22]
+        # Run both macOS versions on the same allocated runner.
+        exclude:
+          - os: macos-latest
+            node: 22
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,6 +37,26 @@ jobs:
       - run: npm run check
       - run: npm run roadmap:check
       - run: npm run docs:api:check
+      - name: Set up Node 22 on macOS
+        if: matrix.os == 'macos-latest'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install dependencies on macOS Node 22
+        if: matrix.os == 'macos-latest'
+        run: npm ci
+      - name: Test macOS Node 22
+        if: matrix.os == 'macos-latest'
+        run: npm test
+      - name: Check formatting on macOS Node 22
+        if: matrix.os == 'macos-latest'
+        run: npm run check
+      - name: Check roadmap on macOS Node 22
+        if: matrix.os == 'macos-latest'
+        run: npm run roadmap:check
+      - name: Check API docs on macOS Node 22
+        if: matrix.os == 'macos-latest'
+        run: npm run docs:api:check
       - name: Show formatting preview when check fails
         if: failure()
         run: node ./src/cli.js preview

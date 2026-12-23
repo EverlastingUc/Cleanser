@@ -97,6 +97,39 @@ test("CI executes the consumer GitHub Action before packaging", async () => {
   assert.ok(workflow.jobs.package.needs.includes("consumer-action"));
 });
 
+test("CI checks both Node versions on the same macOS runner", async () => {
+  const workflow = parse(
+    await fs.readFile(
+      path.join(root, ".github", "workflows", "test.yml"),
+      "utf8",
+    ),
+  );
+  const job = workflow.jobs.test;
+  const matrix = job.strategy.matrix;
+  assert.deepEqual(matrix.node, [20, 22]);
+  assert.deepEqual(matrix.os, [
+    "ubuntu-latest",
+    "windows-latest",
+    "macos-latest",
+  ]);
+  assert.deepEqual(matrix.exclude, [{ os: "macos-latest", node: 22 }]);
+  const macSteps = job.steps.filter(
+    (s) => s.if === "matrix.os == 'macos-latest'",
+  );
+  assert.equal(macSteps[0].with["node-version"], 22);
+  assert.deepEqual(
+    macSteps.slice(1).map((s) => s.run),
+    [
+      "npm ci",
+      "npm test",
+      "npm run check",
+      "npm run roadmap:check",
+      "npm run docs:api:check",
+    ],
+  );
+  assert.ok(job.steps.some((s) => s.run === "npm test" && !s.if));
+});
+
 test("consumer GitHub Action gates SARIF generation and upload behind explicit inputs", async () => {
   const action = parse(
     await fs.readFile(path.join(root, "action.yml"), "utf8"),
