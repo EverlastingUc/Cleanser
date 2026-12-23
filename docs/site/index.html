@@ -85,7 +85,8 @@
           analyzer refactorings
         </li>
         <li>
-          <a href="#packs">packs</a> — List, inspect or install local rule packs
+          <a href="#packs">packs</a> — List, install or explicitly query rule
+          registries
         </li>
         <li>
           <a href="#adapter">adapter</a> — Preview FILE --trust-adapter=MODULE
@@ -237,7 +238,7 @@ Usage:
   cleanser status     List file approval decisions
   cleanser analyze    Report deterministic code findings
   cleanser refactor   Preview or explicitly apply safe analyzer refactorings
-  cleanser packs      List, inspect or install local rule packs
+  cleanser packs      List, install or explicitly query rule registries
   cleanser adapter    Preview FILE --trust-adapter=MODULE
   cleanser extension List, inspect or scaffold trusted extensions
   cleanser editor     Generate editor client setup
@@ -418,7 +419,7 @@ Overlapping or uncertain changes remain for manual review.</pre>
       <section id="packs">
         <h2>cleanser packs</h2>
         <pre>
-cleanser packs list | show/install/export NAME | publish NAME VERSION | inspect/import FILE</pre>
+cleanser packs list | show/install/export NAME | publish NAME VERSION | inspect/import FILE | index FILE... | search/remote-show/remote-install/update-check/update URL [NAME@VERSION]</pre>
       </section>
       <section id="adapter">
         <h2>cleanser adapter</h2>
