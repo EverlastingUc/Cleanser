@@ -156,3 +156,13 @@ test("analysis reports repeated logical operands and nested conditions without g
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("nullish fallback preserves arrow function syntax", () => {
+  const expression = "x === null || x === void 0 ? () => 42 : x";
+  const source = `function run(x) { return ${expression}; }`;
+  const fix = fixExpression(source, "prefer-nullish-coalescing", expression);
+  assert.ok(fix);
+  const updated =
+    source.slice(0, fix.start) + fix.newText + source.slice(fix.end);
+  assert.equal(vm.runInNewContext(updated + "; run(null)()"), 42);
+});

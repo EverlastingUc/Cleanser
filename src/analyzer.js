@@ -1126,9 +1126,9 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
   ) {
     const checker = conditionChecker(sourceFile, filePath);
     const comparison = nullishComparison(candidate.condition, checker);
-    const condition = ts.isParenthesizedExpression(candidate.condition)
-      ? candidate.condition.expression
-      : candidate.condition;
+    let condition = candidate.condition;
+    while (ts.isParenthesizedExpression(condition))
+      condition = condition.expression;
     // Loose equality is handled below for compatibility with existing fixes.
     if (
       comparison &&
@@ -1160,7 +1160,7 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
         stableLocalSymbol(value, checker) === comparison.symbol
       ) {
         const rhs = fallback.getText(sourceFile);
-        replacement = `${value.getText(sourceFile)} ?? ${ts.isBinaryExpression(fallback) || ts.isConditionalExpression(fallback) ? `(${rhs})` : rhs}`;
+        replacement = `${value.getText(sourceFile)} ?? (${rhs})`;
       } else if (
         ruleId === "prefer-optional-chain" &&
         receiver &&
@@ -1231,7 +1231,9 @@ export function getSafeQuickFix(source, filePath, ruleId, start, end) {
           // assignment and comma expressions also need grouping here.
           const groupedFallback =
             ts.isBinaryExpression(fallback) ||
-            ts.isConditionalExpression(fallback)
+            ts.isConditionalExpression(fallback) ||
+            ts.isArrowFunction(fallback) ||
+            ts.isYieldExpression(fallback)
               ? `(${fallbackText})`
               : fallbackText;
           const replacement = `${identifier.getText(sourceFile)} ?? ${groupedFallback}`;
